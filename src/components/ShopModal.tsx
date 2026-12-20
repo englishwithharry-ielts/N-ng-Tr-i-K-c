@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { CROPS_CONFIG, ANIMALS_CONFIG, FISH_CONFIG, POND_UNLOCK_LEVEL, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, RARITY_BADGES, FEEDS_CONFIG } from '../data/gameConfig';
+import { CROPS_CONFIG, ANIMALS_CONFIG, FISH_CONFIG, POND_UNLOCK_LEVEL, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, RARITY_BADGES, FEEDS_CONFIG, groupItemsByTier } from '../data/gameConfig';
 import {
   AvatarConfig,
   EquippedOutfitState,
   FashionCategory,
   FashionItemConfig,
   FashionRarity,
+  FishWaterCategory,
   PetItemConfig,
   PetDecorItemConfig,
   PetRoomDecorState,
@@ -17,6 +18,7 @@ import {
   getFashionItemsByCategory,
 } from '../data/fashionConfig';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
+import { ProgressionFilterBar, TierSectionHeader, UnlockFilterMode } from './ProgressionFilterBar';
 import { soundService } from '../services/sound';
 import { Store, Coins, Clock, Check, Sparkles, Gem, Shirt } from 'lucide-react';
 
@@ -25,6 +27,7 @@ interface ShopModalProps {
   playerGems?: number;
   playerLevel: number;
   pondFishCount?: number;
+  pondCapacity?: number;
   ownedPetAccessoryIds?: string[];
   petRoomDecor?: PetRoomDecorState;
   feedInventory?: Record<string, number>;
@@ -67,6 +70,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   playerGems = 0,
   playerLevel,
   pondFishCount = 0,
+  pondCapacity = 6,
   ownedPetAccessoryIds = [],
   petRoomDecor,
   feedInventory = {},
@@ -89,11 +93,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 }) => {
   const [shopTab, setShopTab] = useState<ShopTab>(initialTab);
   const [buyQty, setBuyQty] = useState<number>(5);
+  const [unlockMode, setUnlockMode] = useState<UnlockFilterMode>('unlocked');
+  const [fishWaterFilter, setFishWaterFilter] = useState<'all' | FishWaterCategory>('all');
   const [fashionCat, setFashionCat] = useState<FashionCategory>('hat');
   const [fashionRarity, setFashionRarity] = useState<'all' | FashionRarity>('all');
 
   const pondUnlocked = playerLevel >= POND_UNLOCK_LEVEL;
-  const pondFull = pondFishCount >= 6;
+  const pondFull = pondFishCount >= pondCapacity;
   const decorOwned = petRoomDecor?.ownedIds ?? ['dec_pink_cushion'];
   const decorEquipped = petRoomDecor?.equippedBySlot ?? { bed: 'dec_pink_cushion' };
 
@@ -169,39 +175,100 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
         {/* Sub-bar: Quick Quantity (Seeds) or Pond Status (Fish) */}
         {shopTab === 'seeds' && (
-          <div className="shrink-0 mx-4 mt-3 mb-1 flex items-center justify-between gap-2 bg-emerald-50 px-3.5 py-2 rounded-2xl border-2 border-emerald-700/30">
-            <span className="text-xs font-black text-emerald-950">Số lượng mua nhanh:</span>
-            <div className="flex gap-1.5">
-              {[1, 5, 10].map(qty => (
-                <button
-                  key={qty}
-                  onClick={() => {
-                    soundService.playClick();
-                    setBuyQty(qty);
-                  }}
-                  className={`px-3 py-1 rounded-xl font-black text-xs border-2 transition active:translate-y-0.5 ${
-                    buyQty === qty
-                      ? 'bg-emerald-600 text-white border-emerald-900 shadow-[0_2px_0_#064e3b]'
-                      : 'bg-white text-emerald-900 border-emerald-400 hover:bg-emerald-100'
-                  }`}
-                >
-                  {qty} hạt
-                </button>
-              ))}
+          <div className="shrink-0 mx-4 mt-3 mb-1 space-y-2">
+            <div className="flex items-center justify-between gap-2 bg-emerald-50 px-3.5 py-2 rounded-2xl border-2 border-emerald-700/30">
+              <span className="text-xs font-black text-emerald-950">Số lượng mua nhanh:</span>
+              <div className="flex gap-1.5">
+                {[1, 5, 10].map(qty => (
+                  <button
+                    key={qty}
+                    onClick={() => {
+                      soundService.playClick();
+                      setBuyQty(qty);
+                    }}
+                    className={`px-3 py-1 rounded-xl font-black text-xs border-2 transition active:translate-y-0.5 ${
+                      buyQty === qty
+                        ? 'bg-emerald-600 text-white border-emerald-900 shadow-[0_2px_0_#064e3b]'
+                        : 'bg-white text-emerald-900 border-emerald-400 hover:bg-emerald-100'
+                    }`}
+                  >
+                    {qty} hạt
+                  </button>
+                ))}
+              </div>
             </div>
+            <ProgressionFilterBar
+              mode={unlockMode}
+              onModeChange={setUnlockMode}
+              playerLevel={playerLevel}
+              unlockedCount={CROPS_CONFIG.filter(c => playerLevel >= c.requiredLevel).length}
+              totalCount={CROPS_CONFIG.length}
+              compact
+            />
           </div>
         )}
 
-        {shopTab === 'fish' && (
-          <div className="shrink-0 mx-4 mt-3 mb-1 flex items-center justify-between gap-2 flex-wrap bg-sky-50 px-3.5 py-2 rounded-2xl border-2 border-sky-700/30 text-xs font-black text-sky-950">
-            <span>
-              {pondUnlocked
-                ? `Ao cá hiện có: ${pondFishCount}/6 con`
-                : `🔒 Ao cá mở khóa ở Cấp ${POND_UNLOCK_LEVEL} (Bạn đang Cấp ${playerLevel})`}
-            </span>
-            <span className="text-sky-700">Mua sẽ thả thẳng vào ao</span>
+        {shopTab === 'animals' && (
+          <div className="shrink-0 mx-4 mt-3 mb-1">
+            <ProgressionFilterBar
+              mode={unlockMode}
+              onModeChange={setUnlockMode}
+              playerLevel={playerLevel}
+              unlockedCount={ANIMALS_CONFIG.filter(a => playerLevel >= a.requiredLevel).length}
+              totalCount={ANIMALS_CONFIG.length}
+              compact
+            />
           </div>
         )}
+
+        {shopTab === 'fish' && (() => {
+          const catFish = FISH_CONFIG.filter(f =>
+            fishWaterFilter === 'all' ? true : (f.waterCategory ?? 'freshwater') === fishWaterFilter
+          );
+          return (
+            <div className="shrink-0 mx-4 mt-3 mb-1 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap bg-sky-50 px-3.5 py-2 rounded-2xl border-2 border-sky-700/30 text-xs font-black text-sky-950">
+                <span>
+                  {pondUnlocked
+                    ? `Ao cá hiện có: ${pondFishCount}/${pondCapacity} con`
+                    : `🔒 Ao cá mở khóa ở Cấp ${POND_UNLOCK_LEVEL} (Bạn đang Cấp ${playerLevel})`}
+                </span>
+                <div className="flex items-center gap-1">
+                  {([
+                    { id: 'all', label: 'Tất cả' },
+                    { id: 'freshwater', label: '🐟 Nước ngọt' },
+                    { id: 'seafood', label: '🦐 Hải sản' },
+                  ] as const).map(f => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => {
+                        soundService.playClick();
+                        setFishWaterFilter(f.id);
+                      }}
+                      className={`px-2 py-0.5 rounded-lg text-[10.5px] font-black border transition ${
+                        fishWaterFilter === f.id
+                          ? 'bg-sky-600 text-white border-sky-900'
+                          : 'bg-white text-sky-900 border-sky-300'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <ProgressionFilterBar
+                mode={unlockMode}
+                onModeChange={setUnlockMode}
+                playerLevel={playerLevel}
+                unlockedCount={catFish.filter(f => playerLevel >= f.requiredLevel).length}
+                totalCount={catFish.length}
+                compact
+                tone="pond"
+              />
+            </div>
+          );
+        })()}
 
         {shopTab === 'feeds' && (
           <div className="shrink-0 mx-4 mt-3 mb-1 flex items-center justify-between gap-2 flex-wrap bg-amber-50 px-3.5 py-2 rounded-2xl border-2 border-amber-700/30 text-xs font-black text-amber-950">
@@ -288,220 +355,288 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         {/* Item Grid - ONLY this area scrolls */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 content-start">
           {shopTab === 'seeds' &&
-            CROPS_CONFIG.map(crop => {
-              const totalCost = crop.seedPrice * buyQty;
-              const isLocked = playerLevel < crop.requiredLevel;
-              const badge = RARITY_BADGES[crop.rarity ?? 'common'];
-
+            (() => {
+              const filteredCrops =
+                unlockMode === 'unlocked'
+                  ? CROPS_CONFIG.filter(c => playerLevel >= c.requiredLevel)
+                  : CROPS_CONFIG;
+              const groups = groupItemsByTier(filteredCrops, c => c.requiredLevel);
               return (
-                <div
-                  key={crop.id}
-                  className={`rounded-2xl p-3.5 border-2 flex flex-col justify-between shadow-[0_3px_0_rgba(120,53,15,0.14)] transition ${
-                    isLocked
-                      ? 'bg-slate-100 border-slate-300 opacity-75'
-                      : 'bg-white border-amber-800/30 hover:border-emerald-600'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="text-3xl bg-amber-50 w-13 h-13 p-2 rounded-2xl border-2 border-amber-800/25 shadow-inner flex items-center justify-center shrink-0">
-                      {crop.icon}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="font-black text-amber-950 text-sm">{crop.name}</h4>
-                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${badge.className}`}>
-                          {badge.label}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 line-clamp-1 mt-0.5">{crop.description}</p>
-                      <div className="flex items-center gap-2.5 mt-1.5 text-[11px] font-extrabold text-amber-900/80 flex-wrap">
-                        <span className="flex items-center gap-0.5">
-                          <Clock size={11} /> {formatShortTime(crop.growthTime)}
-                        </span>
-                        <span className="text-emerald-700">Bán {crop.sellPrice} 🪙</span>
-                        <span className="text-sky-700">+{crop.xpReward} XP</span>
+                <div className="col-span-full space-y-4">
+                  {groups.map(({ tier, items }) => (
+                    <div key={tier.id} className="space-y-2.5">
+                      <TierSectionHeader tier={tier} playerLevel={playerLevel} count={items.length} />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {items.map(crop => {
+                          const totalCost = crop.seedPrice * buyQty;
+                          const isLocked = playerLevel < crop.requiredLevel;
+                          const badge = RARITY_BADGES[crop.rarity ?? 'common'];
+
+                          return (
+                            <div
+                              key={crop.id}
+                              className={`rounded-2xl p-3.5 border-2 flex flex-col justify-between shadow-[0_3px_0_rgba(120,53,15,0.14)] transition ${
+                                isLocked
+                                  ? 'bg-slate-100 border-slate-300 opacity-65'
+                                  : 'bg-white border-amber-800/30 hover:border-emerald-600'
+                              }`}
+                            >
+                              <div className="flex items-start gap-3">
+                                <span className="text-3xl bg-amber-50 w-13 h-13 p-2 rounded-2xl border-2 border-amber-800/25 shadow-inner flex items-center justify-center shrink-0">
+                                  {crop.icon}
+                                </span>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <h4 className="font-black text-amber-950 text-sm">{crop.name}</h4>
+                                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${badge.className}`}>
+                                      {badge.label}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-600 line-clamp-1 mt-0.5">{crop.description}</p>
+                                  <div className="flex items-center gap-2.5 mt-1.5 text-[11px] font-extrabold text-amber-900/80 flex-wrap">
+                                    <span className="flex items-center gap-0.5">
+                                      <Clock size={11} /> {formatShortTime(crop.growthTime)}
+                                    </span>
+                                    <span className="text-emerald-700">Bán {crop.sellPrice.toLocaleString()} 🪙</span>
+                                    <span className="text-sky-700">+{crop.xpReward} XP</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="mt-3 pt-2.5 border-t border-amber-900/15 flex items-center justify-between gap-2">
+                                <span className="font-black text-amber-800 text-xs">
+                                  {totalCost.toLocaleString()} 🪙 <span className="text-[10px] text-slate-500 font-bold">({buyQty} hạt)</span>
+                                </span>
+
+                                {isLocked ? (
+                                  <span className="text-[11px] font-black text-rose-700 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
+                                    🔒 Mở ở Lv.{crop.requiredLevel}
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() => {
+                                      const ok = onBuySeed(crop.id, buyQty);
+                                      if (ok) {
+                                        soundService.playCoin();
+                                        onShowToast(`Đã mua ${buyQty} hạt giống ${crop.name}!`, 'success');
+                                      } else {
+                                        onShowToast('Không đủ vàng để mua!', 'error');
+                                      }
+                                    }}
+                                    className="bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-black text-xs px-4 py-1.5 rounded-xl border-2 border-emerald-900 shadow-[0_3px_0_#064e3b] active:translate-y-0.5 transition"
+                                  >
+                                    Mua
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-amber-900/15 flex items-center justify-between gap-2">
-                    <span className="font-black text-amber-800 text-xs">
-                      {totalCost.toLocaleString()} 🪙 <span className="text-[10px] text-slate-500 font-bold">({buyQty} hạt)</span>
-                    </span>
-
-                    {isLocked ? (
-                      <span className="text-[11px] font-black text-rose-600 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
-                        Cần Lv.{crop.requiredLevel}
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          const ok = onBuySeed(crop.id, buyQty);
-                          if (ok) {
-                            soundService.playCoin();
-                            onShowToast(`Đã mua ${buyQty} hạt giống ${crop.name}!`, 'success');
-                          } else {
-                            onShowToast('Không đủ vàng để mua!', 'error');
-                          }
-                        }}
-                        className="bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-black text-xs px-4 py-1.5 rounded-xl border-2 border-emerald-900 shadow-[0_3px_0_#064e3b] active:translate-y-0.5 transition"
-                      >
-                        Mua
-                      </button>
-                    )}
-                  </div>
+                  ))}
                 </div>
               );
-            })}
+            })()}
 
           {shopTab === 'animals' &&
-            ANIMALS_CONFIG.map(animal => {
-              const isLocked = playerLevel < animal.requiredLevel;
-              const badge = RARITY_BADGES[animal.rarity ?? 'common'];
-
+            (() => {
+              const filteredAnimals =
+                unlockMode === 'unlocked'
+                  ? ANIMALS_CONFIG.filter(a => playerLevel >= a.requiredLevel)
+                  : ANIMALS_CONFIG;
+              const groups = groupItemsByTier(filteredAnimals, a => a.requiredLevel);
               return (
-                <div
-                  key={animal.id}
-                  className={`rounded-2xl p-3.5 border-2 flex flex-col justify-between shadow-[0_3px_0_rgba(120,53,15,0.14)] transition ${
-                    isLocked
-                      ? 'bg-slate-100 border-slate-300 opacity-75'
-                      : 'bg-white border-amber-800/30 hover:border-amber-600'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="text-3xl bg-amber-50 p-2 rounded-2xl border-2 border-amber-800/25 shadow-inner shrink-0">
-                      {animal.icon}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="font-black text-amber-950 text-sm">{animal.name}</h4>
-                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${badge.className}`}>
-                          {badge.label}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 line-clamp-1 mt-0.5">{animal.description}</p>
-                      <div className="flex items-center gap-2 mt-1.5 text-[11px] font-extrabold text-amber-900/80 flex-wrap">
-                        <span>{animal.produceIcon} {animal.produceName}</span>
-                        <span className="text-emerald-700">+{animal.produceSellPrice} 🪙</span>
-                        <span className="text-sky-700"><Clock size={10} className="inline" /> {formatShortTime(animal.productionTime)}</span>
+                <div className="col-span-full space-y-4">
+                  {groups.map(({ tier, items }) => (
+                    <div key={tier.id} className="space-y-2.5">
+                      <TierSectionHeader tier={tier} playerLevel={playerLevel} count={items.length} />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {items.map(animal => {
+                          const isLocked = playerLevel < animal.requiredLevel;
+                          const badge = RARITY_BADGES[animal.rarity ?? 'common'];
+
+                          return (
+                            <div
+                              key={animal.id}
+                              className={`rounded-2xl p-3.5 border-2 flex flex-col justify-between shadow-[0_3px_0_rgba(120,53,15,0.14)] transition ${
+                                isLocked
+                                  ? 'bg-slate-100 border-slate-300 opacity-65'
+                                  : 'bg-white border-amber-800/30 hover:border-amber-600'
+                              }`}
+                            >
+                              <div className="flex items-start gap-3">
+                                <span className="text-3xl bg-amber-50 p-2 rounded-2xl border-2 border-amber-800/25 shadow-inner shrink-0">
+                                  {animal.icon}
+                                </span>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <h4 className="font-black text-amber-950 text-sm">{animal.name}</h4>
+                                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${badge.className}`}>
+                                      {badge.label}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-600 line-clamp-1 mt-0.5">{animal.description}</p>
+                                  <div className="flex items-center gap-2 mt-1.5 text-[11px] font-extrabold text-amber-900/80 flex-wrap">
+                                    <span>{animal.produceIcon} {animal.produceName}</span>
+                                    <span className="text-emerald-700">+{animal.produceSellPrice} 🪙</span>
+                                    <span className="text-sky-700"><Clock size={10} className="inline" /> {formatShortTime(animal.productionTime)}</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="mt-3 pt-2.5 border-t border-amber-900/15 flex items-center justify-between gap-2">
+                                <span className="font-black text-amber-800 text-sm">{animal.buyPrice.toLocaleString()} 🪙</span>
+
+                                {isLocked ? (
+                                  <span className="text-[11px] font-black text-rose-700 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
+                                    🔒 Mở ở Lv.{animal.requiredLevel}
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() => {
+                                      const ok = onBuyAnimal(animal.id);
+                                      if (ok) {
+                                        soundService.playCoin();
+                                        onShowToast(`Đã mua ${animal.name} thành công!`, 'success');
+                                      } else {
+                                        onShowToast('Không đủ vàng để mua vật nuôi!', 'error');
+                                      }
+                                    }}
+                                    className="bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-black text-xs px-4 py-1.5 rounded-xl border-2 border-amber-950 shadow-[0_3px_0_#78350f] active:translate-y-0.5 transition"
+                                  >
+                                    Mua nuôi
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-amber-900/15 flex items-center justify-between gap-2">
-                    <span className="font-black text-amber-800 text-sm">{animal.buyPrice.toLocaleString()} 🪙</span>
-
-                    {isLocked ? (
-                      <span className="text-[11px] font-black text-rose-600 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
-                        Cần Lv.{animal.requiredLevel}
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          const ok = onBuyAnimal(animal.id);
-                          if (ok) {
-                            soundService.playCoin();
-                            onShowToast(`Đã mua ${animal.name} thành công!`, 'success');
-                          } else {
-                            onShowToast('Không đủ vàng để mua vật nuôi!', 'error');
-                          }
-                        }}
-                        className="bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-black text-xs px-4 py-1.5 rounded-xl border-2 border-amber-950 shadow-[0_3px_0_#78350f] active:translate-y-0.5 transition"
-                      >
-                        Mua nuôi
-                      </button>
-                    )}
-                  </div>
+                  ))}
                 </div>
               );
-            })}
+            })()}
 
           {shopTab === 'fish' &&
-            FISH_CONFIG.map(cfg => {
-              const meetsLevel = playerLevel >= cfg.requiredLevel;
-              const badge = RARITY_BADGES[cfg.rarity ?? 'common'];
-              const canBuy = pondUnlocked && meetsLevel && !pondFull && playerCoins >= cfg.buyPrice && Boolean(onBuyFish);
+            (() => {
+              const catFish = FISH_CONFIG.filter(f =>
+                fishWaterFilter === 'all' ? true : (f.waterCategory ?? 'freshwater') === fishWaterFilter
+              );
+              const filteredFish =
+                unlockMode === 'unlocked'
+                  ? catFish.filter(f => playerLevel >= f.requiredLevel)
+                  : catFish;
+              const groups = groupItemsByTier(filteredFish, f => f.requiredLevel);
 
               return (
-                <div
-                  key={cfg.id}
-                  className={`rounded-2xl p-3.5 border-2 flex flex-col justify-between shadow-[0_3px_0_rgba(120,53,15,0.14)] transition ${
-                    meetsLevel && pondUnlocked
-                      ? 'bg-white border-sky-700/30 hover:border-sky-500'
-                      : 'bg-slate-100 border-slate-300 opacity-75'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span
-                      className="text-3xl p-2 rounded-2xl border-2 border-sky-800/25 shadow-inner shrink-0"
-                      style={{ backgroundColor: `${cfg.finColor}55` }}
-                    >
-                      {cfg.icon}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="font-black text-sky-950 text-sm">{cfg.name}</h4>
-                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${badge.className}`}>
-                          {badge.label}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 line-clamp-1 mt-0.5">{cfg.description}</p>
-                      <div className="flex items-center gap-2 mt-1.5 text-[11px] font-extrabold text-sky-900 flex-wrap">
-                        <span className="flex items-center gap-0.5">
-                          <Clock size={11} /> {formatShortTime(cfg.growTime)}
-                        </span>
-                        <span className="text-emerald-700">Bán {cfg.sellPrice.toLocaleString()} 🪙</span>
-                        <span className="text-amber-700">+{cfg.xpReward} XP</span>
-                        {cfg.gemReward ? (
-                          <span className="bg-cyan-100 text-cyan-900 px-1.5 py-0.2 rounded border border-cyan-400">
-                            +{cfg.gemReward} 💎
-                          </span>
-                        ) : null}
-                      </div>
+                <div className="col-span-full space-y-4">
+                  {groups.length === 0 ? (
+                    <div className="text-center py-8 bg-sky-50 rounded-2xl border-2 border-dashed border-sky-300 text-xs font-bold text-sky-900">
+                      Chưa có loài nào mở khóa ở nhóm này. Bấm &quot;Tất cả&quot; để xem trước mốc cấp mở khóa!
                     </div>
-                  </div>
+                  ) : (
+                    groups.map(({ tier, items }) => (
+                      <div key={tier.id} className="space-y-2.5">
+                        <TierSectionHeader tier={tier} playerLevel={playerLevel} count={items.length} />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {items.map(cfg => {
+                            const meetsLevel = playerLevel >= cfg.requiredLevel;
+                            const badge = RARITY_BADGES[cfg.rarity ?? 'common'];
+                            const isSeafood = cfg.waterCategory === 'seafood';
+                            const canBuy = pondUnlocked && meetsLevel && !pondFull && playerCoins >= cfg.buyPrice && Boolean(onBuyFish);
 
-                  <div className="mt-3 pt-2.5 border-t border-sky-900/10 flex items-center justify-between gap-2">
-                    <span className="font-black text-amber-800 text-sm">{cfg.buyPrice.toLocaleString()} 🪙</span>
+                            return (
+                              <div
+                                key={cfg.id}
+                                className={`rounded-2xl p-3.5 border-2 flex flex-col justify-between shadow-[0_3px_0_rgba(120,53,15,0.14)] transition ${
+                                  meetsLevel && pondUnlocked
+                                    ? 'bg-white border-sky-700/30 hover:border-sky-500'
+                                    : 'bg-slate-100 border-slate-300 opacity-65'
+                                }`}
+                              >
+                                <div className="flex items-start gap-3">
+                                  <span
+                                    className="text-3xl p-2 rounded-2xl border-2 border-sky-800/25 shadow-inner shrink-0"
+                                    style={{ backgroundColor: `${cfg.finColor}55` }}
+                                  >
+                                    {cfg.icon}
+                                  </span>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                      <h4 className="font-black text-sky-950 text-sm">{cfg.name}</h4>
+                                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${badge.className}`}>
+                                        {badge.label}
+                                      </span>
+                                      <span className={`text-[8.5px] font-black px-1.5 py-0.5 rounded-md ${isSeafood ? 'bg-sky-100 text-sky-800' : 'bg-teal-100 text-teal-800'}`}>
+                                        {isSeafood ? 'Hải sản' : 'Nước ngọt'}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-600 line-clamp-1 mt-0.5">{cfg.description}</p>
+                                    <div className="flex items-center gap-2 mt-1.5 text-[11px] font-extrabold text-sky-900 flex-wrap">
+                                      <span className="flex items-center gap-0.5">
+                                        <Clock size={11} /> {formatShortTime(cfg.growTime)}
+                                      </span>
+                                      <span className="text-emerald-700">Bán {cfg.sellPrice.toLocaleString()} 🪙</span>
+                                      <span className="text-amber-700">+{cfg.xpReward} XP</span>
+                                      {cfg.gemReward ? (
+                                        <span className="bg-cyan-100 text-cyan-900 px-1.5 py-0.2 rounded border border-cyan-400">
+                                          +{cfg.gemReward} 💎
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                </div>
 
-                    {!pondUnlocked ? (
-                      <span className="text-[11px] font-black text-rose-600 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
-                        Ao Lv.{POND_UNLOCK_LEVEL}
-                      </span>
-                    ) : !meetsLevel ? (
-                      <span className="text-[11px] font-black text-rose-600 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
-                        Cần Lv.{cfg.requiredLevel}
-                      </span>
-                    ) : pondFull ? (
-                      <span className="text-[11px] font-black text-slate-600 bg-slate-200 px-2 py-1 rounded-lg">
-                        Ao đã đầy
-                      </span>
-                    ) : (
-                      <button
-                        disabled={!canBuy}
-                        onClick={() => {
-                          if (!onBuyFish) return;
-                          const ok = onBuyFish(cfg.id);
-                          if (ok) {
-                            soundService.playWater();
-                            onShowToast(`Đã thả ${cfg.name} xuống ao!`, 'success');
-                          } else {
-                            onShowToast('Không đủ vàng để mua cá!', 'error');
-                          }
-                        }}
-                        className={`font-black text-xs px-4 py-1.5 rounded-xl border-2 transition active:translate-y-0.5 ${
-                          canBuy
-                            ? 'bg-gradient-to-b from-sky-400 to-sky-600 hover:from-sky-500 hover:to-sky-700 text-white border-sky-950 shadow-[0_3px_0_#0c4a6e]'
-                            : 'bg-slate-200 text-slate-500 border-slate-400 cursor-not-allowed'
-                        }`}
-                      >
-                        Thả vào ao
-                      </button>
-                    )}
-                  </div>
+                                <div className="mt-3 pt-2.5 border-t border-sky-900/10 flex items-center justify-between gap-2">
+                                  <span className="font-black text-amber-800 text-sm">{cfg.buyPrice.toLocaleString()} 🪙</span>
+
+                                  {!pondUnlocked ? (
+                                    <span className="text-[11px] font-black text-rose-700 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
+                                      🔒 Ao mở Lv.{POND_UNLOCK_LEVEL}
+                                    </span>
+                                  ) : !meetsLevel ? (
+                                    <span className="text-[11px] font-black text-rose-700 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
+                                      🔒 Mở ở Lv.{cfg.requiredLevel}
+                                    </span>
+                                  ) : pondFull ? (
+                                    <span className="text-[11px] font-black text-slate-600 bg-slate-200 px-2 py-1 rounded-lg">
+                                      Ao đã đầy
+                                    </span>
+                                  ) : (
+                                    <button
+                                      disabled={!canBuy}
+                                      onClick={() => {
+                                        if (!onBuyFish) return;
+                                        const ok = onBuyFish(cfg.id);
+                                        if (ok) {
+                                          soundService.playWater();
+                                          onShowToast(`Đã thả ${cfg.name} xuống ao!`, 'success');
+                                        } else {
+                                          onShowToast('Không đủ vàng để mua cá!', 'error');
+                                        }
+                                      }}
+                                      className={`font-black text-xs px-4 py-1.5 rounded-xl border-2 transition active:translate-y-0.5 ${
+                                        canBuy
+                                          ? 'bg-gradient-to-b from-sky-400 to-sky-600 hover:from-sky-500 hover:to-sky-700 text-white border-sky-950 shadow-[0_3px_0_#0c4a6e]'
+                                          : 'bg-slate-200 text-slate-500 border-slate-400 cursor-not-allowed'
+                                      }`}
+                                    >
+                                      Thả vào ao
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               );
-            })}
+            })()}
 
           {shopTab === 'feeds' &&
             FEEDS_CONFIG.map(feed => {

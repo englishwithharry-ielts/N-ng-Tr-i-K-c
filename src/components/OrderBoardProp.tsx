@@ -24,8 +24,6 @@ export const OrderBoardProp: React.FC<OrderBoardPropProps> = ({
       className="iso-prop-group"
       role="button"
       aria-label="Mở Bảng Đơn Hàng Hàng Ngày"
-      onMouseDown={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();

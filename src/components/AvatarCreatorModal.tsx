@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AvatarConfig, EquippedOutfitState } from '../types/game';
+import { AvatarConfig, EquippedOutfitState, FarmerActionPose } from '../types/game';
 import {
   AVATAR_EYES,
   AVATAR_EYE_COLORS,
@@ -38,6 +38,15 @@ export const AvatarCreatorModal: React.FC<AvatarCreatorModalProps> = ({
   const [draft, setDraft] = useState<AvatarConfig>(() => normalizeAvatarConfig(initialConfig));
   const [tab, setTab] = useState<CreatorTab>('skin');
   const [viewMode, setViewMode] = useState<'face' | 'body'>('face');
+  const [pose, setPose] = useState<FarmerActionPose>('idle');
+
+  const POSES: Array<{ id: FarmerActionPose; label: string }> = [
+    { id: 'idle', label: 'Đứng' },
+    { id: 'walk', label: 'Chạy' },
+    { id: 'water', label: 'Tưới' },
+    { id: 'harvest', label: 'Gặt' },
+    { id: 'wave', label: 'Chào' },
+  ];
 
   // When creating a new character, strictly lock outfit to basic starter farmer clothing
   const previewOutfit: EquippedOutfitState = isFirstTime
@@ -151,12 +160,34 @@ export const AvatarCreatorModal: React.FC<AvatarCreatorModalProps> = ({
                 <FarmerAvatarSvg
                   config={draft}
                   equippedOutfit={previewOutfit}
-                  pose="idle"
+                  pose={pose}
                   showShadow
                   className="w-36 h-44 sm:w-40 sm:h-48 drop-shadow-[0_6px_8px_rgba(45,62,32,0.18)]"
                 />
               )}
             </div>
+
+            {viewMode === 'body' && (
+              <div className="w-full grid grid-cols-5 gap-1 pt-0.5 pb-3 shrink-0">
+                {POSES.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      soundService.playClick();
+                      setPose(p.id);
+                    }}
+                    className={`py-1.5 px-1 rounded-lg text-[10px] font-black border leading-tight whitespace-nowrap transition ${
+                      pose === p.id
+                        ? 'bg-[#4f8f4d] text-white border-[#2b542a] shadow-sm'
+                        : 'bg-white/90 text-[#5c3f2e] border-[#c9b095] hover:border-[#4f8f4d]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Locked Starter Outfit Notice */}
             <div className="w-full rounded-2xl bg-[#fffaf0]/92 border border-[#c7ab8b] px-3 py-2 text-center">

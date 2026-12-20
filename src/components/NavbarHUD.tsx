@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AvatarConfig, EquippedOutfitState, UserProfile } from '../types/game';
-import { Volume2, VolumeX, Shield, Trophy, Music, Pencil, Shirt } from 'lucide-react';
+import { Volume2, VolumeX, Shield, Trophy, Music, Pencil, Shirt, Mail, Maximize2, Minimize2 } from 'lucide-react';
 import { soundService } from '../services/sound';
 import { ambientMusic } from '../services/ambientMusic';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
@@ -11,9 +11,11 @@ interface NavbarHUDProps {
   equippedOutfit?: EquippedOutfitState;
   muted: boolean;
   claimableAchievements?: number;
+  unreadMailCount?: number;
   onToggleMute: () => void;
   onOpenAvatarEditor: () => void;
   onOpenWardrobe: () => void;
+  onOpenMailbox: () => void;
   onOpenLeaderboard: () => void;
   onOpenAdmin: () => void;
 }
@@ -24,13 +26,16 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
   equippedOutfit,
   muted,
   claimableAchievements = 0,
+  unreadMailCount = 0,
   onToggleMute,
   onOpenAvatarEditor,
   onOpenWardrobe,
+  onOpenMailbox,
   onOpenLeaderboard,
   onOpenAdmin,
 }) => {
   const [musicOpen, setMusicOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [musicState, setMusicState] = useState({
     enabled: ambientMusic.isEnabled(),
     volume: ambientMusic.getVolume(),
@@ -44,18 +49,67 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
         setMusicOpen(false);
       }
     };
+    const onFullscreenChange = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    onFullscreenChange();
     document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
     return () => {
       unsub();
       document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     };
   }, []);
+
+  const handleToggleFullscreen = async () => {
+    soundService.playClick();
+    try {
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      const currentlyFull = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+
+      if (!currentlyFull) {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+        }
+        try {
+          const orientation = screen.orientation as ScreenOrientation & {
+            lock?: (o: string) => Promise<void>;
+          };
+          if (orientation && typeof orientation.lock === 'function') {
+            await orientation.lock('landscape');
+          }
+        } catch {
+          // Orientation lock is optional and unsupported on iOS Safari / desktop
+        }
+      } else {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+      }
+    } catch {
+      // Fullscreen gracefully ignored on unsupported browsers (e.g., iOS Safari)
+    }
+  };
 
   const xpNeeded = profile.level * 200;
   const xpPercent = Math.min(100, Math.round((profile.xp / xpNeeded) * 100));
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-40 px-2 sm:px-3 pt-1.5 sm:pt-2 pb-1 flex items-center justify-between gap-2 pointer-events-none">
+    <header className="hud-topbar fixed top-0 left-0 right-0 z-40 px-2 sm:px-3 pt-1.5 sm:pt-2 pb-1 flex items-center justify-between gap-2 pointer-events-none">
       {/* Left Group: Avatar Pill + Compact Wardrobe Button */}
       <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 min-w-0 max-w-[56%] sm:max-w-none">
         <button
@@ -65,9 +119,9 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
             onOpenAvatarEditor();
           }}
           title="Bấm để chỉnh sửa khuôn mặt nhân vật"
-          className="group flex items-center gap-1.5 sm:gap-2 bg-emerald-950/60 hover:bg-emerald-950/75 backdrop-blur-md text-white pl-1 pr-2.5 sm:pr-3 py-1 rounded-full border border-white/25 shadow-[0_3px_12px_rgba(0,0,0,0.22)] min-w-0 transition text-left cursor-pointer"
+          className="hud-avatar-pill group flex items-center gap-1.5 sm:gap-2 bg-emerald-950/60 hover:bg-emerald-950/75 backdrop-blur-md text-white pl-1 pr-2.5 sm:pr-3 py-1 rounded-full border border-white/25 shadow-[0_3px_12px_rgba(0,0,0,0.22)] min-w-0 transition text-left cursor-pointer"
         >
-          <div className="shrink-0 relative w-7 h-7 sm:w-9 sm:h-9 bg-amber-100 border border-amber-700/80 rounded-full flex items-center justify-center shadow-inner overflow-visible">
+          <div className="hud-avatar-circle shrink-0 relative w-7 h-7 sm:w-9 sm:h-9 bg-amber-100 border border-amber-700/80 rounded-full flex items-center justify-center shadow-inner overflow-visible">
             <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
               <FarmerAvatarSvg config={avatarConfig} equippedOutfit={equippedOutfit} headOnly className="w-full h-full" />
             </div>
@@ -112,17 +166,17 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
             onOpenWardrobe();
           }}
           title="Mở Tủ Đồ & Phối Đồ"
-          className="shrink-0 h-7 sm:h-9 px-2 sm:px-2.5 rounded-full bg-gradient-to-b from-pink-400 to-rose-500 hover:brightness-105 text-white border border-rose-900/70 shadow-[0_2px_8px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center gap-1 text-[10px] sm:text-[11px] font-black whitespace-nowrap"
+          className="hud-wardrobe-btn shrink-0 h-7 sm:h-9 px-2 sm:px-2.5 rounded-full bg-gradient-to-b from-pink-400 to-rose-500 hover:brightness-105 text-white border border-rose-900/70 shadow-[0_2px_8px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center gap-1 text-[10px] sm:text-[11px] font-black whitespace-nowrap"
         >
           <Shirt className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.5} />
-          <span className="hidden sm:inline">Tủ đồ</span>
+          <span className="hud-desktop-label hidden sm:inline">Tủ đồ</span>
         </button>
       </div>
 
       {/* Right Floating Pills: Currencies & Compact Controls */}
       <div className="pointer-events-auto shrink-0 flex items-center gap-1 sm:gap-1.5">
         {/* Coins Pill */}
-        <div className="bg-amber-50/90 backdrop-blur-md border border-amber-700/45 rounded-full px-2 sm:px-2.5 py-1 flex items-center gap-1 shadow-[0_2px_8px_rgba(0,0,0,0.18)]">
+        <div className="hud-currency-pill bg-amber-50/90 backdrop-blur-md border border-amber-700/45 rounded-full px-2 sm:px-2.5 py-1 flex items-center gap-1 shadow-[0_2px_8px_rgba(0,0,0,0.18)]">
           <span className="text-xs sm:text-sm leading-none">🪙</span>
           <span className="font-black text-amber-950 text-[11px] sm:text-xs tabular-nums">
             {profile.coins.toLocaleString()}
@@ -130,12 +184,30 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
         </div>
 
         {/* Gems Pill */}
-        <div className="bg-sky-50/90 backdrop-blur-md border border-sky-700/40 rounded-full px-2 sm:px-2.5 py-1 flex items-center gap-1 shadow-[0_2px_8px_rgba(0,0,0,0.18)]">
+        <div className="hud-currency-pill bg-sky-50/90 backdrop-blur-md border border-sky-700/40 rounded-full px-2 sm:px-2.5 py-1 flex items-center gap-1 shadow-[0_2px_8px_rgba(0,0,0,0.18)]">
           <span className="text-xs sm:text-sm leading-none">💎</span>
           <span className="font-black text-sky-950 text-[11px] sm:text-xs tabular-nums">
             {profile.gems.toLocaleString()}
           </span>
         </div>
+
+        {/* Mailbox Button with Unread Badge */}
+        <button
+          type="button"
+          onClick={() => {
+            soundService.playClick();
+            onOpenMailbox();
+          }}
+          className="hud-icon-btn relative w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-amber-100 to-amber-300 hover:brightness-105 text-amber-950 border border-amber-900/70 shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center"
+          title="Hòm thư & Lời mời"
+        >
+          <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.5} />
+          {unreadMailCount > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[8.5px] font-black border border-white flex items-center justify-center shadow">
+              {unreadMailCount > 9 ? '9+' : unreadMailCount}
+            </span>
+          )}
+        </button>
 
         {/* Leaderboard Trophy */}
         <button
@@ -144,7 +216,7 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
             soundService.playClick();
             onOpenLeaderboard();
           }}
-          className="relative w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 hover:brightness-105 text-amber-950 border border-amber-900/70 shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center"
+          className="hud-icon-btn relative w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 hover:brightness-105 text-amber-950 border border-amber-900/70 shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center"
           title="Bảng Xếp Hạng & Thành tựu"
         >
           <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.5} />
@@ -160,7 +232,7 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
               soundService.playClick();
               onOpenAdmin();
             }}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-rose-500 hover:bg-rose-600 text-white border border-rose-900/70 shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center"
+            className="hud-icon-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-rose-500 hover:bg-rose-600 text-white border border-rose-900/70 shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center"
             title="Quản trị viên"
           >
             <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -175,7 +247,7 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
               ambientMusic.unlock();
               setMusicOpen(v => !v);
             }}
-            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full backdrop-blur-md border shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center ${
+            className={`hud-icon-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full backdrop-blur-md border shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center ${
               musicState.enabled
                 ? 'bg-emerald-600/80 hover:bg-emerald-600 text-white border-emerald-200/60'
                 : 'bg-slate-700/65 hover:bg-slate-700/80 text-white/75 border-white/20'
@@ -233,10 +305,27 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
         {/* Sound FX Toggle */}
         <button
           onClick={onToggleMute}
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-emerald-950/60 hover:bg-emerald-900/75 backdrop-blur-md text-white border border-white/25 shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center"
+          className="hud-icon-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-emerald-950/60 hover:bg-emerald-900/75 backdrop-blur-md text-white border border-white/25 shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center"
           title={muted ? 'Bật hiệu ứng âm thanh' : 'Tắt hiệu ứng âm thanh'}
         >
           {muted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+        </button>
+
+        {/* Fullscreen Toggle (with safe landscape orientation lock) */}
+        <button
+          type="button"
+          onClick={() => {
+            void handleToggleFullscreen();
+          }}
+          className="hud-icon-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-amber-950/65 hover:bg-amber-900/80 backdrop-blur-md text-amber-100 border border-amber-200/40 shadow-[0_2px_6px_rgba(0,0,0,0.22)] active:translate-y-0.5 transition flex items-center justify-center"
+          title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình ngang'}
+          aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+        >
+          {isFullscreen ? (
+            <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.4} />
+          ) : (
+            <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.4} />
+          )}
         </button>
       </div>
     </header>

@@ -2,6 +2,8 @@ import {
   SoilPlot,
   FarmAnimal,
   PondFish,
+  PondDecorState,
+  FishingStats,
   GuardDogState,
   ActiveProcessingJob,
   InventoryItem,
@@ -17,7 +19,11 @@ import {
   HouseLayoutState,
   AvatarConfig,
   EquippedOutfitState,
+  MailItem,
+  MailItemStatus,
+  FarmLogEntry,
 } from '../types/game';
+import { PlayerLookupResult } from '../data/socialConfig';
 
 export const API_URL =
   'https://script.google.com/macros/s/AKfycbwJnuUiVCpyeI288UppUTrfqSqieR9i2JHi_eLEPxoz-3ZiH8BRgHPiTvbOlZcpXe4Y/exec';
@@ -27,6 +33,10 @@ export interface SerializedGameState {
   plots: SoilPlot[];
   animals: FarmAnimal[];
   fishPond: PondFish[];
+  pondAlgae?: number;
+  pondCapacity?: number;
+  pondDecor?: PondDecorState;
+  fishingStats?: FishingStats;
   guardDog: GuardDogState;
   processingJob: ActiveProcessingJob | null;
   friendFarms: Record<string, FriendFarmSnapshot>;
@@ -53,6 +63,11 @@ export interface SerializedGameState {
   avatarCreated?: boolean;
   ownedOutfits?: string[];
   equippedOutfit?: EquippedOutfitState;
+  forestForageDate?: string | null;
+  claimedForageIds?: string[];
+  mailbox?: MailItem[];
+  farmLogs?: FarmLogEntry[];
+  sentFriendRequestIds?: string[];
   lastSaved: number;
 }
 
@@ -229,4 +244,130 @@ export async function saveToGoogleSheets(
   });
 
   return res.ok;
+}
+
+/**
+ * Looks up another student account by userId from Google Sheets Web App (`GET ?userId=...`).
+ */
+export async function lookupPlayerById(friendId: string): Promise<PlayerLookupResult> {
+  const cleanId = friendId.trim();
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(`${API_URL}?userId=${encodeURIComponent(cleanId)}`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+    if (!res.ok) {
+      return { found: false, online: false, userId: cleanId };
+    }
+    const data = await res.json();
+    if (!data || !data.found) {
+      return { found: false, online: true, userId: cleanId };
+    }
+    let parsedGs: Partial<SerializedGameState> | null = null;
+    if (data.gameState) {
+      if (typeof data.gameState === 'string') {
+        try {
+          parsedGs = JSON.parse(data.gameState) as Partial<SerializedGameState>;
+        } catch {
+          parsedGs = null;
+        }
+      } else if (typeof data.gameState === 'object') {
+        parsedGs = data.gameState as Partial<SerializedGameState>;
+      }
+    }
+    return {
+      found: true,
+      online: true,
+      userId: typeof data.userId === 'string' ? data.userId : cleanId,
+      name: typeof data.name === 'string' ? data.name : parsedGs?.profile?.name || cleanId,
+      level: Number.isFinite(Number(data.level)) ? Number(data.level) : parsedGs?.profile?.level ?? 1,
+      avatar: parsedGs?.profile?.avatar || '🧑‍🌾',
+      avatarConfig: parsedGs?.avatarConfig,
+    };
+  } catch {
+    return { found: false, online: false, userId: cleanId };
+  }
+}
+
+/**
+ * Fetches mailbox items for a student from Google Sheets (`Mailbox` tab via Apps Script).
+ */
+export async function fetchMailboxFromCloud(userId: string): Promise<MailItem[] | null> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(
+      `${API_URL}?action=getMailbox&userId=${encodeURIComponent(userId)}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      }
+    );
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const raw = await res.json();
+    const list: unknown[] | null = Array.isArray(raw)
+      ? raw
+      : raw && typeof raw === 'object' && Array.isArray(raw.mailbox)
+      ? raw.mailbox
+      : raw && typeof raw === 'object' && Array.isArray(raw.mails)
+      ? raw.mails
+      : null;
+    if (!list) return null;
+    return list.filter(
+      (item): item is MailItem =>
+        Boolean(item) && typeof item === 'object' && typeof (item as MailItem).id === 'string'
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sends a MailItem to Google Sheets `Mailbox` tab via POST (`text/plain` avoids CORS preflight).
+ */
+export async function sendMailToCloud(mail: MailItem): Promise<boolean> {
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'sendMail',
+        mail,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Updates mail status (`read` | `accepted` | `declined`) on Google Sheets `Mailbox` tab.
+ */
+export async function updateMailStatusInCloud(
+  mailId: string,
+  toId: string,
+  status: MailItemStatus
+): Promise<boolean> {
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'updateMailStatus',
+        mailId,
+        toId,
+        status,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

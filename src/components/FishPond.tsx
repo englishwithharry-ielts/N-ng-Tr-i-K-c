@@ -44,8 +44,6 @@ export const FishPond: React.FC<FishPondProps> = ({
       className="iso-pond-group"
       role="button"
       aria-label="Mở Hồ Nuôi Cá"
-      onMouseDown={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();

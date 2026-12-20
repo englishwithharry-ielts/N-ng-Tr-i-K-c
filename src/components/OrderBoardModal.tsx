@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { DailyOrder, OrderItemRequirement } from '../types/game';
+import { DailyOrder, Friend, MailItemPayload, OrderItemRequirement } from '../types/game';
 import { soundService } from '../services/sound';
-import { ClipboardList, Coins, Gem, Sparkles, RefreshCw, CheckCircle2, Clock, X } from 'lucide-react';
+import { InviteFriendPicker } from './InviteFriendPicker';
+import { ClipboardList, Coins, Gem, Sparkles, RefreshCw, CheckCircle2, Clock, X, Mail } from 'lucide-react';
 
 interface OrderBoardModalProps {
   orders: DailyOrder[];
@@ -18,6 +19,14 @@ interface OrderBoardModalProps {
     reason?: string;
   };
   onRefreshFree: () => boolean;
+  friends?: Friend[];
+  onSendQuestInvite?: (
+    toId: string,
+    toName: string,
+    title: string,
+    content: string,
+    payload: MailItemPayload
+  ) => { ok: boolean; reason?: string };
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onCelebrate: () => void;
   onClose: () => void;
@@ -30,11 +39,14 @@ export const OrderBoardModal: React.FC<OrderBoardModalProps> = ({
   getItemCount,
   onDeliver,
   onRefreshFree,
+  friends = [],
+  onSendQuestInvite,
   onShowToast,
   onCelebrate,
   onClose,
 }) => {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [showInvite, setShowInvite] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -118,6 +130,18 @@ export const OrderBoardModal: React.FC<OrderBoardModalProps> = ({
             <RefreshCw size={13} strokeWidth={2.6} />
             {canRefreshFree ? 'Đổi đợt mới (Miễn phí 1/ngày)' : 'Đã đổi đơn hôm nay'}
           </button>
+          {onSendQuestInvite && (
+            <button
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                setShowInvite(true);
+              }}
+              className="px-3 py-1.5 rounded-xl border-2 border-emerald-900 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black flex items-center gap-1 shadow-[0_2px_0_#064e3b] active:translate-y-0.5 transition"
+            >
+              <Mail size={13} /> Mời bạn qua Hòm thư
+            </button>
+          )}
         </div>
 
         {/* Pinned Timed Order Cards (2x2 clean layout) */}
@@ -247,6 +271,21 @@ export const OrderBoardModal: React.FC<OrderBoardModalProps> = ({
           })}
         </div>
       </div>
+      {showInvite && onSendQuestInvite && (
+        <InviteFriendPicker
+          title="Mời bạn hợp tác: Bảng Đơn Hàng"
+          defaultMessage="Vào cùng mình chạy đợt đơn hàng mới để nhận thưởng Vàng & XP nhé!"
+          payload={{
+            kind: 'order_help',
+            rewardHint: '+30 Vàng & +25 XP hợp tác',
+            targetTab: 'orders',
+          }}
+          friends={friends}
+          onSendInvite={onSendQuestInvite}
+          onShowToast={onShowToast}
+          onClose={() => setShowInvite(false)}
+        />
+      )}
     </div>
   );
 };

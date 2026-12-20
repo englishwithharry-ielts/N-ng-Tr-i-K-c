@@ -130,7 +130,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
               />
             </div>
 
-            <div className="w-full grid grid-cols-5 gap-1">
+            <div className="w-full grid grid-cols-5 gap-1 pb-3 shrink-0">
               {POSES.map(p => (
                 <button
                   key={p.id}
@@ -139,10 +139,10 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
                     soundService.playClick();
                     setPose(p.id);
                   }}
-                  className={`py-1 rounded-lg text-[10px] font-black border transition ${
+                  className={`py-1.5 px-1 rounded-lg text-[10px] font-black border leading-tight whitespace-nowrap transition ${
                     pose === p.id
-                      ? 'bg-rose-500 text-white border-rose-900'
-                      : 'bg-white/85 text-[#5c3f2e] border-[#c9b095]'
+                      ? 'bg-rose-500 text-white border-rose-900 shadow-sm'
+                      : 'bg-white/85 text-[#5c3f2e] border-[#c9b095] hover:border-rose-400'
                   }`}
                 >
                   {p.label}

@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { InventoryItem } from '../types/game';
-import { CROPS_CONFIG, ANIMALS_CONFIG, RARITY_BADGES, FEEDS_CONFIG } from '../data/gameConfig';
+import { CROPS_CONFIG, ANIMALS_CONFIG, FISH_CONFIG, PROCESSING_RECIPES, RARITY_BADGES, FEEDS_CONFIG, groupItemsByTier } from '../data/gameConfig';
 import { soundService } from '../services/sound';
+import { ProgressionFilterBar, TierSectionHeader, UnlockFilterMode } from './ProgressionFilterBar';
 import { Backpack, Coins, ShoppingBag, Trash2 } from 'lucide-react';
 
 interface InventoryModalProps {
   inventory: InventoryItem[];
   feedInventory?: Record<string, number>;
+  playerLevel?: number;
   getUnitPrice: (item: InventoryItem) => number;
   onSellItem: (itemId: string, quantity: number) => number;
   onSellAllByType: (type: 'crop' | 'product') => { totalCoins: number; totalUnits: number; typesCount: number };
@@ -18,6 +20,7 @@ interface InventoryModalProps {
 export const InventoryModal: React.FC<InventoryModalProps> = ({
   inventory,
   feedInventory = {},
+  playerLevel = 1,
   getUnitPrice,
   onSellItem,
   onSellAllByType,
@@ -26,12 +29,32 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   onClose,
 }) => {
   const [filter, setFilter] = useState<'all' | 'seed' | 'crop' | 'product' | 'feed'>('all');
+  const [unlockMode, setUnlockMode] = useState<UnlockFilterMode>('unlocked');
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
   const [sellQty, setSellQty] = useState<number>(1);
   const [marketPrice] = useState<number>(50);
   const [confirmBulkType, setConfirmBulkType] = useState<'crop' | 'product' | null>(null);
 
-  const filteredItems = filter === 'feed' ? [] : inventory.filter(i => filter === 'all' || i.type === filter);
+  const getItemLevel = (item: InventoryItem): number => {
+    if (item.type === 'seed' || item.type === 'crop') {
+      return CROPS_CONFIG.find(x => x.id === item.itemId)?.requiredLevel ?? 1;
+    }
+    if (item.type === 'product') {
+      const a = ANIMALS_CONFIG.find(x => x.produceName === item.itemId || x.produceName === item.name);
+      if (a) return a.requiredLevel;
+      const f = FISH_CONFIG.find(x => x.id === item.itemId || x.name === item.name);
+      if (f) return f.requiredLevel;
+      const r = PROCESSING_RECIPES.find(x => x.id === item.itemId || x.name === item.name);
+      if (r) return r.requiredLevel;
+    }
+    return 1;
+  };
+
+  const categoryItems = filter === 'feed' ? [] : inventory.filter(i => filter === 'all' || i.type === filter);
+  const unlockedCategoryItems = categoryItems.filter(i => getItemLevel(i) <= playerLevel);
+  const filteredItems = unlockMode === 'unlocked' ? unlockedCategoryItems : categoryItems;
+  const tierGroups = groupItemsByTier(filteredItems, getItemLevel);
+
   const feedItems = FEEDS_CONFIG.map(cfg => ({
     ...cfg,
     quantity: Math.max(0, Math.floor(feedInventory[cfg.id] ?? 0)),
@@ -39,12 +62,13 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 
   const getItemRarity = (item: InventoryItem) => {
     if (item.type === 'seed' || item.type === 'crop') {
-      const c = CROPS_CONFIG.find(x => x.id === item.itemId);
-      return c?.rarity;
+      return CROPS_CONFIG.find(x => x.id === item.itemId)?.rarity;
     }
     if (item.type === 'product') {
       const a = ANIMALS_CONFIG.find(x => x.produceName === item.itemId || x.produceName === item.name);
-      return a?.rarity;
+      if (a) return a.rarity;
+      const f = FISH_CONFIG.find(x => x.id === item.itemId || x.name === item.name);
+      if (f) return f.rarity;
     }
     return undefined;
   };
@@ -134,76 +158,123 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
           )}
         </div>
 
-        {/* Item Grid (generous bottom padding prevents bottom sell bar from crowding final SL: badges) */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3.5 pb-6 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
-          {filter === 'feed' ? (
-            feedItems.length === 0 ? (
-              <div className="col-span-full text-center py-12 text-amber-900/60 font-bold text-sm bg-amber-50/70 rounded-2xl border-2 border-dashed border-amber-800/30">
-                Kho thức ăn đang trống. Ghé Cửa Hàng mục &quot;Thức ăn&quot; để mua thêm nhé!
-              </div>
-            ) : (
-              feedItems.map(feed => {
-                const badge = RARITY_BADGES[feed.rarity];
-                return (
-                  <div
-                    key={feed.id}
-                    className="rounded-2xl p-3 flex flex-col items-center justify-between border-2 bg-white border-amber-800/30 shadow-[0_3px_0_rgba(120,53,15,0.14)]"
-                  >
-                    <span className={`self-end text-[9px] font-black px-1.5 py-0.5 rounded border ${badge.className}`}>
-                      {badge.label}
-                    </span>
-                    <span className="text-4xl my-1">{feed.icon}</span>
-                    <span className="font-black text-xs text-amber-950 text-center leading-snug">{feed.shortName}</span>
-                    <span className="text-[10px] font-bold text-amber-800/75 text-center mt-0.5 line-clamp-1">
-                      {feed.targetLabel}
-                    </span>
-                    <span className="bg-emerald-100 text-emerald-900 border border-emerald-400/70 text-[11px] font-black px-2.5 py-0.5 rounded-full mt-2 tabular-nums">
-                      SL: {feed.quantity}
-                    </span>
-                  </div>
-                );
-              })
-            )
-          ) : filteredItems.length === 0 ? (
-            <div className="col-span-full text-center py-12 text-amber-900/60 font-bold text-sm bg-amber-50/70 rounded-2xl border-2 border-dashed border-amber-800/30">
-              Túi đồ trống. Hãy thu hoạch nông sản hoặc mua thêm hạt giống nhé!
-            </div>
-          ) : (
-            filteredItems.map(item => {
-              const rarity = getItemRarity(item);
-              const badge = rarity ? RARITY_BADGES[rarity] : null;
-              const isSelected = selectedItem?.id === item.id;
+        {/* Progressive Tier Filter Bar */}
+        {filter !== 'feed' && (
+          <div className="shrink-0 px-4 pt-2.5 pb-1 bg-[#fffdf5]">
+            <ProgressionFilterBar
+              mode={unlockMode}
+              onModeChange={setUnlockMode}
+              playerLevel={playerLevel}
+              unlockedCount={unlockedCategoryItems.length}
+              totalCount={categoryItems.length}
+              compact
+            />
+          </div>
+        )}
 
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    soundService.playClick();
-                    setSelectedItem(item);
-                    setSellQty(1);
-                  }}
-                  className={`rounded-2xl p-3 flex flex-col items-center justify-between border-2 transition active:translate-y-0.5 shadow-[0_3px_0_rgba(120,53,15,0.14)] min-h-[132px] ${
-                    isSelected
-                      ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-400'
-                      : 'bg-white border-amber-800/30 hover:border-amber-700'
-                  }`}
-                >
-                  <div className="w-full flex items-center justify-end min-h-[18px]">
-                    {badge && (
-                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border leading-none ${badge.className}`}>
+        {/* Item Grid (grouped by Progression Tier) */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-6 space-y-4">
+          {filter === 'feed' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
+              {feedItems.length === 0 ? (
+                <div className="col-span-full text-center py-12 text-amber-900/60 font-bold text-sm bg-amber-50/70 rounded-2xl border-2 border-dashed border-amber-800/30">
+                  Kho thức ăn đang trống. Ghé Cửa Hàng mục &quot;Thức ăn&quot; để mua thêm nhé!
+                </div>
+              ) : (
+                feedItems.map(feed => {
+                  const badge = RARITY_BADGES[feed.rarity];
+                  return (
+                    <div
+                      key={feed.id}
+                      className="rounded-2xl p-3 flex flex-col items-center justify-between border-2 bg-white border-amber-800/30 shadow-[0_3px_0_rgba(120,53,15,0.14)]"
+                    >
+                      <span className={`self-end text-[9px] font-black px-1.5 py-0.5 rounded border ${badge.className}`}>
                         {badge.label}
                       </span>
-                    )}
-                  </div>
-                  <span className="text-4xl my-0.5">{item.icon}</span>
-                  <span className="font-black text-xs text-amber-950 text-center leading-snug">{item.name}</span>
-                  <span className="bg-amber-100 text-amber-900 border border-amber-500/60 text-[11px] font-black px-2.5 py-0.5 rounded-full mt-2 tabular-nums">
-                    SL: {item.quantity}
-                  </span>
+                      <span className="text-4xl my-1">{feed.icon}</span>
+                      <span className="font-black text-xs text-amber-950 text-center leading-snug">{feed.shortName}</span>
+                      <span className="text-[10px] font-bold text-amber-800/75 text-center mt-0.5 line-clamp-1">
+                        {feed.targetLabel}
+                      </span>
+                      <span className="bg-emerald-100 text-emerald-900 border border-emerald-400/70 text-[11px] font-black px-2.5 py-0.5 rounded-full mt-2 tabular-nums">
+                        SL: {feed.quantity}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : tierGroups.length === 0 ? (
+            <div className="text-center py-12 text-amber-900/60 font-bold text-sm bg-amber-50/70 rounded-2xl border-2 border-dashed border-amber-800/30 space-y-2">
+              <p>
+                {categoryItems.length > 0 && unlockMode === 'unlocked'
+                  ? 'Các món đang có trong kho thuộc mốc Level cao hơn. Bấm "Tất cả" để xem!'
+                  : 'Túi đồ trống. Hãy thu hoạch nông sản hoặc mua thêm hạt giống nhé!'}
+              </p>
+              {categoryItems.length > 0 && unlockMode === 'unlocked' && (
+                <button
+                  type="button"
+                  onClick={() => setUnlockMode('all')}
+                  className="px-3.5 py-1.5 rounded-xl bg-amber-200 text-amber-950 font-black text-xs border border-amber-700"
+                >
+                  Hiện tất cả ({categoryItems.length})
                 </button>
-              );
-            })
+              )}
+            </div>
+          ) : (
+            tierGroups.map(({ tier, items }) => (
+              <div key={tier.id} className="space-y-2.5">
+                <TierSectionHeader tier={tier} playerLevel={playerLevel} count={items.length} compact />
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
+                  {items.map(item => {
+                    const rarity = getItemRarity(item);
+                    const badge = rarity ? RARITY_BADGES[rarity] : null;
+                    const itemLv = getItemLevel(item);
+                    const isAboveLv = itemLv > playerLevel;
+                    const isSelected = selectedItem?.id === item.id;
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          soundService.playClick();
+                          setSelectedItem(item);
+                          setSellQty(1);
+                        }}
+                        className={`rounded-2xl p-3 flex flex-col items-center justify-between border-2 transition active:translate-y-0.5 shadow-[0_3px_0_rgba(120,53,15,0.14)] min-h-[136px] ${
+                          isSelected
+                            ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-400'
+                            : isAboveLv
+                            ? 'bg-slate-50 border-slate-300 opacity-80'
+                            : 'bg-white border-amber-800/30 hover:border-amber-700'
+                        }`}
+                      >
+                        <div className="w-full flex items-center justify-between min-h-[18px] gap-1">
+                          {isAboveLv ? (
+                            <span className="text-[8.5px] font-black px-1 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 leading-none">
+                              🔒 Lv.{itemLv}
+                            </span>
+                          ) : (
+                            <span />
+                          )}
+                          {badge && (
+                            <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border leading-none ${badge.className}`}>
+                              {badge.label}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-4xl my-0.5">{item.icon}</span>
+                        <span className="font-black text-xs text-amber-950 text-center leading-snug">{item.name}</span>
+                        <span className="bg-amber-100 text-amber-900 border border-amber-500/60 text-[11px] font-black px-2.5 py-0.5 rounded-full mt-2 tabular-nums">
+                          SL: {item.quantity}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
           )}
         </div>
 

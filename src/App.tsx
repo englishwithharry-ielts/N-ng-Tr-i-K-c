@@ -19,6 +19,7 @@ import { InventoryModal } from './components/InventoryModal';
 import { AnimalsModal } from './components/AnimalsModal';
 import { FishPondModal } from './components/FishPondModal';
 import { GuardDogModal } from './components/GuardDogModal';
+import { PlayerHouseModal } from './components/PlayerHouseModal';
 import { ProcessingMillModal } from './components/ProcessingMillModal';
 import { FriendsModal } from './components/FriendsModal';
 import { MarketModal } from './components/MarketModal';
@@ -30,6 +31,8 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { CollectionBookModal } from './components/CollectionBookModal';
 import { AvatarCreatorModal } from './components/AvatarCreatorModal';
 import { WardrobeModal } from './components/WardrobeModal';
+import { MailboxModal } from './components/MailboxModal';
+import { LandscapeGuard } from './components/LandscapeGuard';
 import { NotificationToast, ToastMessage } from './components/NotificationToast';
 import confetti from 'canvas-confetti';
 import { Sparkles, Clock } from 'lucide-react';
@@ -49,9 +52,26 @@ export default function App() {
   const [showCollection, setShowCollection] = useState<boolean>(false);
   const [showAvatarCreator, setShowAvatarCreator] = useState<boolean>(false);
   const [showWardrobe, setShowWardrobe] = useState<boolean>(false);
+  const [showMailbox, setShowMailbox] = useState<boolean>(false);
   const [shopInitialTab, setShopInitialTab] = useState<ShopTab>('seeds');
   const [plantingPlot, setPlantingPlot] = useState<SoilPlot | null>(null);
   const [visitingFriendUid, setVisitingFriendUid] = useState<string | null>(null);
+  const [portraitGuardDismissed, setPortraitGuardDismissed] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem('ntku_portrait_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleDismissPortraitGuard = () => {
+    setPortraitGuardDismissed(true);
+    try {
+      window.sessionStorage.setItem('ntku_portrait_dismissed', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const showToast = (msg: string, type: 'success' | 'info' | 'error' = 'success') => {
     const id = `toast_${Date.now()}_${Math.random()}`;
@@ -78,6 +98,7 @@ export default function App() {
       });
       setNeedsLogin(false);
       setAuthReady(true);
+      void gameStore.syncMailboxFromCloud();
       if (cloudData.found) {
         showToast(`Đã tải nông trại của ${resolvedName}!`, 'success');
       } else {
@@ -154,6 +175,7 @@ export default function App() {
 
   const pendingMissionsCount = state.missions.filter(m => m.progress >= m.target && !m.claimed).length;
   const claimableAchievementsCount = state.achievements.filter(a => a.progress >= a.target && !a.claimed).length;
+  const unreadMailCount = gameStore.getUnreadMailCount();
   const canCheckInToday = gameStore.canCheckInToday();
   const canSpinWheelToday = gameStore.canSpinWheelToday();
   const readyOrdersCount = gameStore.getFulfillableOrdersCount();
@@ -166,25 +188,29 @@ export default function App() {
 
   if (needsLogin || !authReady) {
     return (
-      <StudentLoginModal
-        muted={muted}
-        isLoading={isLoadingCloud}
-        onToggleMute={handleToggleMute}
-        onLogin={(uid, studentName) => {
-          void loginStudent(uid, studentName, false);
-        }}
-        onPlayGuest={() => {
-          gameStore.setUser('guest_local', 'Khách Thử Nghiệm', { isGuest: true });
-          setNeedsLogin(false);
-          setAuthReady(true);
-          showToast('Đang chơi thử (lưu trên trình duyệt máy này).', 'info');
-        }}
-      />
+      <>
+        {!portraitGuardDismissed && <LandscapeGuard onDismiss={handleDismissPortraitGuard} />}
+        <StudentLoginModal
+          muted={muted}
+          isLoading={isLoadingCloud}
+          onToggleMute={handleToggleMute}
+          onLogin={(uid, studentName) => {
+            void loginStudent(uid, studentName, false);
+          }}
+          onPlayGuest={() => {
+            gameStore.setUser('guest_local', 'Khách Thử Nghiệm', { isGuest: true });
+            setNeedsLogin(false);
+            setAuthReady(true);
+            showToast('Đang chơi thử (lưu trên trình duyệt máy này).', 'info');
+          }}
+        />
+      </>
     );
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col font-sans select-none bg-sky-300">
+    <div className="app-shell flex flex-col font-sans select-none bg-sky-300">
+      {!portraitGuardDismissed && <LandscapeGuard onDismiss={handleDismissPortraitGuard} />}
       {/* Top HUD */}
       <NavbarHUD
         profile={state.profile}
@@ -192,16 +218,21 @@ export default function App() {
         equippedOutfit={state.equippedOutfit}
         muted={muted}
         claimableAchievements={claimableAchievementsCount}
+        unreadMailCount={unreadMailCount}
         onToggleMute={handleToggleMute}
         onOpenAvatarEditor={() => setShowAvatarCreator(true)}
         onOpenWardrobe={() => setShowWardrobe(true)}
+        onOpenMailbox={() => {
+          void gameStore.syncMailboxFromCloud();
+          setShowMailbox(true);
+        }}
         onOpenLeaderboard={() => setShowLeaderboard(true)}
         onOpenAdmin={() => setShowAdmin(true)}
       />
 
       {/* Main Game Content Area - full viewport edge-to-edge, no scroll */}
       <main className="flex-1 min-h-0 w-full relative overflow-hidden">
-        {(activeTab === 'farm' || activeTab === 'pond' || activeTab === 'dog' || activeTab === 'mill') && (
+        {(activeTab === 'farm' || activeTab === 'pond' || activeTab === 'dog' || activeTab === 'house' || activeTab === 'mill') && (
           <CozyFarmView
             plots={state.plots}
             animals={state.animals}
@@ -247,6 +278,7 @@ export default function App() {
             onOpenAnimals={() => setActiveTab('animals')}
             onOpenPond={() => setActiveTab('pond')}
             onOpenDog={() => setActiveTab('dog')}
+            onOpenHouse={() => setActiveTab('house')}
             onOpenMill={() => setActiveTab('mill')}
             canCheckIn={canCheckInToday}
             canSpinWheel={canSpinWheelToday}
@@ -258,6 +290,13 @@ export default function App() {
             avatarConfig={state.avatarConfig}
             equippedOutfit={state.equippedOutfit}
             onOpenAvatarEditor={() => setShowAvatarCreator(true)}
+            onOpenShop={(tab = 'seeds') => {
+              setShopInitialTab(tab);
+              setActiveTab('shop');
+            }}
+            onOpenLeaderboard={() => setShowLeaderboard(true)}
+            claimedForageIds={gameStore.getClaimedForageIds()}
+            onClaimForage={spotId => gameStore.claimForestForage(spotId)}
             onShowToast={showToast}
           />
         )}
@@ -320,6 +359,7 @@ export default function App() {
           playerGems={state.profile.gems}
           playerLevel={state.profile.level}
           pondFishCount={state.fishPond.length}
+          pondCapacity={state.pondCapacity ?? 6}
           ownedPetAccessoryIds={state.guardDog.ownedAccessoryIds ?? []}
           petRoomDecor={state.petRoomDecor}
           feedInventory={state.feedInventory ?? {}}
@@ -352,6 +392,7 @@ export default function App() {
         <InventoryModal
           inventory={state.inventory}
           feedInventory={state.feedInventory ?? {}}
+          playerLevel={state.profile.level}
           getUnitPrice={item => gameStore.getInventoryItemUnitPrice(item)}
           onSellItem={(itemId, qty) => gameStore.sellInventoryItem(itemId, qty)}
           onSellAllByType={type => gameStore.sellAllInventoryByType(type)}
@@ -381,13 +422,23 @@ export default function App() {
       {activeTab === 'pond' && (
         <FishPondModal
           fishPond={state.fishPond}
+          pondAlgae={state.pondAlgae ?? 0}
+          pondCapacity={state.pondCapacity ?? 6}
+          pondDecor={state.pondDecor ?? { ownedIds: [], activeIds: [] }}
+          fishingStats={state.fishingStats ?? { totalCaught: 0, treasuresFound: 0, rareCaught: 0 }}
           playerLevel={state.profile.level}
           playerCoins={state.profile.coins}
           playerGems={state.profile.gems}
           feedInventory={state.feedInventory ?? {}}
           onBuyFish={fishId => gameStore.buyAndReleaseFish(fishId)}
-          onCollectFish={fishInstanceId => gameStore.collectFish(fishInstanceId)}
+          onCollectFish={(fishInstanceId, mode) => gameStore.collectFish(fishInstanceId, mode)}
           onFeedPond={() => gameStore.feedPondFish()}
+          onCleanPond={() => gameStore.cleanPondAlgae()}
+          onUpgradePond={() => gameStore.upgradePondCapacity()}
+          onBuyPondDecor={decorId => gameStore.buyPondDecor(decorId)}
+          onTogglePondDecor={decorId => gameStore.togglePondDecor(decorId)}
+          onConsumeBait={baitType => gameStore.consumeFishingBait(baitType)}
+          onClaimFishingCatch={(baitType, isCrit) => gameStore.claimFishingCatch(baitType, isCrit)}
           onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
@@ -397,9 +448,7 @@ export default function App() {
       {activeTab === 'dog' && (
         <GuardDogModal
           guardDog={state.guardDog}
-          petRoomDecor={state.petRoomDecor}
           houseDecor={state.houseDecor}
-          houseLayout={state.houseLayout}
           playerCoins={state.profile.coins}
           playerGems={state.profile.gems}
           playerLevel={state.profile.level}
@@ -411,15 +460,31 @@ export default function App() {
           onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
           onBuyPetItem={itemId => gameStore.buyPetItem(itemId)}
           onToggleAccessory={itemId => gameStore.togglePetAccessory(itemId)}
-          onBuyDecor={decorId => gameStore.buyPetDecor(decorId)}
-          onToggleDecor={decorId => gameStore.togglePetDecor(decorId)}
-          onSetRoomWall={(roomId, wallColor, wallPattern) => gameStore.setRoomWallStyle(roomId, wallColor, wallPattern)}
+          onCompleteMiniGame={gameId => gameStore.completePetMiniGame(gameId)}
+          onUpgradeDog={breedId => gameStore.upgradeGuardDog(breedId)}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {activeTab === 'house' && (
+        <PlayerHouseModal
+          avatarConfig={state.avatarConfig}
+          equippedOutfit={state.equippedOutfit}
+          playerName={state.profile.name}
+          houseDecor={state.houseDecor}
+          houseLayout={state.houseLayout}
+          playerCoins={state.profile.coins}
+          playerGems={state.profile.gems}
+          playerLevel={state.profile.level}
+          onSetRoomWall={(roomId, wallColor, wallPattern) =>
+            gameStore.setRoomWallStyle(roomId, wallColor, wallPattern)
+          }
           onSetRoomFloor={(roomId, floorId) => gameStore.setRoomFloorStyle(roomId, floorId)}
           onBuyHouseFurniture={(itemId, styleId) => gameStore.buyHouseFurniture(itemId, styleId)}
           onToggleHouseFurniture={(itemId, styleId) => gameStore.toggleHouseFurniture(itemId, styleId)}
           onSaveRoomLayout={(roomId, layout) => gameStore.saveRoomLayout(roomId, layout)}
-          onCompleteMiniGame={gameId => gameStore.completePetMiniGame(gameId)}
-          onUpgradeDog={breedId => gameStore.upgradeGuardDog(breedId)}
+          onOpenWardrobe={() => setShowWardrobe(true)}
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
         />
@@ -440,7 +505,10 @@ export default function App() {
 
       {activeTab === 'friends' && (
         <FriendsModal
+          currentUserId={gameStore.getCurrentUserId()}
+          playerCoins={state.profile.coins}
           friends={state.friends}
+          sentFriendRequestIds={state.sentFriendRequestIds ?? []}
           onHelpFriend={() => {
             gameStore.adminGiveCoins(20);
           }}
@@ -450,7 +518,18 @@ export default function App() {
               setVisitingFriendUid(friendUid);
               setActiveTab('farm');
               showToast(`Đang ghé thăm nông trại của ${target.name}!`, 'info');
+            } else {
+              showToast('Bạn bè này chưa mở công khai bản đồ nông trại.', 'info');
             }
+          }}
+          onSendFriendRequest={target => gameStore.sendFriendRequest(target)}
+          onRemoveFriend={uid => gameStore.removeFriend(uid)}
+          onSendGift={(uid, coins, note) => gameStore.sendGiftToFriend(uid, coins, note)}
+          unreadMailCount={unreadMailCount}
+          onOpenMailbox={() => {
+            setActiveTab('farm');
+            void gameStore.syncMailboxFromCloud();
+            setShowMailbox(true);
           }}
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
@@ -462,6 +541,10 @@ export default function App() {
           marketListings={state.marketListings}
           playerCoins={state.profile.coins}
           onBuyListing={listingId => gameStore.buyMarketListing(listingId)}
+          friends={state.friends}
+          onSendQuestInvite={(toId, toName, title, content, payload) =>
+            gameStore.sendQuestInviteMail(toId, toName, title, content, payload)
+          }
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
         />
@@ -473,6 +556,10 @@ export default function App() {
           achievements={state.achievements}
           onClaimMission={id => gameStore.claimMissionReward(id)}
           onClaimAchievement={id => gameStore.claimAchievementReward(id)}
+          friends={state.friends}
+          onSendQuestInvite={(toId, toName, title, content, payload) =>
+            gameStore.sendQuestInviteMail(toId, toName, title, content, payload)
+          }
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
         />
@@ -496,6 +583,10 @@ export default function App() {
           getItemCount={req => gameStore.getOrderInventoryCount(req)}
           onDeliver={orderId => gameStore.deliverDailyOrder(orderId)}
           onRefreshFree={() => gameStore.refreshDailyOrdersFree()}
+          friends={state.friends}
+          onSendQuestInvite={(toId, toName, title, content, payload) =>
+            gameStore.sendQuestInviteMail(toId, toName, title, content, payload)
+          }
           onShowToast={showToast}
           onCelebrate={triggerConfetti}
           onClose={() => setShowOrders(false)}
@@ -568,6 +659,34 @@ export default function App() {
           }}
           onShowToast={showToast}
           onClose={() => setShowWardrobe(false)}
+        />
+      )}
+
+      {showMailbox && (
+        <MailboxModal
+          currentUserId={gameStore.getCurrentUserId()}
+          mailbox={state.mailbox ?? []}
+          farmLogs={state.farmLogs ?? []}
+          friends={state.friends}
+          onMarkRead={id => gameStore.markMailRead(id)}
+          onDeleteMail={id => gameStore.deleteMail(id)}
+          onSendMessage={(toId, toName, title, content) =>
+            gameStore.sendMailMessage(toId, toName, title, content)
+          }
+          onAcceptFriendRequest={id => gameStore.acceptFriendRequest(id)}
+          onDeclineFriendRequest={id => gameStore.declineFriendRequest(id)}
+          onAcceptQuestInvite={id => gameStore.acceptQuestInvite(id)}
+          onNavigateTarget={targetTab => {
+            setShowMailbox(false);
+            if (targetTab === 'orders') {
+              setShowOrders(true);
+            } else if (targetTab) {
+              setActiveTab(targetTab);
+            }
+          }}
+          onSyncCloud={() => gameStore.syncMailboxFromCloud()}
+          onShowToast={showToast}
+          onClose={() => setShowMailbox(false)}
         />
       )}
 

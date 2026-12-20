@@ -1098,39 +1098,54 @@ export const FarmerAvatarSvg: React.FC<FarmerAvatarSvgProps> = ({
   const renderActionProp = () => {
     if (pose === 'water') {
       return (
-        <g transform="translate(72, 68) rotate(26)" className="animate-farmer-tool">
-          <path d="M-2 6 L12 0" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
-          <rect x="-12" y="2" width="14" height="12" rx="3.5" fill="#38bdf8" stroke={OUTLINE} strokeWidth="1.8" />
-          <path d="M-12 5 C-18 5 -18 12 -12 12" fill="none" stroke="#0369a1" strokeWidth="2.4" strokeLinecap="round" />
+        <g transform="translate(79, 91) rotate(12)">
+          {/* Handle gripped by right hand */}
+          <path d="M-2 -5 C-7 -5 -7 3 -2 3" fill="none" stroke="#0369a1" strokeWidth="2.4" strokeLinecap="round" />
+          {/* Spout pointing forward-down */}
+          <path d="M10 -1 L22 -6" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+          <ellipse cx="22.5" cy="-6.2" rx="1.8" ry="2.8" transform="rotate(-22 22.5 -6.2)" fill="#075985" />
+          {/* Watering can body */}
+          <rect x="-2" y="-6" width="13.5" height="12" rx="3.2" fill="#38bdf8" stroke={OUTLINE} strokeWidth="1.8" />
+          <path d="M1 -2 H8" stroke="#bae6fd" strokeWidth="1.6" strokeLinecap="round" opacity="0.8" />
           <g className="animate-farmer-drops">
-            <circle cx="17" cy="2" r="2.2" fill="#7dd3fc" />
-            <circle cx="21" cy="7" r="2.4" fill="#38bdf8" />
-            <circle cx="16" cy="11" r="1.9" fill="#bae6fd" />
+            <circle cx="26" cy="-2" r="2" fill="#7dd3fc" />
+            <circle cx="29" cy="4" r="2.3" fill="#38bdf8" />
+            <circle cx="25" cy="9" r="1.8" fill="#bae6fd" />
           </g>
         </g>
       );
     }
     if (pose === 'harvest') {
       return (
-        <g transform="translate(73, 74)" className="animate-farmer-tool">
-          <path d="M-3 8 L8 -6" stroke="#854d27" strokeWidth="3.5" strokeLinecap="round" />
-          <path d="M6 -5 C16 -12 20 -2 12 4" fill="none" stroke="#cbd5e1" strokeWidth="3.6" strokeLinecap="round" />
-          <path d="M12 -12 L13.5 -9 L16.5 -7.5 L13.5 -6 L12 -3 L10.5 -6 L7.5 -7.5 L10.5 -9 Z" fill="#fde047" />
+        <g transform="translate(79, 91) rotate(-10)">
+          {/* Wooden handle held in fist */}
+          <path d="M-1 6 L5 -10" stroke="#854d27" strokeWidth="3.8" strokeLinecap="round" />
+          <circle cx="2" cy="-2" r="1.1" fill="#fde68a" />
+          {/* Curved sickle blade */}
+          <path d="M4 -9 C14 -16 21 -6 12 1" fill="none" stroke="#e2e8f0" strokeWidth="3.8" strokeLinecap="round" />
+          <path d="M4 -9 C14 -16 21 -6 12 1" fill="none" stroke="#64748b" strokeWidth="1.1" strokeLinecap="round" />
+          <path d="M15 -16 L16.4 -13 L19.4 -11.6 L16.4 -10.2 L15 -7.2 L13.6 -10.2 L10.6 -11.6 L13.6 -13 Z" fill="#fde047" />
         </g>
       );
     }
     if (pose === 'plant' || pose === 'care') {
       return (
-        <g transform="translate(73, 78)" className="animate-farmer-drops">
-          <path d="M0 0 Q-5 -8 -1 -12 Q4 -8 0 0 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.3" />
-          <path d="M0 0 Q6 -7 9 -9 Q8 -2 0 0 Z" fill="#86efac" stroke="#166534" strokeWidth="1.3" />
+        <g transform="translate(79, 91)">
+          {/* Small sprout & scattering seeds directly at hand */}
+          <path d="M0 -2 Q-4 -9 0 -13 Q4 -9 0 -2 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.2" />
+          <path d="M0 -2 Q6 -8 9 -10 Q8 -3 0 -2 Z" fill="#86efac" stroke="#166534" strokeWidth="1.2" />
+          <g className="animate-farmer-drops">
+            <circle cx="5" cy="5" r="1.6" fill="#d97706" />
+            <circle cx="9" cy="9" r="1.4" fill="#b45309" />
+            <circle cx="2" cy="11" r="1.5" fill="#f59e0b" />
+          </g>
         </g>
       );
     }
     if (pose === 'wave') {
       return (
-        <g transform="translate(80, 56)" className="animate-farmer-drops">
-          <path d="M0 0 C-5 -6 -10 1 -5 6 L0 11 L5 6 C10 1 5 -6 0 0 Z" fill="#fb7185" stroke={OUTLINE} strokeWidth="1.1" />
+        <g transform="translate(83, 48)" className="animate-farmer-drops">
+          <path d="M0 0 C-4.5 -5.5 -9.5 1 -4.5 5.5 L0 10 L4.5 5.5 C9.5 1 4.5 -5.5 0 0 Z" fill="#fb7185" stroke={OUTLINE} strokeWidth="1.1" />
         </g>
       );
     }
@@ -1184,8 +1199,22 @@ export const FarmerAvatarSvg: React.FC<FarmerAvatarSvgProps> = ({
         {renderPantsBody()}
         {renderBodyAccessory()}
 
-        {/* Right Arm */}
-        <g className={pose === 'wave' ? 'animate-farmer-arm-wave' : pose === 'walk' ? 'animate-farmer-leg-l' : ''}>
+        {/* Right Arm (tool lives directly inside so it swings glued to the hand from shoulder pivot) */}
+        <g
+          className={
+            pose === 'wave'
+              ? 'animate-farmer-arm-wave'
+              : pose === 'water'
+              ? 'animate-farmer-arm-water'
+              : pose === 'harvest'
+              ? 'animate-farmer-arm-harvest'
+              : pose === 'plant' || pose === 'care'
+              ? 'animate-farmer-arm-plant'
+              : pose === 'walk'
+              ? 'animate-farmer-leg-l'
+              : ''
+          }
+        >
           <path
             d={pose === 'wave' ? 'M67 74 L80 62' : 'M67 75 L78 90'}
             stroke={OUTLINE}
@@ -1206,9 +1235,8 @@ export const FarmerAvatarSvg: React.FC<FarmerAvatarSvgProps> = ({
             stroke={OUTLINE}
             strokeWidth="1.9"
           />
+          {renderActionProp()}
         </g>
-
-        {renderActionProp()}
 
         {/* Neck */}
         <rect x="44" y="64" width="12" height="10" rx="4" fill={skin.shade} stroke={OUTLINE} strokeWidth="1.8" />

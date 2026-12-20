@@ -68,9 +68,11 @@ export interface InventoryItem {
 
 export interface Friend {
   uid: string;
+  userId?: string;
   name: string;
   level: number;
   avatar: string;
+  avatarConfig?: AvatarConfig;
   lastActive: string;
   isOnline: boolean;
   helpedToday: boolean;
@@ -81,6 +83,46 @@ export interface FriendRequest {
   fromUid: string;
   fromName: string;
   avatar: string;
+  createdAt: number;
+}
+
+export type MailItemType = 'message' | 'friend_request' | 'quest_invite' | 'system';
+export type MailItemStatus = 'unread' | 'read' | 'accepted' | 'declined';
+
+export interface MailItemPayload {
+  kind?: 'order_help' | 'mission_coop' | 'market_trade' | 'gift' | 'general';
+  orderId?: string;
+  missionId?: string;
+  listingId?: string;
+  rewardHint?: string;
+  targetTab?: ActiveTab | 'orders';
+  coinsGift?: number;
+  itemName?: string;
+  itemIcon?: string;
+  quantity?: number;
+}
+
+export interface MailItem {
+  id: string;
+  fromId: string;
+  fromName: string;
+  fromLevel: number;
+  fromAvatar?: string;
+  fromAvatarConfig?: AvatarConfig;
+  toId: string;
+  type: MailItemType;
+  title: string;
+  content: string;
+  payload?: MailItemPayload;
+  status: MailItemStatus;
+  createdAt: number;
+}
+
+export interface FarmLogEntry {
+  id: string;
+  category: 'harvest' | 'help' | 'dog' | 'friend' | 'mail' | 'market' | 'system';
+  icon: string;
+  text: string;
   createdAt: number;
 }
 
@@ -134,11 +176,14 @@ export interface UserProfile {
   createdAt: number;
 }
 
+export type FishWaterCategory = 'freshwater' | 'seafood';
+
 export interface FishConfig {
   id: string;
   name: string;
   icon: string;
   rarity?: Rarity;
+  waterCategory?: FishWaterCategory;
   bodyColor: string;
   finColor: string;
   buyPrice: number;
@@ -146,6 +191,7 @@ export interface FishConfig {
   growTime: number; // in seconds
   xpReward: number;
   gemReward?: number;
+  gemDropChance?: number; // 0..1 chance to drop gemReward on harvest
   requiredLevel: number;
   description: string;
 }
@@ -157,7 +203,65 @@ export interface PondFish {
   releasedAt: number;
   readyAt: number;
   readyToCollect: boolean;
+  fed?: boolean;
+  fedUntil?: number;
 }
+
+export type PondDecorId =
+  | 'floating_lanterns'
+  | 'lotus_cluster'
+  | 'waterfall_rockery'
+  | 'lantern_bridge';
+
+export interface PondDecorConfig {
+  id: PondDecorId;
+  name: string;
+  icon: string;
+  priceCoins: number;
+  priceGems?: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export interface PondDecorState {
+  ownedIds: string[];
+  activeIds: string[];
+}
+
+export interface FishingStats {
+  totalCaught: number;
+  treasuresFound: number;
+  rareCaught: number;
+}
+
+export type FishingCatchResult =
+  | {
+      kind: 'fish';
+      fishId: string;
+      fishName: string;
+      icon: string;
+      rarity: Rarity;
+      placedInPond: boolean;
+      xp: number;
+      isCrit: boolean;
+    }
+  | {
+      kind: 'treasure';
+      coins: number;
+      gems: number;
+      feedName?: string;
+      feedQty?: number;
+      xp: number;
+      isCrit: boolean;
+    }
+  | {
+      kind: 'decor';
+      decorId: PondDecorId;
+      decorName: string;
+      icon: string;
+      xp: number;
+      isCrit: boolean;
+    };
 
 export interface DogBreedConfig {
   id: string;
@@ -209,7 +313,27 @@ export interface RecipeIngredient {
   quantity: number;
 }
 
-export type ProcessingMachineCategory = 'bakery' | 'juice' | 'craft';
+export type ProcessingMachineCategory = 'bakery' | 'juice' | 'seafood' | 'craft';
+
+export interface ProcessingMachineConfig {
+  id: ProcessingMachineCategory;
+  name: string;
+  shortName: string;
+  icon: string;
+  description: string;
+}
+
+export interface ProgressionTierConfig {
+  id: 1 | 2 | 3 | 4 | 5;
+  title: string;
+  shortTitle: string;
+  rangeLabel: string;
+  minLevel: number;
+  maxLevel: number;
+  badgeColor: string;
+  headerBg: string;
+  icon: string;
+}
 
 export interface ProcessingRecipe {
   id: string;
@@ -244,7 +368,7 @@ export interface FriendFarmSnapshot {
   guardDogChance?: number; // 0.3..0.4 default when friend's dog guards
 }
 
-export type ActiveTab = 'farm' | 'shop' | 'inventory' | 'animals' | 'pond' | 'dog' | 'mill' | 'friends' | 'market' | 'missions' | 'admin';
+export type ActiveTab = 'farm' | 'shop' | 'inventory' | 'animals' | 'pond' | 'dog' | 'house' | 'mill' | 'friends' | 'market' | 'missions' | 'admin';
 
 export type BarnZoneId = 'poultry' | 'rabbit' | 'pig' | 'livestock';
 
@@ -253,6 +377,7 @@ export type FeedTypeId =
   | 'grass_carrot'
   | 'pig_feed'
   | 'fish_pellet'
+  | 'premium_bait'
   | 'pet_bone'
   | 'pet_chicken_leg'
   | 'pet_salmon_pate';

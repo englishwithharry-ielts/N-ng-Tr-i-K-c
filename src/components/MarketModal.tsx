@@ -1,12 +1,21 @@
 import React from 'react';
-import { MarketListing } from '../types/game';
+import { Friend, MailItemPayload, MarketListing } from '../types/game';
 import { soundService } from '../services/sound';
-import { ShoppingBag, Coins } from 'lucide-react';
+import { InviteFriendPicker } from './InviteFriendPicker';
+import { ShoppingBag, Coins, Mail } from 'lucide-react';
 
 interface MarketModalProps {
   marketListings: MarketListing[];
   playerCoins: number;
   onBuyListing: (listingId: string) => boolean;
+  friends?: Friend[];
+  onSendQuestInvite?: (
+    toId: string,
+    toName: string,
+    title: string,
+    content: string,
+    payload: MailItemPayload
+  ) => { ok: boolean; reason?: string };
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -15,9 +24,12 @@ export const MarketModal: React.FC<MarketModalProps> = ({
   marketListings,
   playerCoins,
   onBuyListing,
+  friends = [],
+  onSendQuestInvite,
   onShowToast,
   onClose,
 }) => {
+  const [showInvite, setShowInvite] = React.useState(false);
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
       <div className="bg-[#fffdf5] rounded-3xl max-w-2xl w-full shadow-[0_14px_38px_rgba(0,0,0,0.42)] border-4 border-amber-900 overflow-hidden flex flex-col max-h-[86vh]">
@@ -36,6 +48,18 @@ export const MarketModal: React.FC<MarketModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {onSendQuestInvite && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundService.playClick();
+                  setShowInvite(true);
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-white/95 hover:bg-amber-50 text-emerald-900 border-2 border-amber-900 text-[11px] font-black flex items-center gap-1 shadow-[0_2px_0_#78350f]"
+              >
+                <Mail size={13} /> <span className="hidden sm:inline">Mời bạn qua Hòm thư</span>
+              </button>
+            )}
             <div className="bg-amber-100 text-amber-950 px-3 py-1.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-1 border-2 border-amber-900 shadow-[0_2px_0_#78350f] tabular-nums">
               <Coins size={15} className="text-amber-600" />
               {playerCoins.toLocaleString()}
@@ -108,6 +132,21 @@ export const MarketModal: React.FC<MarketModalProps> = ({
           )}
         </div>
       </div>
+      {showInvite && onSendQuestInvite && (
+        <InviteFriendPicker
+          title="Mời bạn ghé Chợ Phiên Trao Đổi"
+          defaultMessage="Vào Chợ Phiên trao đổi nông sản tươi ngon với mình nhé!"
+          payload={{
+            kind: 'market_trade',
+            rewardHint: '+30 Vàng & +25 XP hợp tác',
+            targetTab: 'market',
+          }}
+          friends={friends}
+          onSendInvite={onSendQuestInvite}
+          onShowToast={onShowToast}
+          onClose={() => setShowInvite(false)}
+        />
+      )}
     </div>
   );
 };

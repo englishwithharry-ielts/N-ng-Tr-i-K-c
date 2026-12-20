@@ -248,8 +248,6 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
   return (
     <g
       className="iso-pen-group"
-      onMouseDown={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();

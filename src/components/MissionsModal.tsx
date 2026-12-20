@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
-import { Mission, Achievement } from '../types/game';
+import { Mission, Achievement, Friend, MailItemPayload } from '../types/game';
 import { soundService } from '../services/sound';
-import { Target, Trophy, CheckCircle, Sparkles, Coins, Gift } from 'lucide-react';
+import { InviteFriendPicker } from './InviteFriendPicker';
+import { Target, Trophy, Gift, Mail } from 'lucide-react';
 
 interface MissionsModalProps {
   missions: Mission[];
   achievements: Achievement[];
   onClaimMission: (id: string) => boolean;
   onClaimAchievement: (id: string) => boolean;
+  friends?: Friend[];
+  onSendQuestInvite?: (
+    toId: string,
+    toName: string,
+    title: string,
+    content: string,
+    payload: MailItemPayload
+  ) => { ok: boolean; reason?: string };
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -17,10 +26,13 @@ export const MissionsModal: React.FC<MissionsModalProps> = ({
   achievements,
   onClaimMission,
   onClaimAchievement,
+  friends = [],
+  onSendQuestInvite,
   onShowToast,
   onClose,
 }) => {
   const [tab, setTab] = useState<'missions' | 'achievements'>('missions');
+  const [showInvite, setShowInvite] = useState(false);
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -31,9 +43,23 @@ export const MissionsModal: React.FC<MissionsModalProps> = ({
             <Target className="text-emerald-700" size={28} />
             <h2 className="text-xl font-black text-emerald-900">Nhiệm Vụ & Thành Tựu</h2>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-700 font-black text-lg p-1">
-            ✕
-          </button>
+          <div className="flex items-center gap-2">
+            {onSendQuestInvite && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundService.playClick();
+                  setShowInvite(true);
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-600 text-amber-950 text-[11px] font-black flex items-center gap-1"
+              >
+                <Mail size={13} /> Mời bạn qua Hòm thư
+              </button>
+            )}
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-700 font-black text-lg p-1">
+              ✕
+            </button>
+          </div>
         </div>
 
         {/* Sub-tabs */}
@@ -170,6 +196,21 @@ export const MissionsModal: React.FC<MissionsModalProps> = ({
           )}
         </div>
       </div>
+      {showInvite && onSendQuestInvite && (
+        <InviteFriendPicker
+          title="Mời bạn tham gia: Nhiệm Vụ Đội"
+          defaultMessage="Cùng mình làm nhiệm vụ nông trại hôm nay để rinh quà Vàng & XP nha!"
+          payload={{
+            kind: 'mission_coop',
+            rewardHint: '+30 Vàng & +25 XP hợp tác',
+            targetTab: 'missions',
+          }}
+          friends={friends}
+          onSendInvite={onSendQuestInvite}
+          onShowToast={onShowToast}
+          onClose={() => setShowInvite(false)}
+        />
+      )}
     </div>
   );
 };

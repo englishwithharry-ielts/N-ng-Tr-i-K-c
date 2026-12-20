@@ -10,6 +10,19 @@ import { GuardDogHouse } from './GuardDogHouse';
 import { ProcessingMill } from './ProcessingMill';
 import { OrderBoardProp } from './OrderBoardProp';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
+import { OpenWorldScenery } from './OpenWorldScenery';
+import { OpenWorldHud } from './OpenWorldHud';
+import {
+  WORLD_W,
+  WORLD_H,
+  FARM_OX,
+  FARM_OY,
+  FORAGE_SPOTS,
+  ForageSpotConfig,
+  WORLD_LANDMARKS,
+  WorldZoneConfig,
+  detectCurrentZone,
+} from '../data/openWorldConfig';
 import { Sparkles, Clock, Lock, Home, Wheat, Droplets, ArrowUpCircle, Gem, Coins, Sun, Sunset, Moon, SunMoon, Palette, Gift, BookOpen, Sprout, ClipboardList } from 'lucide-react';
 import { CareResult, StealResult } from '../services/gameStore';
 
@@ -90,6 +103,7 @@ interface CozyFarmViewProps {
   onOpenAnimals: () => void;
   onOpenPond: () => void;
   onOpenDog: () => void;
+  onOpenHouse?: () => void;
   onOpenMill: () => void;
   canCheckIn?: boolean;
   canSpinWheel?: boolean;
@@ -101,6 +115,20 @@ interface CozyFarmViewProps {
   avatarConfig?: AvatarConfig;
   equippedOutfit?: EquippedOutfitState;
   onOpenAvatarEditor?: () => void;
+  onOpenShop?: (tab?: 'seeds' | 'fashion') => void;
+  onOpenLeaderboard?: () => void;
+  claimedForageIds?: string[];
+  onClaimForage?: (spotId: string) => {
+    ok: boolean;
+    name?: string;
+    icon?: string;
+    coins?: number;
+    xp?: number;
+    cropName?: string;
+    cropIcon?: string;
+    cropQty?: number;
+    alreadyClaimed?: boolean;
+  };
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -565,8 +593,20 @@ const ShadeTree: React.FC<{ x: number; y: number; scale?: number; tint?: 'bright
 };
 
 // Grounded Red-Roofed Cartoon Barn
-const CartoonBarn: React.FC<{ x: number; y: number; isNight?: boolean; isWinter?: boolean }> = ({ x, y, isNight = false, isWinter = false }) => (
-  <g transform={`translate(${x}, ${y})`}>
+const CartoonBarn: React.FC<{
+  x: number;
+  y: number;
+  isNight?: boolean;
+  isWinter?: boolean;
+  onClick?: () => void;
+}> = ({ x, y, isNight = false, isWinter = false, onClick }) => (
+  <g
+    transform={`translate(${x}, ${y})`}
+    onClick={onClick}
+    className={onClick ? 'cursor-pointer hover:brightness-105 transition' : undefined}
+    role={onClick ? 'button' : undefined}
+    aria-label={onClick ? 'Vào Nhà của tôi' : undefined}
+  >
     {/* Soft oval shadow beneath barn foundation */}
     <ellipse cx="4" cy="14" rx="78" ry="28" fill="rgba(0,0,0,0.25)" />
     {/* Right wall (darker shaded red) */}
@@ -604,6 +644,21 @@ const CartoonBarn: React.FC<{ x: number; y: number; isNight?: boolean; isWinter?
       <ellipse cx="36" cy="-17" rx="22" ry="16" fill="rgba(253,224,71,0.3)" pointerEvents="none" />
     )}
     <polygon points="24,-20 48,-30 48,-14 24,-4" fill={isNight ? '#fde047' : '#fef08a'} stroke="#fef3c7" strokeWidth="2.5" strokeLinejoin="round" />
+    {onClick && (
+      <g transform="translate(-8, -104)" pointerEvents="none">
+        <rect x="-46" y="-11" width="92" height="22" rx="11" fill="#fffaf0" stroke="#6c4732" strokeWidth="2" />
+        <text
+          x="0"
+          y="4"
+          textAnchor="middle"
+          fontSize="11"
+          fontWeight="900"
+          fill="#5c3f2e"
+        >
+          🏠 Nhà của tôi
+        </text>
+      </g>
+    )}
   </g>
 );
 
@@ -855,6 +910,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   onOpenAnimals,
   onOpenPond,
   onOpenDog,
+  onOpenHouse,
   onOpenMill,
   canCheckIn = false,
   canSpinWheel = false,
@@ -866,6 +922,10 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   avatarConfig = DEFAULT_AVATAR_CONFIG,
   equippedOutfit,
   onOpenAvatarEditor,
+  onOpenShop,
+  onOpenLeaderboard,
+  claimedForageIds = [],
+  onClaimForage,
   onShowToast,
 }) => {
   const isVisiting = Boolean(visitingFriend);
@@ -877,6 +937,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const [selectedPlotId, setSelectedPlotId] = useState<number | null>(null);
   const [showSeedModal, setShowSeedModal] = useState<boolean>(false);
   const [showPlantAllModal, setShowPlantAllModal] = useState<boolean>(false);
+  const [showEnglishModal, setShowEnglishModal] = useState<boolean>(false);
   const [infoPlotId, setInfoPlotId] = useState<number | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<SoilPlot | null>(null);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
@@ -884,22 +945,64 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const [isShaking, setIsShaking] = useState<boolean>(false);
   const [careAllCooldownUntil, setCareAllCooldownUntil] = useState<number>(0);
   const [, setTick] = useState<number>(0);
-  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const dragRef = React.useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number; moved: boolean }>({
-    active: false,
-    startX: 0,
-    startY: 0,
-    origX: 0,
-    origY: 0,
-    moved: false,
-  });
 
-  // Animated Farmer Character standing on the main stone road
-  const [farmerPos, setFarmerPos] = useState<{ x: number; y: number }>({ x: 474, y: 404 });
+  // Open World 2400x1600 Viewport, Camera & Free Movement State
+  const viewportRef = React.useRef<HTMLDivElement | null>(null);
+  const [viewSize, setViewSize] = useState<{ w: number; h: number }>({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  });
+  const MIN_ZOOM = 0.6;
+  const MAX_ZOOM = 1.8;
+  const ZOOM_STEP = 0.2;
+
+  const initialPlayerPos = { x: FARM_OX + 474, y: FARM_OY + 404 };
+  const [farmerPos, setFarmerPos] = useState<{ x: number; y: number }>(initialPlayerPos);
+  const [zoom, setZoom] = useState<number>(1);
+  const [camPos, setCamPos] = useState<{ x: number; y: number }>({
+    x: Math.max(0, Math.min(WORLD_W - 1280, initialPlayerPos.x - 640)),
+    y: Math.max(0, Math.min(WORLD_H - 720, initialPlayerPos.y - 360)),
+  });
   const [farmerFacing, setFarmerFacing] = useState<1 | -1>(1);
   const [farmerPose, setFarmerPose] = useState<FarmerActionPose>('idle');
-  const [farmerMoveMs, setFarmerMoveMs] = useState<number>(480);
   const [farmerBubble, setFarmerBubble] = useState<string | null>(null);
+  const [walkRing, setWalkRing] = useState<{ x: number; y: number; stamp: number } | null>(null);
+  const [isPanning, setIsPanning] = useState<boolean>(false);
+
+  const playerPosRef = React.useRef(initialPlayerPos);
+  const camPosRef = React.useRef(camPos);
+  const zoomRef = React.useRef<number>(1);
+  const viewSizeRef = React.useRef(viewSize);
+  const manualCameraRef = React.useRef<boolean>(false);
+  const activePointersRef = React.useRef<Map<number, { x: number; y: number }>>(new Map());
+  const panStartRef = React.useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    camX: number;
+    camY: number;
+    moved: boolean;
+  } | null>(null);
+  const pinchStartRef = React.useRef<{
+    startDist: number;
+    startZoom: number;
+    worldMidX: number;
+    worldMidY: number;
+  } | null>(null);
+  const suppressClickRef = React.useRef<boolean>(false);
+  const clearClickTimerRef = React.useRef<number | null>(null);
+
+  const keysRef = React.useRef<Set<string>>(new Set());
+  const joystickRef = React.useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const poseRef = React.useRef<FarmerActionPose>('idle');
+  const facingRef = React.useRef<1 | -1>(1);
+  const walkTargetRef = React.useRef<{
+    x: number;
+    y: number;
+    pose: FarmerActionPose;
+    bubble?: string;
+    onArrive?: () => void;
+  } | null>(null);
   const farmerTimersRef = React.useRef<number[]>([]);
 
   const clearFarmerTimers = () => {
@@ -908,46 +1011,301 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   };
 
   useEffect(() => {
-    return () => clearFarmerTimers();
+    return () => {
+      clearFarmerTimers();
+      if (clearClickTimerRef.current !== null) {
+        window.clearTimeout(clearClickTimerRef.current);
+      }
+    };
   }, []);
 
+  const clampCamera = (camX: number, camY: number, z: number) => {
+    const visW = viewSizeRef.current.w / z;
+    const visH = viewSizeRef.current.h / z;
+    const x = visW >= WORLD_W ? (WORLD_W - visW) / 2 : Math.max(0, Math.min(WORLD_W - visW, camX));
+    const y = visH >= WORLD_H ? (WORLD_H - visH) / 2 : Math.max(0, Math.min(WORLD_H - visH, camY));
+    return { x, y };
+  };
+
+  const applyZoomAtScreenPoint = (nextZoomRaw: number, clientX: number, clientY: number) => {
+    const el = viewportRef.current;
+    const prevZoom = zoomRef.current;
+    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(nextZoomRaw * 1000) / 1000));
+    if (!el || Math.abs(nextZoom - prevZoom) < 0.001) return;
+    const rect = el.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const worldAnchorX = camPosRef.current.x + sx / prevZoom;
+    const worldAnchorY = camPosRef.current.y + sy / prevZoom;
+    const nextCam = clampCamera(worldAnchorX - sx / nextZoom, worldAnchorY - sy / nextZoom, nextZoom);
+    manualCameraRef.current = true;
+    zoomRef.current = nextZoom;
+    setZoom(nextZoom);
+    camPosRef.current = nextCam;
+    setCamPos(nextCam);
+  };
+
+  const handleZoomByStep = (delta: number) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    applyZoomAtScreenPoint(zoomRef.current + delta, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+
+  const handleResetZoom = () => {
+    manualCameraRef.current = false;
+    zoomRef.current = 1;
+    setZoom(1);
+    const visW = viewSizeRef.current.w;
+    const visH = viewSizeRef.current.h;
+    const nextCam = clampCamera(playerPosRef.current.x - visW / 2, playerPosRef.current.y - visH / 2, 1);
+    camPosRef.current = nextCam;
+    setCamPos(nextCam);
+  };
+
+  // Non-passive mouse wheel zoom anchored cleanly at the pointer cursor
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      applyZoomAtScreenPoint(zoomRef.current * factor, e.clientX, e.clientY);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  useEffect(() => {
+    viewSizeRef.current = viewSize;
+    const clamped = clampCamera(camPosRef.current.x, camPosRef.current.y, zoomRef.current);
+    camPosRef.current = clamped;
+    setCamPos(clamped);
+  }, [viewSize]);
+
+  // Measure viewport via ResizeObserver for accurate camera clamping
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setViewSize({ w: rect.width, h: rect.height });
+      }
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Clamp helper preventing leaving world bounds or walking deep into ocean off the pier
+  const clampWorldPos = (x: number, y: number) => {
+    const cx = Math.max(58, Math.min(WORLD_W - 58, x));
+    let cy = Math.max(100, Math.min(WORLD_H - 72, y));
+    // Keep player on the beach or on the wooden pier when near the southern ocean
+    const onPier = cx >= WORLD_LANDMARKS.beachPier.x - 52 && cx <= WORLD_LANDMARKS.beachPier.x + 52;
+    if (!onPier && cy > 1345) {
+      cy = 1345;
+    } else if (onPier && cy > 1495) {
+      cy = 1495;
+    }
+    return { x: cx, y: cy };
+  };
+
+  // Trigger an action pose briefly after arriving/interacting
+  const playTempPose = (pose: FarmerActionPose, bubble?: string) => {
+    clearFarmerTimers();
+    poseRef.current = pose;
+    setFarmerPose(pose);
+    setFarmerBubble(bubble ?? null);
+    const idleTimer = window.setTimeout(() => {
+      poseRef.current = 'idle';
+      setFarmerPose('idle');
+      setFarmerBubble(null);
+    }, 1250);
+    farmerTimersRef.current.push(idleTimer);
+  };
+
+  // Smooth world movement (used by clicks, buildings, East Plaza, Beach, Forest)
+  const moveFarmerWorldTo = (
+    worldX: number,
+    worldY: number,
+    actionPose: FarmerActionPose,
+    bubble?: string,
+    afterArrive?: () => void
+  ) => {
+    const clamped = clampWorldPos(worldX, worldY);
+    const dist = Math.hypot(clamped.x - playerPosRef.current.x, clamped.y - playerPosRef.current.y);
+    if (dist < 18) {
+      walkTargetRef.current = null;
+      playTempPose(actionPose, bubble);
+      if (afterArrive) afterArrive();
+      return;
+    }
+    clearFarmerTimers();
+    setFarmerBubble(null);
+    manualCameraRef.current = false;
+    walkTargetRef.current = {
+      x: clamped.x,
+      y: clamped.y,
+      pose: actionPose,
+      bubble,
+      onArrive: afterArrive,
+    };
+  };
+
+  // Farm-local coordinate wrapper preserving all existing plot/barn calls
   const moveFarmerTo = (
-    targetX: number,
-    targetY: number,
+    localX: number,
+    localY: number,
     actionPose: FarmerActionPose,
     bubble?: string,
     afterArrive?: () => void,
-    maxMoveMs = 760
+    _maxMoveMs?: number
   ) => {
-    clearFarmerTimers();
-    const clampedX = Math.max(85, Math.min(1065, targetX));
-    const clampedY = Math.max(150, Math.min(445, targetY));
-    const dx = clampedX - farmerPos.x;
-    const dy = clampedY - farmerPos.y;
-    const dist = Math.hypot(dx, dy);
-    const duration = dist < 14 ? 120 : Math.min(maxMoveMs, Math.max(280, Math.round(dist * 1.45)));
-
-    if (Math.abs(dx) > 4) {
-      setFarmerFacing(dx < 0 ? -1 : 1);
-    }
-    setFarmerMoveMs(duration);
-    setFarmerPose(dist < 14 ? actionPose : 'walk');
-    setFarmerPos({ x: clampedX, y: clampedY });
-    setFarmerBubble(null);
-
-    const arriveTimer = window.setTimeout(() => {
-      setFarmerPose(actionPose);
-      if (bubble) setFarmerBubble(bubble);
-      if (afterArrive) afterArrive();
-    }, duration);
-
-    const idleTimer = window.setTimeout(() => {
-      setFarmerPose('idle');
-      setFarmerBubble(null);
-    }, duration + 1150);
-
-    farmerTimersRef.current.push(arriveTimer, idleTimer);
+    moveFarmerWorldTo(FARM_OX + localX, FARM_OY + localY, actionPose, bubble, afterArrive);
   };
+
+  const handleFastTravel = (zone: WorldZoneConfig) => {
+    walkTargetRef.current = null;
+    manualCameraRef.current = false;
+    const clamped = clampWorldPos(zone.spawnX, zone.spawnY);
+    playerPosRef.current = clamped;
+    setFarmerPos(clamped);
+    // Instantly nudge camera near destination while respecting active zoom level
+    const z = zoomRef.current;
+    const visW = viewSizeRef.current.w / z;
+    const visH = viewSizeRef.current.h / z;
+    const targetCam = clampCamera(clamped.x - visW / 2, clamped.y - visH / 2, z);
+    camPosRef.current = targetCam;
+    setCamPos(targetCam);
+    playTempPose('wave', zone.icon);
+    onShowToast(`Đã đến ${zone.name}!`, 'info');
+  };
+
+  // Smooth 60fps movement + camera follow loop (WASD / Arrow keys / Joystick / Click-to-walk)
+  useEffect(() => {
+    const SPEED = 305; // px/sec
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      let vx = 0;
+      let vy = 0;
+      const keys = keysRef.current;
+      if (keys.has('arrowleft') || keys.has('a')) vx -= 1;
+      if (keys.has('arrowright') || keys.has('d')) vx += 1;
+      if (keys.has('arrowup') || keys.has('w')) vy -= 1;
+      if (keys.has('arrowdown') || keys.has('s')) vy += 1;
+
+      const jx = joystickRef.current.dx;
+      const jy = joystickRef.current.dy;
+      if (Math.hypot(jx, jy) > 0.08) {
+        vx += jx;
+        vy += jy;
+      }
+
+      let curX = playerPosRef.current.x;
+      let curY = playerPosRef.current.y;
+      let moved = false;
+
+      if (Math.hypot(vx, vy) > 0.05) {
+        // Manual movement cancels click-to-walk target and re-engages follow camera
+        walkTargetRef.current = null;
+        manualCameraRef.current = false;
+        const mag = Math.hypot(vx, vy);
+        const factor = Math.min(1, mag);
+        const next = clampWorldPos(curX + (vx / mag) * factor * SPEED * dt, curY + (vy / mag) * factor * SPEED * dt);
+        if (Math.abs(next.x - curX) > 0.05 || Math.abs(next.y - curY) > 0.05) {
+          moved = true;
+          if (Math.abs(vx) > 0.08) {
+            const nextFace: 1 | -1 = vx < 0 ? -1 : 1;
+            if (facingRef.current !== nextFace) {
+              facingRef.current = nextFace;
+              setFarmerFacing(nextFace);
+            }
+          }
+          curX = next.x;
+          curY = next.y;
+          playerPosRef.current = next;
+          setFarmerPos(next);
+          if (poseRef.current !== 'walk') {
+            poseRef.current = 'walk';
+            setFarmerPose('walk');
+          }
+        }
+      } else if (walkTargetRef.current) {
+        const tgt = walkTargetRef.current;
+        const dx = tgt.x - curX;
+        const dy = tgt.y - curY;
+        const dist = Math.hypot(dx, dy);
+        const stepDist = SPEED * dt;
+        if (dist <= stepDist + 2) {
+          curX = tgt.x;
+          curY = tgt.y;
+          playerPosRef.current = { x: curX, y: curY };
+          setFarmerPos({ x: curX, y: curY });
+          walkTargetRef.current = null;
+          playTempPose(tgt.pose, tgt.bubble);
+          if (tgt.onArrive) tgt.onArrive();
+        } else {
+          moved = true;
+          if (Math.abs(dx) > 2) {
+            const nextFace: 1 | -1 = dx < 0 ? -1 : 1;
+            if (facingRef.current !== nextFace) {
+              facingRef.current = nextFace;
+              setFarmerFacing(nextFace);
+            }
+          }
+          const nx = curX + (dx / dist) * stepDist;
+          const ny = curY + (dy / dist) * stepDist;
+          playerPosRef.current = { x: nx, y: ny };
+          curX = nx;
+          curY = ny;
+          setFarmerPos({ x: nx, y: ny });
+          if (poseRef.current !== 'walk') {
+            poseRef.current = 'walk';
+            setFarmerPose('walk');
+          }
+        }
+      } else if (poseRef.current === 'walk') {
+        poseRef.current = 'idle';
+        setFarmerPose('idle');
+      }
+
+      // Smooth follow camera clamped cleanly to world boundaries (paused while user manually pans/zooms)
+      if (!manualCameraRef.current) {
+        const z = zoomRef.current;
+        const visW = viewSizeRef.current.w / z;
+        const visH = viewSizeRef.current.h / z;
+        const maxCamX = Math.max(0, WORLD_W - visW);
+        const maxCamY = Math.max(0, WORLD_H - visH);
+        const goalX = visW >= WORLD_W ? (WORLD_W - visW) / 2 : Math.max(0, Math.min(maxCamX, curX - visW / 2));
+        const goalY = visH >= WORLD_H ? (WORLD_H - visH) / 2 : Math.max(0, Math.min(maxCamY, curY - visH / 2));
+
+        const lerpAlpha = 1 - Math.exp(-8.5 * dt);
+        const nextCamX = camPosRef.current.x + (goalX - camPosRef.current.x) * lerpAlpha;
+        const nextCamY = camPosRef.current.y + (goalY - camPosRef.current.y) * lerpAlpha;
+        if (moved || Math.abs(nextCamX - camPosRef.current.x) > 0.25 || Math.abs(nextCamY - camPosRef.current.y) > 0.25) {
+          const finalCam = {
+            x: Math.abs(goalX - nextCamX) < 0.35 ? goalX : nextCamX,
+            y: Math.abs(goalY - nextCamY) < 0.35 ? goalY : nextCamY,
+          };
+          camPosRef.current = finalCam;
+          setCamPos(finalCam);
+        }
+      }
+
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   const getPlotAnchor = (plotId: number) => {
     const idx = displayPlots.findIndex(p => p.id === plotId);
@@ -956,6 +1314,26 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
     const row = Math.floor(idx / COLS);
     const pt = iso(col, row);
     return { x: pt.x + 28, y: pt.y + 18 };
+  };
+
+  const handleForageClick = (spot: ForageSpotConfig) => {
+    if (isVisiting) return;
+    if (claimedForageIds.includes(spot.id)) {
+      onShowToast('Hôm nay bạn đã nhặt chỗ này rồi, ngày mai quay lại nhé!', 'info');
+      return;
+    }
+    soundService.playClick();
+    moveFarmerWorldTo(spot.x, spot.y + 18, 'care', spot.icon, () => {
+      const res = onClaimForage?.(spot.id);
+      if (res?.ok) {
+        soundService.playHarvest();
+        soundService.playCoin();
+        const extra = res.cropQty && res.cropName ? ` +${res.cropQty} ${res.cropName}` : '';
+        onShowToast(`${res.icon} Nhặt được ${res.name}: +${res.coins}g, +${res.xp} XP${extra}!`, 'success');
+      } else if (res?.alreadyClaimed) {
+        onShowToast('Hôm nay bạn đã nhặt rồi!', 'info');
+      }
+    });
   };
 
   const [timeMode, setTimeMode] = useState<TimeMode>(() => {
@@ -1221,118 +1599,262 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const gateRight = iso(4.78, 1.15);
 
   const emptyPlotsCount = plots.filter(p => p.isUnlocked && !p.cropId).length;
+  const currentZone = detectCurrentZone(farmerPos.x, farmerPos.y);
+
+  // Compute nearest interactive landmark within proximity radius for floating prompt button
+  const proximityCandidates: Array<{
+    id: string;
+    x: number;
+    y: number;
+    promptY: number;
+    radius: number;
+    label: string;
+    icon: string;
+    onTrigger: () => void;
+  }> = [
+    ...(!isVisiting
+      ? [
+          {
+            id: 'playerHouse',
+            x: WORLD_LANDMARKS.playerHouse.x,
+            y: WORLD_LANDMARKS.playerHouse.y + 16,
+            promptY: WORLD_LANDMARKS.playerHouse.y - 108,
+            radius: 112,
+            label: 'Vào Nhà',
+            icon: '🏠',
+            onTrigger: () => onOpenHouse?.(),
+          },
+        ]
+      : []),
+    {
+      id: 'dogHouse',
+      x: WORLD_LANDMARKS.dogHouse.x,
+      y: WORLD_LANDMARKS.dogHouse.y + 8,
+      promptY: WORLD_LANDMARKS.dogHouse.y - 70,
+      radius: 95,
+      label: isVisiting ? 'Xem Thú Cưng' : 'Nhà Thú Cưng',
+      icon: '🐶',
+      onTrigger: () => {
+        if (isVisiting && visitingFriend) {
+          onShowToast(`🛡️ ${displayDog.name} đang canh gác nhà ${visitingFriend.name}!`, 'info');
+        } else {
+          onOpenDog();
+        }
+      },
+    },
+    {
+      id: 'fishPond',
+      x: WORLD_LANDMARKS.fishPond.x + 56,
+      y: WORLD_LANDMARKS.fishPond.y,
+      promptY: WORLD_LANDMARKS.fishPond.y - 54,
+      radius: 115,
+      label: 'Ao Cá',
+      icon: '🐟',
+      onTrigger: () => {
+        if (isVisiting && visitingFriend) {
+          onShowToast(`Ao cá của ${visitingFriend.name} (${visitingFriend.fish.length} con).`, 'info');
+        } else {
+          onOpenPond();
+        }
+      },
+    },
+    {
+      id: 'livestockPen',
+      x: WORLD_LANDMARKS.livestockPen.x - 42,
+      y: WORLD_LANDMARKS.livestockPen.y + 20,
+      promptY: WORLD_LANDMARKS.livestockPen.y - 68,
+      radius: 122,
+      label: 'Chuồng Trại',
+      icon: '🐄',
+      onTrigger: () => {
+        if (isVisiting && visitingFriend) {
+          onShowToast(`Chuồng trại của ${visitingFriend.name} (${visitingFriend.animals.length} vật nuôi).`, 'info');
+        } else {
+          onOpenAnimals();
+        }
+      },
+    },
+    ...(!isVisiting
+      ? [
+          {
+            id: 'seedShop',
+            x: WORLD_LANDMARKS.seedShop.x,
+            y: WORLD_LANDMARKS.seedShop.y + 26,
+            promptY: WORLD_LANDMARKS.seedShop.y - 96,
+            radius: 112,
+            label: 'Mở Shop',
+            icon: '🌱',
+            onTrigger: () => onOpenShop?.('seeds'),
+          },
+          {
+            id: 'fashionShop',
+            x: WORLD_LANDMARKS.fashionShop.x,
+            y: WORLD_LANDMARKS.fashionShop.y + 26,
+            promptY: WORLD_LANDMARKS.fashionShop.y - 82,
+            radius: 112,
+            label: 'Shop Thời Trang',
+            icon: '👗',
+            onTrigger: () => onOpenShop?.('fashion'),
+          },
+          {
+            id: 'processingMill',
+            x: WORLD_LANDMARKS.processingMill.x,
+            y: WORLD_LANDMARKS.processingMill.y + 38,
+            promptY: WORLD_LANDMARKS.processingMill.y - 110,
+            radius: 118,
+            label: 'Vào Nhà Máy',
+            icon: '🏭',
+            onTrigger: () => onOpenMill(),
+          },
+          {
+            id: 'orderBoard',
+            x: WORLD_LANDMARKS.orderBoard.x,
+            y: WORLD_LANDMARKS.orderBoard.y + 18,
+            promptY: WORLD_LANDMARKS.orderBoard.y - 68,
+            radius: 100,
+            label: 'Bảng Đơn Hàng',
+            icon: '📋',
+            onTrigger: () => onOpenOrders?.(),
+          },
+          {
+            id: 'contestBoard',
+            x: WORLD_LANDMARKS.contestBoard.x,
+            y: WORLD_LANDMARKS.contestBoard.y + 16,
+            promptY: WORLD_LANDMARKS.contestBoard.y - 72,
+            radius: 96,
+            label: 'Cuộc Thi & BXH',
+            icon: '🏆',
+            onTrigger: () => onOpenLeaderboard?.(),
+          },
+          {
+            id: 'beachPier',
+            x: WORLD_LANDMARKS.beachPier.x,
+            y: WORLD_LANDMARKS.beachPier.y - 20,
+            promptY: WORLD_LANDMARKS.beachPier.y - 122,
+            radius: 132,
+            label: 'Câu cá',
+            icon: '🎣',
+            onTrigger: () => onOpenPond(),
+          },
+          {
+            id: 'englishSchool',
+            x: WORLD_LANDMARKS.englishSchool.x,
+            y: WORLD_LANDMARKS.englishSchool.y + 42,
+            promptY: WORLD_LANDMARKS.englishSchool.y - 108,
+            radius: 118,
+            label: 'Lớp Học Tiếng Anh',
+            icon: '📚',
+            onTrigger: () => setShowEnglishModal(true),
+          },
+          ...FORAGE_SPOTS.filter(s => !claimedForageIds.includes(s.id)).map(spot => ({
+            id: spot.id,
+            x: spot.x,
+            y: spot.y,
+            promptY: spot.y - 36,
+            radius: 78,
+            label: spot.promptLabel,
+            icon: spot.icon,
+            onTrigger: () => handleForageClick(spot),
+          })),
+        ]
+      : []),
+  ];
+
+  let activePrompt: (typeof proximityCandidates)[number] | null = null;
+  let bestDist = Infinity;
+  for (const c of proximityCandidates) {
+    const d = Math.hypot(farmerPos.x - c.x, farmerPos.y - c.y);
+    if (d <= c.radius && d < bestDist) {
+      bestDist = d;
+      activePrompt = c;
+    }
+  }
+
+  const activePromptRef = React.useRef(activePrompt);
+  activePromptRef.current = activePrompt;
+
+  // Keyboard movement (WASD / Arrow keys) + E/Enter to trigger proximity interaction
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+
+      const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
+        if (k.startsWith('arrow')) e.preventDefault();
+        keysRef.current.add(k);
+      } else if (k === 'e' || k === 'enter') {
+        if (activePromptRef.current) {
+          e.preventDefault();
+          soundService.playClick();
+          activePromptRef.current.onTrigger();
+        }
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.key.toLowerCase());
+    };
+    const onBlur = () => {
+      keysRef.current.clear();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
 
   return (
     <div
-      className={`relative w-full h-full overflow-hidden select-none flex flex-col items-center justify-center pt-7 sm:pt-8 pb-[48px] sm:pb-[54px] transition-[background] duration-700 ${
+      className={`relative w-full h-full overflow-hidden select-none transition-[background] duration-700 ${
         isShaking ? 'animate-screen-shake' : ''
       }`}
-      style={{ background: skyGradient }}
+      style={{
+        background: isNight
+          ? '#122c1d'
+          : isSunset
+          ? '#4b7329'
+          : isWinter
+          ? '#72b37d'
+          : '#55ba3d',
+      }}
       onClick={() => {
         if (showThemeMenu) setShowThemeMenu(false);
       }}
     >
-      {/* Sky Layer: Sun / Sunset Glow / Crescent Moon + Twinkling Stars & Clouds */}
-      <div className="absolute inset-x-0 top-0 h-[40%] pointer-events-none overflow-hidden">
-        {/* Twinkling Stars at Night */}
-        {isNight &&
-          STARS.map((st, idx) => (
+      {/* Soft Diagonal Mowed-Grass Texture covering the entire Open World viewport */}
+      <div
+        className={`absolute inset-0 pointer-events-none ${isNight ? 'opacity-10' : 'opacity-18'}`}
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(153.43deg, rgba(255,255,255,0.24) 0px, rgba(255,255,255,0.24) 48px, transparent 48px, transparent 96px)',
+        }}
+      />
+
+      {/* Subtle Floating Fireflies at Night */}
+      {isNight && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
+          {STARS.map((st, idx) => (
             <span
               key={idx}
-              className="absolute rounded-full bg-amber-50 animate-star-twinkle"
+              className="absolute rounded-full bg-amber-200 animate-star-twinkle"
               style={{
                 left: st.left,
-                top: st.top,
-                width: `${st.size}px`,
-                height: `${st.size}px`,
-                boxShadow: '0 0 6px rgba(254,249,195,0.9)',
+                top: `${(parseFloat(st.top) * 2.7) % 92}%`,
+                width: `${st.size + 1.5}px`,
+                height: `${st.size + 1.5}px`,
+                boxShadow: '0 0 10px rgba(253,224,71,0.9)',
                 animationDelay: st.delay,
                 animationDuration: st.dur,
               }}
             />
           ))}
-
-        {/* Day Sun */}
-        {resolvedTime === 'day' && (
-          <div
-            className="absolute right-[10%] top-[12%] w-20 h-20 rounded-full transition-all duration-700"
-            style={{
-              background: isWinter
-                ? 'radial-gradient(circle, #ffffff 0%, #fef08a 52%, rgba(254,240,138,0) 74%)'
-                : 'radial-gradient(circle, #fff9c4 0%, #fde047 55%, rgba(253,224,71,0) 72%)',
-            }}
-          />
-        )}
-
-        {/* Sunset Low Warm Sun */}
-        {isSunset && (
-          <div
-            className="absolute right-[16%] top-[44%] w-28 h-28 rounded-full transition-all duration-700"
-            style={{
-              background: 'radial-gradient(circle, #fef08a 0%, #fb923c 42%, rgba(249,115,22,0) 74%)',
-            }}
-          />
-        )}
-
-        {/* Night Crescent Moon */}
-        {isNight && (
-          <div className="absolute right-[12%] top-[14%] w-16 h-16">
-            <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-[0_0_16px_rgba(254,240,138,0.6)]">
-              <path
-                d="M42 10 A22 22 0 1 0 54 44 A17 17 0 1 1 42 10 Z"
-                fill="#fef9c3"
-              />
-            </svg>
-          </div>
-        )}
-
-        {/* Drifting SVG Clouds */}
-        <div className="absolute top-[10%] left-0 animate-cloud-slow">
-          <svg width="130" height="48" viewBox="0 0 130 48">
-            <path
-              d="M22 40 H108 C122 40 124 22 108 20 C106 8 88 2 76 12 C66 -2 40 2 36 18 C16 14 8 40 22 40 Z"
-              fill={
-                isNight
-                  ? 'rgba(148,163,184,0.28)'
-                  : isSunset
-                  ? 'rgba(254,215,170,0.78)'
-                  : 'rgba(255,255,255,0.92)'
-              }
-            />
-          </svg>
         </div>
-        <div className="absolute top-[30%] left-0 animate-cloud-med" style={{ animationDelay: '-22s' }}>
-          <svg width="102" height="38" viewBox="0 0 130 48">
-            <path
-              d="M22 40 H108 C122 40 124 22 108 20 C106 8 88 2 76 12 C66 -2 40 2 36 18 C16 14 8 40 22 40 Z"
-              fill={
-                isNight
-                  ? 'rgba(148,163,184,0.22)'
-                  : isSunset
-                  ? 'rgba(253,186,116,0.68)'
-                  : 'rgba(255,255,255,0.8)'
-              }
-            />
-          </svg>
-        </div>
-      </div>
-
-      {/* Subtle Distant Rolling Hills Horizon */}
-      <div className="absolute inset-x-0 top-[29%] h-[18%] pointer-events-none overflow-hidden">
-        <svg viewBox="0 0 1440 180" preserveAspectRatio="none" className="w-full h-full">
-          <path d="M0 110 Q240 25 520 95 T1040 75 T1440 105 L1440 180 L0 180 Z" fill={hillBackFill} />
-          <path d="M0 128 Q320 65 680 122 T1440 112 L1440 180 L0 180 Z" fill={hillFrontFill} />
-        </svg>
-      </div>
-
-      {/* Soft Diagonal Mowed-Grass Texture on Full Meadow */}
-      <div
-        className={`absolute inset-x-0 bottom-0 top-[38%] pointer-events-none ${isNight ? 'opacity-10' : 'opacity-20'}`}
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(153.43deg, rgba(255,255,255,0.28) 0px, rgba(255,255,255,0.28) 44px, transparent 44px, transparent 88px)',
-        }}
-      />
+      )}
 
       {/* Soft Ambient Atmospheric Veil for Sunset / Night (non-blocking) */}
       {(isNight || isSunset) && (
@@ -1410,8 +1932,27 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         </div>
       )}
 
-      {/* Compact 2-Column Quick Action Toolbar - Upper Right (leaves wide farm visibility) */}
-      <div className="absolute top-12 right-2 sm:top-13 sm:right-3 z-30 grid grid-cols-2 gap-1.5 justify-items-end">
+      {/* Open World HUD: Clickable Minimap (Top-Right), Virtual Joystick (Bottom-Left) & Zoom Controls (Bottom-Right) */}
+      <OpenWorldHud
+        playerPos={farmerPos}
+        camPos={camPos}
+        viewSize={viewSize}
+        zoom={zoom}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
+        currentZone={currentZone}
+        isVisiting={isVisiting}
+        onFastTravel={handleFastTravel}
+        onJoystickChange={(dx, dy) => {
+          joystickRef.current = { dx, dy };
+        }}
+        onZoomIn={() => handleZoomByStep(ZOOM_STEP)}
+        onZoomOut={() => handleZoomByStep(-ZOOM_STEP)}
+        onResetZoom={handleResetZoom}
+      />
+
+      {/* Compact 2-Column Quick Action Toolbar - Upper Left (leaves top-right free for Minimap) */}
+      <div className="hud-quickbar absolute top-12 left-2 sm:top-13 sm:left-3 z-30 grid grid-cols-2 gap-1.5 justify-items-start">
         {!isVisiting && (
           <>
             {/* Harvest All Button */}
@@ -1666,7 +2207,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           {showThemeMenu && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-11 top-0 w-48 bg-amber-50/98 border-3 border-amber-800 rounded-2xl p-2 shadow-[0_6px_0_rgba(69,26,3,0.45)] animate-fade-in"
+              className="absolute left-11 top-0 w-48 bg-amber-50/98 border-3 border-amber-800 rounded-2xl p-2 shadow-[0_6px_0_rgba(69,26,3,0.45)] animate-fade-in"
             >
               <div className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-amber-800 border-b border-amber-300 mb-1.5">
                 Chủ đề mùa
@@ -1704,48 +2245,191 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         </div>
       </div>
 
-      {/* True 2:1 Isometric 2.5D Farm Stage - touch-action:none supports smooth mobile touch drag without scrolling page */}
+      {/* True 2400x1600 2.5D Scrolling Open World Stage (Pointer Pan + Pinch-to-Zoom + Wheel Zoom) */}
       <div
-        className="relative z-10 w-full h-full flex items-center justify-center px-1 sm:px-2 cursor-grab active:cursor-grabbing"
+        ref={viewportRef}
+        className={`relative z-10 w-full h-full overflow-hidden touch-none ${
+          isPanning ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
         style={{ touchAction: 'none' }}
-        onPointerDown={(e) => {
-          dragRef.current = {
-            active: true,
-            startX: e.clientX,
-            startY: e.clientY,
-            origX: panOffset.x,
-            origY: panOffset.y,
-            moved: false,
-          };
+        onPointerDownCapture={(e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest?.('button')) return;
+
+          if (clearClickTimerRef.current !== null) {
+            window.clearTimeout(clearClickTimerRef.current);
+            clearClickTimerRef.current = null;
+          }
+
+          const map = activePointersRef.current;
+          map.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (map.size === 1) {
+            suppressClickRef.current = false;
+            pinchStartRef.current = null;
+            panStartRef.current = {
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startY: e.clientY,
+              camX: camPosRef.current.x,
+              camY: camPosRef.current.y,
+              moved: false,
+            };
+          } else if (map.size === 2) {
+            const pts = Array.from(map.values());
+            const dx = pts[1].x - pts[0].x;
+            const dy = pts[1].y - pts[0].y;
+            const dist = Math.max(12, Math.hypot(dx, dy));
+            const midX = (pts[0].x + pts[1].x) / 2;
+            const midY = (pts[0].y + pts[1].y) / 2;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const z = zoomRef.current;
+            pinchStartRef.current = {
+              startDist: dist,
+              startZoom: z,
+              worldMidX: camPosRef.current.x + (midX - rect.left) / z,
+              worldMidY: camPosRef.current.y + (midY - rect.top) / z,
+            };
+            panStartRef.current = null;
+            suppressClickRef.current = true;
+            manualCameraRef.current = true;
+            setIsPanning(true);
+          }
         }}
         onPointerMove={(e) => {
-          if (!dragRef.current.active) return;
-          const dx = e.clientX - dragRef.current.startX;
-          const dy = e.clientY - dragRef.current.startY;
-          if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
-            dragRef.current.moved = true;
+          const map = activePointersRef.current;
+          if (!map.has(e.pointerId)) return;
+          map.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (map.size >= 2 && pinchStartRef.current) {
+            const pts = Array.from(map.values());
+            const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+            const midX = (pts[0].x + pts[1].x) / 2;
+            const midY = (pts[0].y + pts[1].y) / 2;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const pinch = pinchStartRef.current;
+            const nextZoom = Math.max(
+              MIN_ZOOM,
+              Math.min(MAX_ZOOM, Math.round(pinch.startZoom * (dist / pinch.startDist) * 1000) / 1000)
+            );
+            const nextCam = clampCamera(
+              pinch.worldMidX - (midX - rect.left) / nextZoom,
+              pinch.worldMidY - (midY - rect.top) / nextZoom,
+              nextZoom
+            );
+            zoomRef.current = nextZoom;
+            setZoom(nextZoom);
+            camPosRef.current = nextCam;
+            setCamPos(nextCam);
+            return;
           }
-          const nextX = Math.max(-220, Math.min(220, dragRef.current.origX + dx));
-          const nextY = Math.max(-130, Math.min(130, dragRef.current.origY + dy));
-          setPanOffset({ x: nextX, y: nextY });
+
+          const pan = panStartRef.current;
+          if (map.size === 1 && pan && pan.pointerId === e.pointerId) {
+            const dx = e.clientX - pan.startX;
+            const dy = e.clientY - pan.startY;
+            if (!pan.moved && Math.hypot(dx, dy) > 8) {
+              pan.moved = true;
+              suppressClickRef.current = true;
+              manualCameraRef.current = true;
+              setIsPanning(true);
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore synthetic pointer capture errors
+              }
+            }
+            if (pan.moved) {
+              const z = zoomRef.current;
+              const nextCam = clampCamera(pan.camX - dx / z, pan.camY - dy / z, z);
+              camPosRef.current = nextCam;
+              setCamPos(nextCam);
+            }
+          }
         }}
-        onPointerUp={() => {
-          dragRef.current.active = false;
+        onPointerUp={(e) => {
+          const map = activePointersRef.current;
+          map.delete(e.pointerId);
+          try {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+          } catch {
+            // ignore
+          }
+          if (map.size < 2) {
+            pinchStartRef.current = null;
+          }
+          if (map.size === 1) {
+            const [[remainingId, pt]] = Array.from(map.entries());
+            panStartRef.current = {
+              pointerId: remainingId,
+              startX: pt.x,
+              startY: pt.y,
+              camX: camPosRef.current.x,
+              camY: camPosRef.current.y,
+              moved: true,
+            };
+          } else if (map.size === 0) {
+            panStartRef.current = null;
+            setIsPanning(false);
+            if (suppressClickRef.current) {
+              clearClickTimerRef.current = window.setTimeout(() => {
+                suppressClickRef.current = false;
+                clearClickTimerRef.current = null;
+              }, 80);
+            }
+          }
         }}
-        onPointerCancel={() => {
-          dragRef.current.active = false;
+        onPointerCancel={(e) => {
+          activePointersRef.current.delete(e.pointerId);
+          pinchStartRef.current = null;
+          if (activePointersRef.current.size === 0) {
+            panStartRef.current = null;
+            setIsPanning(false);
+            suppressClickRef.current = false;
+          }
+        }}
+        onClickCapture={(e) => {
+          if (suppressClickRef.current) {
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        }}
+        onClick={(e) => {
+          if (suppressClickRef.current) return;
+          if (showThemeMenu) {
+            setShowThemeMenu(false);
+            return;
+          }
+          const el = viewportRef.current;
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          const z = zoomRef.current;
+          const wx = (e.clientX - rect.left) / z + camPosRef.current.x;
+          const wy = (e.clientY - rect.top) / z + camPosRef.current.y;
+          const clamped = clampWorldPos(wx, wy);
+          setWalkRing({ x: clamped.x, y: clamped.y, stamp: Date.now() });
+          moveFarmerWorldTo(clamped.x, clamped.y, 'idle');
         }}
       >
         <div
-          className="w-full h-full flex items-center justify-center will-change-transform"
-          style={{ transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0)` }}
+          className="absolute top-0 left-0 will-change-transform"
+          style={{
+            width: WORLD_W,
+            height: WORLD_H,
+            transformOrigin: '0 0',
+            transform: `translate3d(${-camPos.x * zoom}px, ${-camPos.y * zoom}px, 0) scale(${zoom})`,
+          }}
         >
         <svg
-          viewBox="0 0 1160 480"
-          preserveAspectRatio="xMidYMid meet"
-          className="w-full h-full max-w-[1320px] max-h-full overflow-visible"
+          width={WORLD_W}
+          height={WORLD_H}
+          viewBox={`0 0 ${WORLD_W} ${WORLD_H}`}
+          className="block"
           role="img"
-          aria-label="Bản đồ Nông Trại Ký Ức Isometric 2.5D"
+          aria-label="Bản đồ Thế Giới Mở Nông Trại Ký Ức 2.5D"
         >
           <defs>
             <linearGradient id="meadowYardGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1815,6 +2499,85 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               <stop offset="100%" stopColor={isWinter ? '#c4b08e' : '#cfb06e'} />
             </linearGradient>
           </defs>
+
+          {/* Neighboring Open World Zones (North Forest, East Village Plaza, South Beach & Pier) */}
+          <OpenWorldScenery
+            isNight={isNight}
+            isSunset={isSunset}
+            isWinter={isWinter}
+            isSpring={isSpring}
+            isVisiting={isVisiting}
+            claimedForageIds={claimedForageIds}
+            onClickSeedShop={() => {
+              soundService.playClick();
+              moveFarmerWorldTo(WORLD_LANDMARKS.seedShop.x, WORLD_LANDMARKS.seedShop.y + 42, 'wave', '🌱', () => onOpenShop?.('seeds'));
+            }}
+            onClickFashionShop={() => {
+              soundService.playClick();
+              moveFarmerWorldTo(WORLD_LANDMARKS.fashionShop.x, WORLD_LANDMARKS.fashionShop.y + 42, 'wave', '👗', () => onOpenShop?.('fashion'));
+            }}
+            onClickContestBoard={() => {
+              soundService.playClick();
+              moveFarmerWorldTo(WORLD_LANDMARKS.contestBoard.x, WORLD_LANDMARKS.contestBoard.y + 28, 'wave', '🏆', () => onOpenLeaderboard?.());
+            }}
+            onClickBeachPier={() => {
+              soundService.playClick();
+              moveFarmerWorldTo(WORLD_LANDMARKS.beachPier.x, WORLD_LANDMARKS.beachPier.y + 10, 'wave', '🎣', () => onOpenPond());
+            }}
+            onClickEnglishSchool={() => {
+              soundService.playClick();
+              moveFarmerWorldTo(WORLD_LANDMARKS.englishSchool.x, WORLD_LANDMARKS.englishSchool.y + 58, 'wave', '📚', () => setShowEnglishModal(true));
+            }}
+            onClickForage={handleForageClick}
+          />
+
+          {/* Processing Mill & Daily Order Board placed inside East Village Plaza */}
+          <ProcessingMill
+            job={isVisiting ? null : processingJob}
+            x={WORLD_LANDMARKS.processingMill.x}
+            y={WORLD_LANDMARKS.processingMill.y}
+            readOnly={isVisiting}
+            isNight={isNight}
+            isWinter={isWinter}
+            onClick={() => {
+              if (isVisiting && visitingFriend) {
+                onShowToast(`Xưởng chế biến của ${visitingFriend.name}.`, 'info');
+              } else {
+                soundService.playClick();
+                moveFarmerWorldTo(
+                  WORLD_LANDMARKS.processingMill.x,
+                  WORLD_LANDMARKS.processingMill.y + 52,
+                  'wave',
+                  '🏭',
+                  onOpenMill
+                );
+              }
+            }}
+          />
+          <OrderBoardProp
+            x={WORLD_LANDMARKS.orderBoard.x}
+            y={WORLD_LANDMARKS.orderBoard.y}
+            readyCount={readyOrdersCount}
+            isWinter={isWinter}
+            readOnly={isVisiting}
+            onClick={() => {
+              if (isVisiting && visitingFriend) {
+                onShowToast(`Bảng đơn hàng nhà ${visitingFriend.name}.`, 'info');
+              } else {
+                soundService.playClick();
+                moveFarmerWorldTo(
+                  WORLD_LANDMARKS.orderBoard.x,
+                  WORLD_LANDMARKS.orderBoard.y + 30,
+                  'wave',
+                  '📋',
+                  () => onOpenOrders?.()
+                );
+              }
+            }}
+          />
+
+          {/* === CENTRAL FARM ZONE (all 20 soil plots, House, Pet House, Livestock, Fish Pond) === */}
+          <g transform={`translate(${FARM_OX}, ${FARM_OY})`}>
 
           {/* Soft Meadow Yard Pad (grounded seamlessly on the meadow) */}
           <polygon
@@ -1889,23 +2652,21 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
 
           {/* Props Grounded Outside the Back Fence */}
           <ShadeTree x={92} y={186} scale={0.86} tint="bright" isWinter={isWinter} isSpring={isSpring} />
-          <CartoonBarn x={188} y={164} isNight={isNight} isWinter={isWinter} />
-          {isWinter && <MiniChristmasTree x={136} y={222} scale={0.85} />}
-          <ProcessingMill
-            job={isVisiting ? null : processingJob}
-            x={298}
-            y={128}
-            readOnly={isVisiting}
+          <CartoonBarn
+            x={188}
+            y={164}
             isNight={isNight}
             isWinter={isWinter}
-            onClick={() => {
-              if (isVisiting && visitingFriend) {
-                onShowToast(`Xưởng chế biến của ${visitingFriend.name}.`, 'info');
-              } else {
-                moveFarmerTo(334, 178, 'wave', '🏭', onOpenMill, 380);
-              }
-            }}
+            onClick={
+              isVisiting
+                ? undefined
+                : () => {
+                    soundService.playClick();
+                    moveFarmerTo(188, 198, 'wave', '🏠', () => onOpenHouse?.(), 420);
+                  }
+            }
           />
+          {isWinter && <MiniChristmasTree x={136} y={222} scale={0.85} />}
           <Scarecrow x={476} y={136} isWinter={isWinter} />
           <ShadeTree x={588} y={152} scale={0.94} tint="warm" isWinter={isWinter} isSpring={isSpring} />
           <ShadeTree x={752} y={196} scale={0.92} tint="bright" isWinter={isWinter} isSpring={isSpring} />
@@ -1956,21 +2717,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           <GardenLantern x={496} y={374} isNight={isNight} isSunset={isSunset} />
           <GardenLantern x={768} y={338} isNight={isNight} isSunset={isSunset} />
 
-          {/* Daily Order Board prominently positioned on the grassy meadow right of crop gate (between plots & livestock pen) */}
-          <OrderBoardProp
-            x={658}
-            y={338}
-            readyCount={readyOrdersCount}
-            isWinter={isWinter}
-            readOnly={isVisiting}
-            onClick={() => {
-              if (isVisiting && visitingFriend) {
-                onShowToast(`Bảng đơn hàng nhà ${visitingFriend.name}.`, 'info');
-              } else {
-                moveFarmerTo(646, 372, 'wave', '📋', () => onOpenOrders?.(), 360);
-              }
-            }}
-          />
+          {/* Order Board is now hosted in the East Village Plaza */}
 
           {/* Guard Dog House right next to front gate */}
           <GuardDogHouse
@@ -2407,18 +3154,33 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             </g>
           )}
 
-          {/* Customizable Farmer Character walking on the Isometric Farm */}
+          {/* Foreground accent shade tree outside bottom-right of livestock pen */}
+          <ShadeTree x={1102} y={404} scale={0.84} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          </g>
+          {/* END CENTRAL FARM ZONE */}
+
+          {/* Click-to-walk target ripple marker on world ground */}
+          {walkRing && (
+            <g
+              key={walkRing.stamp}
+              transform={`translate(${walkRing.x}, ${walkRing.y})`}
+              pointerEvents="none"
+            >
+              <ellipse cx="0" cy="0" rx="18" ry="8.5" fill="none" stroke="#fef08a" strokeWidth="3" opacity="0.9" className="animate-ping" />
+              <ellipse cx="0" cy="0" rx="8" ry="4" fill="#fde047" opacity="0.7" />
+            </g>
+          )}
+
+          {/* Customizable Farmer Character walking freely across the 2400x1600 Open World */}
           <g
             style={{
               transform: `translate(${farmerPos.x}px, ${farmerPos.y}px)`,
-              transition: `transform ${farmerMoveMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
               cursor: 'pointer',
             }}
             onClick={e => {
               e.stopPropagation();
               soundService.playClick();
-              setFarmerPose('wave');
-              setFarmerBubble('👋');
+              playTempPose('wave', '👋');
               if (onOpenAvatarEditor) {
                 onOpenAvatarEditor();
               }
@@ -2443,10 +3205,31 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               </g>
             )}
           </g>
-
-          {/* Foreground accent shade tree outside bottom-right of livestock pen */}
-          <ShadeTree x={1102} y={404} scale={0.84} tint="warm" isWinter={isWinter} isSpring={isSpring} />
         </svg>
+
+        {/* Floating Proximity Interaction Prompt Button directly over nearby landmark */}
+        {activePrompt && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              soundService.playClick();
+              activePrompt.onTrigger();
+            }}
+            style={{
+              left: activePrompt.x,
+              top: activePrompt.promptY,
+              transform: 'translate(-50%, -100%)',
+            }}
+            className="absolute z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fffaf0]/98 hover:bg-amber-100 text-amber-950 text-xs font-black border-2 border-amber-800 shadow-[0_3px_0_#78350f] active:translate-y-0.5 transition animate-bounce whitespace-nowrap cursor-pointer"
+          >
+            <span className="text-sm leading-none">{activePrompt.icon}</span>
+            <span>{activePrompt.label}</span>
+            <span className="hidden sm:inline-block px-1 py-0.2 rounded bg-amber-200 text-amber-900 text-[9px] font-black border border-amber-500">
+              E
+            </span>
+          </button>
+        )}
         </div>
       </div>
 
@@ -2811,6 +3594,39 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           </div>
         );
       })()}
+      {/* "Lớp Học Tiếng Anh" Coming Soon Modal */}
+      {showEnglishModal && (
+        <div
+          className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          onClick={() => setShowEnglishModal(false)}
+        >
+          <div
+            className="bg-sky-50 rounded-3xl p-6 max-w-sm w-full shadow-2xl border-4 border-sky-800 text-center animate-fade-in"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="mx-auto w-16 h-16 bg-sky-200 border-3 border-sky-700 rounded-2xl flex items-center justify-center text-3xl mb-3 shadow-[0_3px_0_#075985]">
+              📚
+            </div>
+            <h3 className="text-xl font-black text-sky-950 mb-1.5">Lớp Học Tiếng Anh</h3>
+            <span className="inline-block px-3 py-0.5 rounded-full bg-amber-300 text-amber-950 text-[11px] font-black border border-amber-700 mb-3">
+              Sắp mở!
+            </span>
+            <p className="text-sm font-bold text-sky-900 leading-relaxed mb-5">
+              Cô giáo và các bài học từ vựng nông trại siêu vui đang được chuẩn bị. Hãy ghé lại sau nhé!
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                setShowEnglishModal(false);
+              }}
+              className="w-full bg-sky-600 hover:bg-sky-700 text-white font-black py-2.5 rounded-2xl border-2 border-sky-950 shadow-[0_3px_0_#082f49] active:translate-y-0.5 transition"
+            >
+              Đã hiểu!
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

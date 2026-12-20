@@ -34,8 +34,6 @@ export const ProcessingMill: React.FC<ProcessingMillProps> = ({
       className="iso-prop-group"
       role="button"
       aria-label="Mở Nhà Máy Chế Biến"
-      onMouseDown={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();

@@ -1,4 +1,4 @@
-import { CropConfig, AnimalConfig, Mission, Achievement, DogBreedConfig, ProcessingRecipe, SoilTier, FishConfig, PetItemConfig, PetDecorItemConfig, PetRoomDecorState, Rarity } from '../types/game';
+import { CropConfig, AnimalConfig, Mission, Achievement, DogBreedConfig, ProcessingRecipe, ProcessingMachineConfig, ProgressionTierConfig, SoilTier, FishConfig, PondDecorConfig, PetItemConfig, PetDecorItemConfig, PetRoomDecorState, Rarity } from '../types/game';
 
 export const RARITY_BADGES: Record<Rarity, { label: string; className: string }> = {
   common: { label: 'Thường', className: 'bg-slate-200 text-slate-700 border-slate-400' },
@@ -6,7 +6,115 @@ export const RARITY_BADGES: Record<Rarity, { label: string; className: string }>
   special: { label: 'Đặc biệt', className: 'bg-amber-200 text-amber-950 border-amber-600' },
 };
 
+export const PROGRESSION_TIERS: ProgressionTierConfig[] = [
+  {
+    id: 1,
+    title: 'Giai đoạn 1: Tân Thủ',
+    shortTitle: 'Tân Thủ',
+    rangeLabel: 'Lv.1 - Lv.4',
+    minLevel: 1,
+    maxLevel: 4,
+    badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-400',
+    headerBg: 'bg-emerald-50/90 border-emerald-300 text-emerald-950',
+    icon: '🌱',
+  },
+  {
+    id: 2,
+    title: 'Giai đoạn 2: Nông Dân Lành Nghề',
+    shortTitle: 'Lành Nghề',
+    rangeLabel: 'Lv.5 - Lv.9',
+    minLevel: 5,
+    maxLevel: 9,
+    badgeColor: 'bg-sky-100 text-sky-900 border-sky-400',
+    headerBg: 'bg-sky-50/90 border-sky-300 text-sky-950',
+    icon: '🌿',
+  },
+  {
+    id: 3,
+    title: 'Giai đoạn 3: Chủ Trang Trại',
+    shortTitle: 'Chủ Trang Trại',
+    rangeLabel: 'Lv.10 - Lv.15',
+    minLevel: 10,
+    maxLevel: 15,
+    badgeColor: 'bg-amber-100 text-amber-950 border-amber-400',
+    headerBg: 'bg-amber-50/90 border-amber-300 text-amber-950',
+    icon: '🏡',
+  },
+  {
+    id: 4,
+    title: 'Giai đoạn 4: Đại Điền Chủ',
+    shortTitle: 'Đại Điền Chủ',
+    rangeLabel: 'Lv.16 - Lv.22',
+    minLevel: 16,
+    maxLevel: 22,
+    badgeColor: 'bg-purple-100 text-purple-900 border-purple-400',
+    headerBg: 'bg-purple-50/90 border-purple-300 text-purple-950',
+    icon: '👑',
+  },
+  {
+    id: 5,
+    title: 'Giai đoạn 5: Huyền Thoại Nông Trại',
+    shortTitle: 'Huyền Thoại',
+    rangeLabel: 'Lv.23+',
+    minLevel: 23,
+    maxLevel: 999,
+    badgeColor: 'bg-rose-100 text-rose-900 border-rose-400',
+    headerBg: 'bg-gradient-to-r from-amber-100 to-rose-100 border-amber-400 text-rose-950',
+    icon: '✨',
+  },
+];
+
+export function getProgressionTierForLevel(level: number): ProgressionTierConfig {
+  const lv = Math.max(1, level);
+  return PROGRESSION_TIERS.find(t => lv >= t.minLevel && lv <= t.maxLevel) ?? PROGRESSION_TIERS[PROGRESSION_TIERS.length - 1];
+}
+
+export function groupItemsByTier<T>(
+  items: T[],
+  getLevel: (item: T) => number
+): Array<{ tier: ProgressionTierConfig; items: T[] }> {
+  return PROGRESSION_TIERS.map(tier => ({
+    tier,
+    items: items.filter(it => {
+      const lv = getLevel(it);
+      return lv >= tier.minLevel && lv <= tier.maxLevel;
+    }),
+  })).filter(group => group.items.length > 0);
+}
+
+export const PROCESSING_MACHINES_CONFIG: ProcessingMachineConfig[] = [
+  {
+    id: 'bakery',
+    name: 'Lò Bánh & Bếp Nấu',
+    shortName: 'Lò Bánh & Bếp',
+    icon: '🥐',
+    description: 'Bánh nướng, pizza, sushi cá hồi, lẩu hải sản & súp sâm.',
+  },
+  {
+    id: 'juice',
+    name: 'Xưởng Nước Ép & Trà/Cà Phê',
+    shortName: 'Nước Ép & Trà',
+    icon: '🧃',
+    description: 'Sinh tố, nước ép trái cây, trà sữa, cà phê & mứt thơm ngon.',
+  },
+  {
+    id: 'seafood',
+    name: 'Xưởng Chế Biến Hải Sản & Đồ Khô',
+    shortName: 'Hải Sản & Khô',
+    icon: '🦑',
+    description: 'Chả cá, cá khô, tôm rim, mực/sò nướng, cá ngừ & bột sâm.',
+  },
+  {
+    id: 'craft',
+    name: 'Xưởng Thủ Công & Quà Tặng',
+    shortName: 'Thủ Công',
+    icon: '🧶',
+    description: 'Khăn len, gối lông vũ, bó hoa, tinh dầu & vòng cổ ngọc trai.',
+  },
+];
+
 export const CROPS_CONFIG: CropConfig[] = [
+  // === GIAI ĐOẠN 1: TÂN THỦ (Lv.1 - Lv.4) ===
   {
     id: 'carrot',
     name: 'Cà rốt',
@@ -32,6 +140,18 @@ export const CROPS_CONFIG: CropConfig[] = [
     description: 'Loại củ giàu dinh dưỡng và phổ biến ở mọi miền nông trại.'
   },
   {
+    id: 'cabbage',
+    name: 'Cải xanh',
+    icon: '🥬',
+    rarity: 'common',
+    seedPrice: 18,
+    sellPrice: 44,
+    growthTime: 50,
+    xpReward: 26,
+    requiredLevel: 1,
+    description: 'Rau cải xanh mướt mát lành, lớn nhanh cực hợp người mới.'
+  },
+  {
     id: 'corn',
     name: 'Bắp ngô',
     icon: '🌽',
@@ -41,7 +161,19 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 120,
     xpReward: 55,
     requiredLevel: 2,
-    description: 'Những bắp ngô vàng óng ả dùng làm thức ăn gia súc tuyệt vời.'
+    description: 'Những bắp ngô vàng óng dùng làm bánh mì bắp thơm lừng.'
+  },
+  {
+    id: 'rice',
+    name: 'Lúa nước',
+    icon: '🌾',
+    rarity: 'common',
+    seedPrice: 38,
+    sellPrice: 98,
+    growthTime: 140,
+    xpReward: 62,
+    requiredLevel: 3,
+    description: 'Hạt ngọc trời dẻo thơm, nguyên liệu nấu sushi cá hồi hảo hạng.'
   },
   {
     id: 'cucumber',
@@ -52,9 +184,11 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 110,
     growthTime: 150,
     xpReward: 65,
-    requiredLevel: 2,
+    requiredLevel: 4,
     description: 'Dưa leo xanh mát giòn tan, hái ăn ngay giữa trưa nắng.'
   },
+
+  // === GIAI ĐOẠN 2: NÔNG DÂN LÀNH NGHỀ (Lv.5 - Lv.9) ===
   {
     id: 'tomato',
     name: 'Cà chua',
@@ -64,8 +198,8 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 140,
     growthTime: 180,
     xpReward: 80,
-    requiredLevel: 3,
-    description: 'Cà chua mọng đỏ, thơm ngon và rất được thị trường ưa chuộng.'
+    requiredLevel: 5,
+    description: 'Cà chua mọng đỏ, dùng làm pizza nông trại và mứt thơm ngon.'
   },
   {
     id: 'strawberry',
@@ -76,20 +210,8 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 230,
     growthTime: 300,
     xpReward: 130,
-    requiredLevel: 4,
-    description: 'Quả dâu tây ngọt lịm, mang lại nguồn lợi nhuận cao cho nông trại.'
-  },
-  {
-    id: 'broccoli',
-    name: 'Bông cải xanh',
-    icon: '🥦',
-    rarity: 'rare',
-    seedPrice: 100,
-    sellPrice: 295,
-    growthTime: 360,
-    xpReward: 165,
-    requiredLevel: 4,
-    description: 'Bông cải xanh giàu vitamin được các nhà hàng săn đón.'
+    requiredLevel: 5,
+    description: 'Quả dâu tây ngọt lịm, nguyên liệu pha sinh tố dâu nổi tiếng.'
   },
   {
     id: 'watermelon',
@@ -100,116 +222,278 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 360,
     growthTime: 480,
     xpReward: 200,
-    requiredLevel: 5,
+    requiredLevel: 6,
     description: 'Dưa hấu mát lạnh giải khát mùa hè, biểu tượng của sự sung túc.'
   },
+  {
+    id: 'sunflower',
+    name: 'Hoa hướng dương',
+    icon: '🌻',
+    rarity: 'rare',
+    seedPrice: 135,
+    sellPrice: 390,
+    growthTime: 520,
+    xpReward: 215,
+    requiredLevel: 7,
+    description: 'Hoa hướng dương rực rỡ dùng bó hoa quà tặng tuyệt đẹp.'
+  },
+  {
+    id: 'onion',
+    name: 'Hành tây',
+    icon: '🧅',
+    rarity: 'common',
+    seedPrice: 95,
+    sellPrice: 270,
+    growthTime: 340,
+    xpReward: 150,
+    requiredLevel: 7,
+    description: 'Củ hành tây thơm nồng, bí quyết món sò điệp nướng mỡ hành.'
+  },
+  {
+    id: 'bell_pepper',
+    name: 'Ớt chuông',
+    icon: '🫑',
+    rarity: 'rare',
+    seedPrice: 110,
+    sellPrice: 315,
+    growthTime: 420,
+    xpReward: 175,
+    requiredLevel: 8,
+    description: 'Ớt chuông giòn ngọt sắc màu, hợp chế biến tôm rim mặn.'
+  },
+  {
+    id: 'broccoli',
+    name: 'Bông cải xanh',
+    icon: '🥦',
+    rarity: 'rare',
+    seedPrice: 145,
+    sellPrice: 410,
+    growthTime: 540,
+    xpReward: 225,
+    requiredLevel: 9,
+    description: 'Bông cải xanh giàu vitamin được các nhà hàng săn đón.'
+  },
+
+  // === GIAI ĐOẠN 3: CHỦ TRANG TRẠI (Lv.10 - Lv.15) ===
   {
     id: 'grape',
     name: 'Nho tím',
     icon: '🍇',
     rarity: 'rare',
-    seedPrice: 150,
-    sellPrice: 460,
-    growthTime: 540,
-    xpReward: 250,
-    requiredLevel: 5,
-    description: 'Chùm nho tím mọng nước ngọt thanh hương mật ong.'
+    seedPrice: 165,
+    sellPrice: 485,
+    growthTime: 600,
+    xpReward: 260,
+    requiredLevel: 10,
+    description: 'Chùm nho tím mọng nước ngọt thanh dùng nấu mứt nho hảo hạng.'
+  },
+  {
+    id: 'pineapple',
+    name: 'Dứa (Thơm)',
+    icon: '🍍',
+    rarity: 'rare',
+    seedPrice: 185,
+    sellPrice: 550,
+    growthTime: 660,
+    xpReward: 295,
+    requiredLevel: 11,
+    description: 'Trái dứa vàng ươm thơm lừng ép nước giải nhiệt cực đã.'
   },
   {
     id: 'pumpkin',
-    name: 'Bí ngô',
+    name: 'Bí ngô khổng lồ',
     icon: '🎃',
     rarity: 'rare',
-    seedPrice: 180,
+    seedPrice: 210,
+    sellPrice: 620,
+    growthTime: 720,
+    xpReward: 340,
+    requiredLevel: 12,
+    description: 'Bí ngô khổng lồ vàng rực, dùng nướng bánh bí ngô thơm bùi.'
+  },
+  {
+    id: 'wheat',
+    name: 'Lúa mì vàng',
+    icon: '🌾',
+    rarity: 'rare',
+    seedPrice: 190,
     sellPrice: 560,
-    growthTime: 600,
-    xpReward: 300,
-    requiredLevel: 6,
-    description: 'Bí ngô khổng lồ vàng rực, niềm tự hào của chủ nông trại.'
+    growthTime: 640,
+    xpReward: 310,
+    requiredLevel: 12,
+    description: 'Bông lúa mì vàng óng làm bột nướng bánh quy & pizza nông trại.'
   },
   {
-    id: 'sunflower',
-    name: 'Hướng dương',
-    icon: '🌻',
+    id: 'purple_sweet_potato',
+    name: 'Khoai lang tím',
+    icon: '🍠',
     rarity: 'rare',
-    seedPrice: 250,
-    sellPrice: 800,
-    growthTime: 900,
-    xpReward: 450,
-    requiredLevel: 7,
-    description: 'Hoa hướng dương luôn hướng về ánh mặt trời rực rỡ.'
+    seedPrice: 230,
+    sellPrice: 685,
+    growthTime: 780,
+    xpReward: 380,
+    requiredLevel: 13,
+    description: 'Khoai lang tím bùi ngọt dẻo thơm đặc sản cao nguyên.'
   },
   {
-    id: 'cabbage',
-    name: 'Bắp cải',
-    icon: '🥬',
+    id: 'tulip',
+    name: 'Hoa tulip',
+    icon: '🌷',
     rarity: 'rare',
-    seedPrice: 350,
-    sellPrice: 1150,
+    seedPrice: 260,
+    sellPrice: 770,
+    growthTime: 840,
+    xpReward: 420,
+    requiredLevel: 14,
+    description: 'Đóa tulip kiêu sa rực rỡ sắc xuân mang lại lợi nhuận ổn định.'
+  },
+  {
+    id: 'dragon_fruit',
+    name: 'Thanh long',
+    icon: '🐉',
+    rarity: 'special',
+    seedPrice: 300,
+    sellPrice: 890,
+    growthTime: 960,
+    xpReward: 490,
+    requiredLevel: 15,
+    description: 'Thanh long ruột đỏ mọng nước đặc sản vùng nắng gió.'
+  },
+
+  // === GIAI ĐOẠN 4: ĐẠI ĐIỀN CHỦ (Lv.16 - Lv.22) ===
+  {
+    id: 'melon',
+    name: 'Dưa lưới vàng',
+    icon: '🍈',
+    rarity: 'special',
+    seedPrice: 380,
+    sellPrice: 1180,
     growthTime: 1200,
-    xpReward: 600,
-    requiredLevel: 8,
-    description: 'Bắp cải xanh tươi mát, cuốn chặt nhiều lớp lá bổ dưỡng.'
+    xpReward: 620,
+    requiredLevel: 16,
+    description: 'Dưa lưới ruột cam thơm lừng, đặc sản cao cấp cực được giá.'
+  },
+  {
+    id: 'mangosteen',
+    name: 'Măng cụt',
+    icon: '🟣',
+    rarity: 'special',
+    seedPrice: 420,
+    sellPrice: 1310,
+    growthTime: 1320,
+    xpReward: 690,
+    requiredLevel: 17,
+    description: 'Nữ hoàng trái cây miền nhiệt đới, vị chua ngọt thanh tao.'
+  },
+  {
+    id: 'lavender',
+    name: 'Hoa oải hương',
+    icon: '🪻',
+    rarity: 'special',
+    seedPrice: 440,
+    sellPrice: 1390,
+    growthTime: 1380,
+    xpReward: 740,
+    requiredLevel: 18,
+    description: 'Sắc tím thư giãn dùng pha trà oải hương & chưng cất tinh dầu.'
+  },
+  {
+    id: 'green_tea',
+    name: 'Trà xanh',
+    icon: '🍵',
+    rarity: 'rare',
+    seedPrice: 460,
+    sellPrice: 1450,
+    growthTime: 1440,
+    xpReward: 780,
+    requiredLevel: 19,
+    description: 'Búp trà xanh tươi non, pha trà xanh sữa thơm dịu cực chạy.'
+  },
+  {
+    id: 'coffee',
+    name: 'Cà phê',
+    icon: '☕',
+    rarity: 'rare',
+    seedPrice: 490,
+    sellPrice: 1560,
+    growthTime: 1500,
+    xpReward: 840,
+    requiredLevel: 20,
+    description: 'Hạt cà phê rang đậm đà, làm nên ly cà phê sữa đá trứ danh.'
+  },
+  {
+    id: 'soybean',
+    name: 'Đậu nành',
+    icon: '🫛',
+    rarity: 'rare',
+    seedPrice: 510,
+    sellPrice: 1620,
+    growthTime: 1560,
+    xpReward: 880,
+    requiredLevel: 21,
+    description: 'Hạt đậu nành giàu đạm bổ dưỡng, phối cùng bột nhân sâm thượng hạng.'
   },
   {
     id: 'blue_rose',
     name: 'Hoa hồng xanh',
     icon: '💠',
     rarity: 'special',
-    seedPrice: 420,
-    sellPrice: 1450,
-    growthTime: 1350,
-    xpReward: 750,
-    requiredLevel: 8,
+    seedPrice: 560,
+    sellPrice: 1820,
+    growthTime: 1680,
+    xpReward: 960,
+    requiredLevel: 22,
     description: 'Đóa hồng xanh huyền bí tượng trưng cho điều kỳ diệu.'
   },
-  {
-    id: 'melon',
-    name: 'Dưa lưới vàng',
-    icon: '🍈',
-    rarity: 'special',
-    seedPrice: 480,
-    sellPrice: 1680,
-    growthTime: 1500,
-    xpReward: 850,
-    requiredLevel: 9,
-    description: 'Dưa lưới ruột cam thơm lừng, đặc sản cao cấp cực được giá.'
-  },
-  {
-    id: 'rice',
-    name: 'Lúa nước',
-    icon: '🌾',
-    rarity: 'rare',
-    seedPrice: 500,
-    sellPrice: 1700,
-    growthTime: 1800,
-    xpReward: 900,
-    requiredLevel: 10,
-    description: 'Hạt ngọc trời nuôi sống bao thế hệ người dân làng quê.'
-  },
+
+  // === GIAI ĐOẠN 5: HUYỀN THOẠI NÔNG TRẠI (Lv.23+) ===
   {
     id: 'ginseng',
-    name: 'Nhân sâm cổ thụ',
+    name: 'Sâm Ngọc Linh',
     icon: '🫚',
     rarity: 'special',
-    seedPrice: 750,
+    seedPrice: 780,
     sellPrice: 2800,
     growthTime: 2400,
-    xpReward: 1350,
-    requiredLevel: 10,
-    description: 'Củ sâm quý hiếm ngàn năm mang lại vô số Vàng và XP.'
+    xpReward: 1400,
+    requiredLevel: 23,
+    description: 'Quốc bảo sâm quý hiếm ngàn năm mang lại vô số Vàng và XP.'
   },
   {
     id: 'magic_bean',
-    name: 'Đậu thần',
+    name: 'Đậu thần kỳ',
     icon: '🫘',
     rarity: 'special',
     seedPrice: 980,
     sellPrice: 3900,
     growthTime: 3000,
-    xpReward: 1900,
-    requiredLevel: 12,
+    xpReward: 1950,
+    requiredLevel: 25,
     description: 'Hạt đậu phép màu trong truyền thuyết, thu hoạch cực khủng!'
+  },
+  {
+    id: 'snow_lotus',
+    name: 'Hoa sen tuyết',
+    icon: '🪷',
+    rarity: 'special',
+    seedPrice: 1250,
+    sellPrice: 4850,
+    growthTime: 3300,
+    xpReward: 2450,
+    requiredLevel: 27,
+    description: 'Đóa sen tuyết tinh khiết trên đỉnh núi cao, nguyên liệu vòng cổ quý.'
+  },
+  {
+    id: 'golden_fruit',
+    name: 'Trái cây hoàng kim',
+    icon: '🌟',
+    rarity: 'special',
+    seedPrice: 1600,
+    sellPrice: 6400,
+    growthTime: 3600,
+    xpReward: 3200,
+    requiredLevel: 30,
+    description: 'Trái cây huyền thoại tỏa ánh vàng rực, giá trị và XP tối thượng!'
   }
 ];
 
@@ -512,91 +796,385 @@ export const TOTAL_PLOTS = 20;
 export const POND_UNLOCK_LEVEL = 5;
 
 export const FISH_CONFIG: FishConfig[] = [
+  // === GIAI ĐOẠN 1: TÂN THỦ (Lv.1 - Lv.4) ===
   {
     id: 'carp',
     name: 'Cá chép vàng',
     icon: '🐟',
     rarity: 'common',
+    waterCategory: 'freshwater',
     bodyColor: '#f59e0b',
     finColor: '#fde68a',
-    buyPrice: 120,
-    sellPrice: 320,
-    growTime: 40,
-    xpReward: 30,
-    requiredLevel: 5,
-    description: 'Cá chép vàng óng ả bơi lội vui vẻ mang lại may mắn.'
+    buyPrice: 150,
+    sellPrice: 210,
+    growTime: 360,
+    xpReward: 35,
+    requiredLevel: 1,
+    description: 'Cá chép vàng óng ả (lãi 40%). Chế biến chả cá lời cao hơn!'
   },
   {
     id: 'tilapia',
     name: 'Cá rô phi',
     icon: '🐠',
     rarity: 'common',
+    waterCategory: 'freshwater',
     bodyColor: '#60a5fa',
     finColor: '#bfdbfe',
-    buyPrice: 180,
-    sellPrice: 480,
-    growTime: 60,
-    xpReward: 45,
-    requiredLevel: 5,
-    description: 'Loài cá đồng quê dễ nuôi, mau lớn và thịt thơm ngon.'
+    buyPrice: 220,
+    sellPrice: 300,
+    growTime: 480,
+    xpReward: 50,
+    requiredLevel: 2,
+    description: 'Loài cá đồng quê dễ nuôi, thịt thơm (lãi 36%).'
   },
   {
+    id: 'guppy',
+    name: 'Cá bảy màu',
+    icon: '🐡',
+    rarity: 'common',
+    waterCategory: 'freshwater',
+    bodyColor: '#ec4899',
+    finColor: '#fbcfe8',
+    buyPrice: 180,
+    sellPrice: 255,
+    growTime: 300,
+    xpReward: 42,
+    requiredLevel: 3,
+    description: 'Cá bảy màu nhỏ xinh rực rỡ sắc cầu vồng, lớn nhanh (lãi 42%).'
+  },
+
+  // === GIAI ĐOẠN 2: NÔNG DÂN LÀNH NGHỀ (Lv.5 - Lv.9) ===
+  {
     id: 'snakehead',
-    name: 'Cá lóc đồng',
+    name: 'Cá lóc',
     icon: '🐡',
     rarity: 'rare',
+    waterCategory: 'freshwater',
     bodyColor: '#34d399',
     finColor: '#a7f3d0',
-    buyPrice: 320,
-    sellPrice: 860,
-    growTime: 120,
+    buyPrice: 350,
+    sellPrice: 490,
+    growTime: 600,
     xpReward: 80,
-    requiredLevel: 6,
-    description: 'Cá lóc săn chắc quen thuộc của miền Tây sông nước.'
+    requiredLevel: 5,
+    description: 'Cá lóc săn chắc miền Tây sông nước (lãi 40%).'
   },
+  {
+    id: 'catfish',
+    name: 'Cá trê',
+    icon: '🐟',
+    rarity: 'common',
+    waterCategory: 'freshwater',
+    bodyColor: '#475569',
+    finColor: '#94a3b8',
+    buyPrice: 300,
+    sellPrice: 420,
+    growTime: 540,
+    xpReward: 68,
+    requiredLevel: 6,
+    description: 'Cá trê đồng khỏe mạnh râu dài đặc trưng (lãi 40%).'
+  },
+  {
+    id: 'giant_prawn',
+    name: 'Tôm càng xanh',
+    icon: '🦐',
+    rarity: 'rare',
+    waterCategory: 'seafood',
+    bodyColor: '#0ea5e9',
+    finColor: '#bae6fd',
+    buyPrice: 440,
+    sellPrice: 630,
+    growTime: 720,
+    xpReward: 105,
+    requiredLevel: 7,
+    description: 'Tôm càng xanh tươi rói, dùng rim mặn & nấu lẩu hải sản (lãi 43%).'
+  },
+  {
+    id: 'sweet_snail',
+    name: 'Ốc hương',
+    icon: '🐚',
+    rarity: 'rare',
+    waterCategory: 'seafood',
+    bodyColor: '#d97706',
+    finColor: '#fef3c7',
+    buyPrice: 390,
+    sellPrice: 560,
+    growTime: 660,
+    xpReward: 92,
+    requiredLevel: 8,
+    description: 'Ốc hương biển vỏ vân nâu thơm ngọt giòn sần sật (lãi 44%).'
+  },
+
+  // === GIAI ĐOẠN 3: CHỦ TRANG TRẠI (Lv.10 - Lv.15) ===
   {
     id: 'koi',
     name: 'Cá Koi Nhật',
     icon: '🎏',
     rarity: 'rare',
-    bodyColor: '#fb7185',
-    finColor: '#fecdd3',
-    buyPrice: 550,
-    sellPrice: 1550,
-    growTime: 180,
-    xpReward: 130,
-    requiredLevel: 7,
-    description: 'Cá Koi quý phái giúp ao cá nông trại thêm rực rỡ.'
+    waterCategory: 'freshwater',
+    bodyColor: '#ef4444',
+    finColor: '#fff5f5',
+    buyPrice: 650,
+    sellPrice: 950,
+    growTime: 1200,
+    xpReward: 145,
+    requiredLevel: 10,
+    description: 'Cá Koi đỏ-trắng-đen bơi uyển chuyển quý phái (lãi 46%).'
+  },
+  {
+    id: 'veil_goldfish',
+    name: 'Cá vàng đuôi voan',
+    icon: '🐡',
+    rarity: 'rare',
+    waterCategory: 'freshwater',
+    bodyColor: '#fb7136',
+    finColor: '#ffd6a5',
+    buyPrice: 420,
+    sellPrice: 600,
+    growTime: 720,
+    xpReward: 95,
+    requiredLevel: 11,
+    description: 'Cá vàng vây voan thướt tha như lụa (lãi 43%).'
+  },
+  {
+    id: 'field_crab',
+    name: 'Cua đồng',
+    icon: '🦀',
+    rarity: 'rare',
+    waterCategory: 'seafood',
+    bodyColor: '#b45309',
+    finColor: '#fcd34d',
+    buyPrice: 520,
+    sellPrice: 750,
+    growTime: 900,
+    xpReward: 125,
+    requiredLevel: 12,
+    description: 'Cua đồng chắc thịt ngọt nước, nguyên liệu nấu lẩu hải sản (lãi 44%).'
+  },
+  {
+    id: 'squid',
+    name: 'Mực ống',
+    icon: '🦑',
+    rarity: 'rare',
+    waterCategory: 'seafood',
+    bodyColor: '#f472b6',
+    finColor: '#fce7f3',
+    buyPrice: 720,
+    sellPrice: 1040,
+    growTime: 1080,
+    xpReward: 165,
+    requiredLevel: 13,
+    description: 'Mực ống tươi rói dùng nướng bơ & nấu lẩu hải sản (lãi 44%).'
+  },
+  {
+    id: 'scallop',
+    name: 'Sò điệp',
+    icon: '🦪',
+    rarity: 'rare',
+    waterCategory: 'seafood',
+    bodyColor: '#f59e0b',
+    finColor: '#fffbeb',
+    buyPrice: 680,
+    sellPrice: 980,
+    growTime: 1020,
+    xpReward: 155,
+    requiredLevel: 14,
+    description: 'Sò điệp béo ngậy cực hợp nướng mỡ hành thơm nức (lãi 44%).'
+  },
+
+  // === GIAI ĐOẠN 4: ĐẠI ĐIỀN CHỦ (Lv.16 - Lv.22) ===
+  {
+    id: 'salmon',
+    name: 'Cá hồi',
+    icon: '🐟',
+    rarity: 'rare',
+    waterCategory: 'seafood',
+    bodyColor: '#fb923c',
+    finColor: '#fed7aa',
+    buyPrice: 950,
+    sellPrice: 1380,
+    growTime: 1500,
+    xpReward: 210,
+    requiredLevel: 16,
+    description: 'Cá hồi thịt cam béo ngậy làm sushi cá hồi tuyệt đỉnh (lãi 45%).'
+  },
+  {
+    id: 'tuna',
+    name: 'Cá ngừ',
+    icon: '🐟',
+    rarity: 'special',
+    waterCategory: 'seafood',
+    bodyColor: '#2563eb',
+    finColor: '#93c5fd',
+    buyPrice: 1150,
+    sellPrice: 1680,
+    growTime: 1680,
+    xpReward: 245,
+    requiredLevel: 17,
+    description: 'Cá ngừ đại dương săn chắc, làm hộp cá ngừ cao cấp (lãi 46%).'
+  },
+  {
+    id: 'crayfish',
+    name: 'Tôm hùm đất',
+    icon: '🦞',
+    rarity: 'rare',
+    waterCategory: 'seafood',
+    bodyColor: '#dc2626',
+    finColor: '#fca5a5',
+    buyPrice: 1050,
+    sellPrice: 1520,
+    growTime: 1440,
+    xpReward: 225,
+    requiredLevel: 18,
+    description: 'Tôm hùm đất càng đỏ rực thịt dai ngọt đậm đà (lãi 45%).'
+  },
+  {
+    id: 'mini_octopus',
+    name: 'Bạch tuộc mini',
+    icon: '🐙',
+    rarity: 'special',
+    waterCategory: 'seafood',
+    bodyColor: '#c084fc',
+    finColor: '#f3e8ff',
+    buyPrice: 1300,
+    sellPrice: 1890,
+    growTime: 1800,
+    xpReward: 280,
+    requiredLevel: 20,
+    description: 'Bạch tuộc mini hồng tím dễ thương cực được ưa chuộng (lãi 45%).'
+  },
+  {
+    id: 'king_crab',
+    name: 'Cua hoàng đế',
+    icon: '🦀',
+    rarity: 'special',
+    waterCategory: 'seafood',
+    bodyColor: '#b91c1c',
+    finColor: '#fed7aa',
+    buyPrice: 1650,
+    sellPrice: 2400,
+    growTime: 2100,
+    xpReward: 340,
+    requiredLevel: 22,
+    description: 'Cua hoàng đế chân dài thượng hạng giá trị cực cao (lãi 45%).'
+  },
+
+  // === GIAI ĐOẠN 5: HUYỀN THOẠI NÔNG TRẠI (Lv.23+) ===
+  {
+    id: 'dragon_carp',
+    name: 'Cá rồng kim long',
+    icon: '🐉',
+    rarity: 'special',
+    waterCategory: 'freshwater',
+    bodyColor: '#f59e0b',
+    finColor: '#fef08a',
+    buyPrice: 1800,
+    sellPrice: 2600,
+    growTime: 2100,
+    xpReward: 380,
+    requiredLevel: 23,
+    description: 'Cá rồng kim long vảy vàng quý hiếm (lãi 44%).'
   },
   {
     id: 'golden_turtle',
-    name: 'Rùa vàng',
+    name: 'Rùa vàng may mắn',
     icon: '🐢',
     rarity: 'special',
+    waterCategory: 'freshwater',
     bodyColor: '#eab308',
     finColor: '#16a34a',
-    buyPrice: 780,
-    sellPrice: 1900,
-    growTime: 360,
-    xpReward: 280,
-    gemReward: 2,
-    requiredLevel: 8,
-    description: 'Rùa vàng lớn chậm nhưng thưởng nhiều XP và +2 Kim cương!'
+    buyPrice: 1200,
+    sellPrice: 1680,
+    growTime: 2700,
+    xpReward: 320,
+    gemReward: 1,
+    gemDropChance: 0.15,
+    requiredLevel: 25,
+    description: 'Rùa vàng lớn chậm 45 phút, XP cao, 15% rơi +1 Kim cương!'
   },
   {
-    id: 'dragon_carp',
-    name: 'Cá chép rồng',
-    icon: '🐉',
+    id: 'deep_pearl',
+    name: 'Ngọc trai biển sâu',
+    icon: '🦪',
     rarity: 'special',
-    bodyColor: '#fb923c',
-    finColor: '#fef08a',
-    buyPrice: 950,
-    sellPrice: 2800,
-    growTime: 300,
-    xpReward: 240,
-    requiredLevel: 9,
-    description: 'Giống cá quý hiếm bậc nhất, giá trị bán ra rất cao.'
+    waterCategory: 'seafood',
+    bodyColor: '#e0e7ff',
+    finColor: '#a5b4fc',
+    buyPrice: 2200,
+    sellPrice: 3200,
+    growTime: 2700,
+    xpReward: 450,
+    gemReward: 1,
+    gemDropChance: 0.22,
+    requiredLevel: 27,
+    description: 'Trai quý biển sâu ngậm ngọc sáng, chế tác vòng cổ ngọc trai!'
+  },
+  {
+    id: 'mini_whale',
+    name: 'Cá voi mini cảnh',
+    icon: '🐋',
+    rarity: 'special',
+    waterCategory: 'seafood',
+    bodyColor: '#0284c7',
+    finColor: '#bae6fd',
+    buyPrice: 2800,
+    sellPrice: 4060,
+    growTime: 3000,
+    xpReward: 580,
+    gemReward: 2,
+    gemDropChance: 0.28,
+    requiredLevel: 30,
+    description: 'Sinh vật huyền thoại hiền hòa, 28% thưởng +2 Kim cương & XP khủng!'
   }
+];
+
+export const POND_CAPACITY_TIERS: Array<{
+  capacity: number;
+  upgradeCoins: number;
+  upgradeGems: number;
+  requiredLevel: number;
+}> = [
+  { capacity: 6, upgradeCoins: 0, upgradeGems: 0, requiredLevel: 5 },
+  { capacity: 8, upgradeCoins: 1200, upgradeGems: 0, requiredLevel: 6 },
+  { capacity: 10, upgradeCoins: 2800, upgradeGems: 5, requiredLevel: 8 },
+  { capacity: 12, upgradeCoins: 5200, upgradeGems: 12, requiredLevel: 10 },
+];
+
+export const POND_DECOR_CONFIG: PondDecorConfig[] = [
+  {
+    id: 'floating_lanterns',
+    name: 'Đèn hoa đăng thả trôi',
+    icon: '🏮',
+    priceCoins: 650,
+    requiredLevel: 5,
+    description: 'Đèn giấy thả trôi dịu nhẹ trên mặt hồ, tỏa sáng ấm áp khi đêm về.',
+  },
+  {
+    id: 'lotus_cluster',
+    name: 'Khóm sen hồng nở rộ',
+    icon: '🪷',
+    priceCoins: 480,
+    requiredLevel: 5,
+    description: 'Cụm lá sen xanh mướt điểm nhiều bông sen hồng nở rộ ngát hương.',
+  },
+  {
+    id: 'waterfall_rockery',
+    name: 'Thác nước & Hòn non bộ',
+    icon: '⛰️',
+    priceCoins: 1450,
+    priceGems: 3,
+    requiredLevel: 6,
+    description: 'Tiểu cảnh đá rêu phong có dòng thác chảy trắng xóa ở mép hồ trên.',
+  },
+  {
+    id: 'lantern_bridge',
+    name: 'Cầu gỗ đèn lồng',
+    icon: '🌉',
+    priceCoins: 1850,
+    priceGems: 5,
+    requiredLevel: 7,
+    description: 'Cây cầu gỗ vòm cổ kính treo đèn lồng đỏ ấm cúng bắc qua góc hồ.',
+  },
 ];
 
 export const DOG_FEED_COST = 40;
@@ -999,7 +1577,21 @@ export const DEFAULT_PET_ROOM_DECOR: PetRoomDecorState = {
 };
 
 export const PROCESSING_RECIPES: ProcessingRecipe[] = [
-  // --- LÒ BÁNH ---
+  // === 1. LÒ BÁNH & BẾP NẤU (bakery) ===
+  {
+    id: 'french_fries',
+    name: 'Khoai tây chiên',
+    icon: '🍟',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'crop', itemId: 'potato', name: 'Khoai tây', icon: '🥔', quantity: 3 }
+    ],
+    processTime: 25,
+    sellPrice: 205,
+    xpReward: 40,
+    requiredLevel: 1,
+    description: 'Giòn rụm thơm ngon, bán lời ~36% so với nguyên liệu gốc.'
+  },
   {
     id: 'corn_bread',
     name: 'Bánh mì bắp',
@@ -1010,29 +1602,14 @@ export const PROCESSING_RECIPES: ProcessingRecipe[] = [
       { itemType: 'product', itemId: 'Trứng gà', name: 'Trứng gà', icon: '🥚', quantity: 1 }
     ],
     processTime: 25,
-    sellPrice: 290,
-    xpReward: 50,
-    requiredLevel: 1,
-    description: 'Ổ bánh mì bắp vàng ươm béo ngậy từ lò bánh nóng hổi.'
-  },
-  {
-    id: 'butter_cookie',
-    name: 'Bánh quy bơ sữa',
-    icon: '🍪',
-    machine: 'bakery',
-    ingredients: [
-      { itemType: 'crop', itemId: 'corn', name: 'Bắp ngô', icon: '🌽', quantity: 2 },
-      { itemType: 'product', itemId: 'Sữa tươi', name: 'Sữa tươi', icon: '🥛', quantity: 1 }
-    ],
-    processTime: 35,
-    sellPrice: 1480,
-    xpReward: 135,
+    sellPrice: 325,
+    xpReward: 55,
     requiredLevel: 2,
-    description: 'Bánh quy bơ sữa giòn tan thơm nức mũi, bán lời đậm!'
+    description: 'Ổ bánh mì bắp vàng ươm béo ngậy từ lò bánh nóng hổi (+35%).'
   },
   {
     id: 'sponge_cake',
-    name: 'Bánh bông lan trứng gà',
+    name: 'Bánh bông lan',
     icon: '🧁',
     machine: 'bakery',
     ingredients: [
@@ -1040,40 +1617,163 @@ export const PROCESSING_RECIPES: ProcessingRecipe[] = [
       { itemType: 'product', itemId: 'Sữa tươi', name: 'Sữa tươi', icon: '🥛', quantity: 1 }
     ],
     processTime: 40,
-    sellPrice: 1690,
-    xpReward: 155,
-    requiredLevel: 2,
-    description: 'Mềm xốp thơm vị trứng gà tươi và sữa béo ngọt ngào.'
+    sellPrice: 1730,
+    xpReward: 160,
+    requiredLevel: 10,
+    description: 'Mềm xốp thơm vị trứng gà tươi và sữa béo ngọt ngào (+35%).'
+  },
+  {
+    id: 'butter_cookie',
+    name: 'Bánh quy bơ sữa',
+    icon: '🍪',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'crop', itemId: 'wheat', name: 'Lúa mì vàng', icon: '🌾', quantity: 2 },
+      { itemType: 'product', itemId: 'Sữa tươi', name: 'Sữa tươi', icon: '🥛', quantity: 1 }
+    ],
+    processTime: 35,
+    sellPrice: 3000,
+    xpReward: 240,
+    requiredLevel: 12,
+    description: 'Bánh quy bơ sữa giòn tan thơm nức mũi, lãi +35%!'
+  },
+  {
+    id: 'farm_pizza',
+    name: 'Pizza nông trại',
+    icon: '🍕',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'crop', itemId: 'tomato', name: 'Cà chua', icon: '🍅', quantity: 2 },
+      { itemType: 'product', itemId: 'Sữa tươi', name: 'Sữa tươi', icon: '🥛', quantity: 1 },
+      { itemType: 'crop', itemId: 'wheat', name: 'Lúa mì vàng', icon: '🌾', quantity: 2 }
+    ],
+    processTime: 50,
+    sellPrice: 3380,
+    xpReward: 280,
+    requiredLevel: 12,
+    description: 'Pizza phô mai sữa tươi phủ cà chua chín mọng (+35%).'
+  },
+  {
+    id: 'pumpkin_pie',
+    name: 'Bánh bí ngô',
+    icon: '🥧',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'crop', itemId: 'pumpkin', name: 'Bí ngô khổng lồ', icon: '🎃', quantity: 1 },
+      { itemType: 'crop', itemId: 'wheat', name: 'Lúa mì vàng', icon: '🌾', quantity: 1 },
+      { itemType: 'product', itemId: 'Trứng gà', name: 'Trứng gà', icon: '🥚', quantity: 1 }
+    ],
+    processTime: 45,
+    sellPrice: 1680,
+    xpReward: 195,
+    requiredLevel: 12,
+    description: 'Bánh bí ngô nướng vàng thơm béo vị thu (+35%).'
+  },
+  {
+    id: 'pumpkin_soup',
+    name: 'Súp bí ngô',
+    icon: '🍲',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'crop', itemId: 'pumpkin', name: 'Bí ngô khổng lồ', icon: '🎃', quantity: 1 },
+      { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 2 }
+    ],
+    processTime: 40,
+    sellPrice: 905,
+    xpReward: 125,
+    requiredLevel: 12,
+    description: 'Món súp ấm áp giàu dinh dưỡng (+35% giá trị).'
+  },
+  {
+    id: 'seafood_hotpot',
+    name: 'Lẩu hải sản',
+    icon: '🍲',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'product', itemId: 'giant_prawn', name: 'Tôm càng xanh', icon: '🦐', quantity: 1 },
+      { itemType: 'product', itemId: 'field_crab', name: 'Cua đồng', icon: '🦀', quantity: 1 },
+      { itemType: 'product', itemId: 'squid', name: 'Mực ống', icon: '🦑', quantity: 1 },
+      { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 2 }
+    ],
+    processTime: 70,
+    sellPrice: 3340,
+    xpReward: 340,
+    requiredLevel: 13,
+    description: 'Nồi lẩu hải sản nghi ngút khói, giá bán cao hơn +35%!'
+  },
+  {
+    id: 'salmon_sushi',
+    name: 'Sushi cá hồi',
+    icon: '🍣',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'crop', itemId: 'rice', name: 'Lúa nước', icon: '🌾', quantity: 2 },
+      { itemType: 'product', itemId: 'salmon', name: 'Cá hồi', icon: '🐟', quantity: 1 }
+    ],
+    processTime: 55,
+    sellPrice: 2130,
+    xpReward: 265,
+    requiredLevel: 16,
+    description: 'Set sushi cá hồi tươi rói cơm dẻo Nhật Bản (+35%).'
+  },
+  {
+    id: 'koi_sushi',
+    name: 'Sushi Cá Koi',
+    icon: '🍣',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'product', itemId: 'koi', name: 'Cá Koi Nhật', icon: '🎏', quantity: 1 }
+    ],
+    processTime: 65,
+    sellPrice: 1280,
+    xpReward: 185,
+    requiredLevel: 10,
+    description: 'Set Sushi cao cấp, giá bán cao hơn bán thô +35%!'
+  },
+  {
+    id: 'dragon_fish_soup',
+    name: 'Lẩu Cá rồng kim long',
+    icon: '🍲',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'product', itemId: 'dragon_carp', name: 'Cá rồng kim long', icon: '🐉', quantity: 1 }
+    ],
+    processTime: 85,
+    sellPrice: 3510,
+    xpReward: 420,
+    requiredLevel: 23,
+    description: 'Món thượng hạng của nhà hàng, lời +35% so với bán thô!'
+  },
+  {
+    id: 'ginseng_soup',
+    name: 'Súp sâm bổ dưỡng',
+    icon: '🥣',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'crop', itemId: 'ginseng', name: 'Sâm Ngọc Linh', icon: '🫚', quantity: 1 },
+      { itemType: 'product', itemId: 'Trứng gà', name: 'Trứng gà', icon: '🥚', quantity: 2 }
+    ],
+    processTime: 80,
+    sellPrice: 3940,
+    xpReward: 480,
+    requiredLevel: 23,
+    description: 'Súp sâm Ngọc Linh đại bổ kết hợp trứng gà quê (+35%).'
   },
 
-  // --- XƯỞNG NƯỚC ÉP & MỨT ---
+  // === 2. XƯỞNG NƯỚC ÉP & TRÀ/CÀ PHÊ (juice) ===
   {
     id: 'carrot_juice',
-    name: 'Nước ép Cà rốt',
+    name: 'Nước ép cà rốt',
     icon: '🧃',
     machine: 'juice',
     ingredients: [
       { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 3 }
     ],
     processTime: 20,
-    sellPrice: 105,
+    sellPrice: 102,
     xpReward: 30,
     requiredLevel: 1,
-    description: 'Thức uống mát lành tăng giá trị so với bán củ tươi.'
-  },
-  {
-    id: 'french_fries',
-    name: 'Khoai tây chiên',
-    icon: '🍟',
-    machine: 'juice',
-    ingredients: [
-      { itemType: 'crop', itemId: 'potato', name: 'Khoai tây', icon: '🥔', quantity: 3 }
-    ],
-    processTime: 30,
-    sellPrice: 210,
-    xpReward: 40,
-    requiredLevel: 1,
-    description: 'Giòn rụm thơm ngon, bán lời hơn nhiều so với bán lẻ.'
+    description: 'Thức uống mát lành tăng 36% giá trị so với bán củ tươi.'
   },
   {
     id: 'carrot_jam',
@@ -1085,25 +1785,10 @@ export const PROCESSING_RECIPES: ProcessingRecipe[] = [
       { itemType: 'crop', itemId: 'tomato', name: 'Cà chua', icon: '🍅', quantity: 1 }
     ],
     processTime: 30,
-    sellPrice: 280,
-    xpReward: 55,
-    requiredLevel: 1,
-    description: 'Hũ mứt cam óng ánh ngọt dịu, rất được đơn hàng ưa chuộng.'
-  },
-  {
-    id: 'pumpkin_soup',
-    name: 'Súp Bí ngô',
-    icon: '🍲',
-    machine: 'juice',
-    ingredients: [
-      { itemType: 'crop', itemId: 'pumpkin', name: 'Bí ngô', icon: '🎃', quantity: 1 },
-      { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 2 }
-    ],
-    processTime: 40,
-    sellPrice: 760,
-    xpReward: 110,
-    requiredLevel: 3,
-    description: 'Món súp ấm áp giàu dinh dưỡng và giá bán cao.'
+    sellPrice: 325,
+    xpReward: 62,
+    requiredLevel: 5,
+    description: 'Hũ mứt cam óng ánh ngọt dịu (+35%).'
   },
   {
     id: 'watermelon_juice',
@@ -1114,10 +1799,10 @@ export const PROCESSING_RECIPES: ProcessingRecipe[] = [
       { itemType: 'crop', itemId: 'watermelon', name: 'Dưa hấu', icon: '🍉', quantity: 2 }
     ],
     processTime: 32,
-    sellPrice: 1080,
+    sellPrice: 970,
     xpReward: 120,
-    requiredLevel: 3,
-    description: 'Ly nước ép dưa hấu giải nhiệt siêu ngọt mùa hè!'
+    requiredLevel: 6,
+    description: 'Ly nước ép dưa hấu giải nhiệt siêu ngọt mùa hè (+35%)!'
   },
   {
     id: 'strawberry_smoothie',
@@ -1129,27 +1814,208 @@ export const PROCESSING_RECIPES: ProcessingRecipe[] = [
       { itemType: 'product', itemId: 'Sữa tươi', name: 'Sữa tươi', icon: '🥛', quantity: 1 }
     ],
     processTime: 45,
-    sellPrice: 1850,
-    xpReward: 165,
-    requiredLevel: 2,
-    description: 'Đặc sản cao cấp giá trị rất cao kèm nhiều điểm XP.'
+    sellPrice: 2110,
+    xpReward: 195,
+    requiredLevel: 10,
+    description: 'Sinh tố dâu sữa tươi béo ngậy, lợi nhuận +35%.'
+  },
+  {
+    id: 'grape_jam',
+    name: 'Mứt nho tím',
+    icon: '🍇',
+    machine: 'juice',
+    ingredients: [
+      { itemType: 'crop', itemId: 'grape', name: 'Nho tím', icon: '🍇', quantity: 3 }
+    ],
+    processTime: 40,
+    sellPrice: 1965,
+    xpReward: 210,
+    requiredLevel: 10,
+    description: 'Hũ mứt nho tím thơm lừng phết bánh mì cực ngon (+35%).'
+  },
+  {
+    id: 'pineapple_juice',
+    name: 'Nước ép dứa',
+    icon: '🍍',
+    machine: 'juice',
+    ingredients: [
+      { itemType: 'crop', itemId: 'pineapple', name: 'Dứa (Thơm)', icon: '🍍', quantity: 2 }
+    ],
+    processTime: 38,
+    sellPrice: 1485,
+    xpReward: 175,
+    requiredLevel: 11,
+    description: 'Ly nước ép dứa chua ngọt sảng khoái (+35%).'
+  },
+  {
+    id: 'lavender_tea',
+    name: 'Trà hoa oải hương',
+    icon: '🫖',
+    machine: 'juice',
+    ingredients: [
+      { itemType: 'crop', itemId: 'lavender', name: 'Hoa oải hương', icon: '🪻', quantity: 2 },
+      { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 1 }
+    ],
+    processTime: 50,
+    sellPrice: 3785,
+    xpReward: 340,
+    requiredLevel: 18,
+    description: 'Ấm trà hoa oải hương thơm dịu giúp thư thái tinh thần (+35%).'
+  },
+  {
+    id: 'green_milk_tea',
+    name: 'Trà xanh sữa',
+    icon: '🧋',
+    machine: 'juice',
+    ingredients: [
+      { itemType: 'crop', itemId: 'green_tea', name: 'Trà xanh', icon: '🍵', quantity: 2 },
+      { itemType: 'product', itemId: 'Sữa tươi', name: 'Sữa tươi', icon: '🥛', quantity: 1 }
+    ],
+    processTime: 52,
+    sellPrice: 5400,
+    xpReward: 420,
+    requiredLevel: 19,
+    description: 'Ly trà xanh sữa đậm vị trà hòa quyện sữa tươi (+35%).'
+  },
+  {
+    id: 'iced_milk_coffee',
+    name: 'Cà phê sữa đá',
+    icon: '☕',
+    machine: 'juice',
+    ingredients: [
+      { itemType: 'crop', itemId: 'coffee', name: 'Cà phê', icon: '☕', quantity: 2 },
+      { itemType: 'product', itemId: 'Sữa tươi', name: 'Sữa tươi', icon: '🥛', quantity: 1 }
+    ],
+    processTime: 55,
+    sellPrice: 5700,
+    xpReward: 460,
+    requiredLevel: 20,
+    description: 'Cà phê sữa đá đậm đà chuẩn vị sáng tỉnh táo (+35%).'
   },
 
-  // --- XƯỞNG THỦ CÔNG ---
+  // === 3. XƯỞNG CHẾ BIẾN HẢI SẢN & ĐỒ KHÔ (seafood) ===
   {
-    id: 'wool_scarf',
-    name: 'Khăn len',
-    icon: '🧣',
-    machine: 'craft',
+    id: 'carp_cake',
+    name: 'Chả cá chép vàng',
+    icon: '🍘',
+    machine: 'seafood',
     ingredients: [
-      { itemType: 'product', itemId: 'Lông cừu', name: 'Lông cừu', icon: '🧶', quantity: 2 }
+      { itemType: 'product', itemId: 'carp', name: 'Cá chép vàng', icon: '🐟', quantity: 1 },
+      { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 1 }
+    ],
+    processTime: 40,
+    sellPrice: 318,
+    xpReward: 65,
+    requiredLevel: 5,
+    description: 'Chả cá thơm dai, bán lời ~35% so với bán cá tươi!'
+  },
+  {
+    id: 'dried_fish',
+    name: 'Cá khô / Chả cá',
+    icon: '🐟',
+    machine: 'seafood',
+    ingredients: [
+      { itemType: 'product', itemId: 'tilapia', name: 'Cá rô phi', icon: '🐠', quantity: 1 },
+      { itemType: 'product', itemId: 'snakehead', name: 'Cá lóc', icon: '🐡', quantity: 1 }
     ],
     processTime: 48,
-    sellPrice: 1750,
-    xpReward: 195,
-    requiredLevel: 4,
-    description: 'Chiếc khăn len đan tay mềm mịn ấm áp từ đàn cừu trắng.'
+    sellPrice: 1065,
+    xpReward: 135,
+    requiredLevel: 5,
+    description: 'Món cá khô đậm vị phơi nắng giòn thơm (+35%).'
   },
+  {
+    id: 'grilled_snakehead',
+    name: 'Cá lóc nướng trui',
+    icon: '🍢',
+    machine: 'seafood',
+    ingredients: [
+      { itemType: 'product', itemId: 'snakehead', name: 'Cá lóc', icon: '🐡', quantity: 1 },
+      { itemType: 'crop', itemId: 'tomato', name: 'Cà chua', icon: '🍅', quantity: 1 }
+    ],
+    processTime: 55,
+    sellPrice: 850,
+    xpReward: 120,
+    requiredLevel: 5,
+    description: 'Món đặc sản miền Tây thơm lừng, tăng +35% lợi nhuận!'
+  },
+  {
+    id: 'braised_shrimp',
+    name: 'Tôm rim mặn',
+    icon: '🦐',
+    machine: 'seafood',
+    ingredients: [
+      { itemType: 'product', itemId: 'giant_prawn', name: 'Tôm càng xanh', icon: '🦐', quantity: 1 },
+      { itemType: 'crop', itemId: 'bell_pepper', name: 'Ớt chuông', icon: '🫑', quantity: 2 }
+    ],
+    processTime: 50,
+    sellPrice: 1700,
+    xpReward: 185,
+    requiredLevel: 8,
+    description: 'Tôm càng rim mặn ngọt bóng bẩy cùng ớt chuông (+35%).'
+  },
+  {
+    id: 'butter_squid',
+    name: 'Mực nướng bơ',
+    icon: '🦑',
+    machine: 'seafood',
+    ingredients: [
+      { itemType: 'product', itemId: 'squid', name: 'Mực ống', icon: '🦑', quantity: 1 },
+      { itemType: 'product', itemId: 'Sữa tươi', name: 'Sữa tươi', icon: '🥛', quantity: 1 }
+    ],
+    processTime: 60,
+    sellPrice: 2890,
+    xpReward: 270,
+    requiredLevel: 13,
+    description: 'Mực ống nướng bơ sữa thơm lừng vàng cạnh (+35%).'
+  },
+  {
+    id: 'scallop_onion',
+    name: 'Sò điệp nướng mỡ hành',
+    icon: '🦪',
+    machine: 'seafood',
+    ingredients: [
+      { itemType: 'product', itemId: 'scallop', name: 'Sò điệp', icon: '🦪', quantity: 1 },
+      { itemType: 'crop', itemId: 'onion', name: 'Hành tây', icon: '🧅', quantity: 2 }
+    ],
+    processTime: 58,
+    sellPrice: 2050,
+    xpReward: 235,
+    requiredLevel: 14,
+    description: 'Sò điệp nướng béo ngậy quyện mỡ hành thơm phức (+35%).'
+  },
+  {
+    id: 'canned_tuna',
+    name: 'Hộp cá ngừ cao cấp',
+    icon: '🥫',
+    machine: 'seafood',
+    ingredients: [
+      { itemType: 'product', itemId: 'tuna', name: 'Cá ngừ', icon: '🐟', quantity: 1 },
+      { itemType: 'crop', itemId: 'tomato', name: 'Cà chua', icon: '🍅', quantity: 2 }
+    ],
+    processTime: 68,
+    sellPrice: 2645,
+    xpReward: 315,
+    requiredLevel: 17,
+    description: 'Cá ngừ sốt cà đóng hộp chuẩn xuất khẩu (+35%).'
+  },
+  {
+    id: 'ginseng_powder',
+    name: 'Bột nhân sâm',
+    icon: '🫙',
+    machine: 'seafood',
+    ingredients: [
+      { itemType: 'crop', itemId: 'ginseng', name: 'Sâm Ngọc Linh', icon: '🫚', quantity: 1 },
+      { itemType: 'crop', itemId: 'soybean', name: 'Đậu nành', icon: '🫛', quantity: 1 }
+    ],
+    processTime: 85,
+    sellPrice: 5965,
+    xpReward: 540,
+    requiredLevel: 23,
+    description: 'Bột nhân sâm tinh chế quý hiếm, giá trị cực cao (+35%).'
+  },
+
+  // === 4. XƯỞNG THỦ CÔNG & QUÀ TẶNG (craft) ===
   {
     id: 'feather_pillow',
     name: 'Gối lông vũ',
@@ -1160,10 +2026,81 @@ export const PROCESSING_RECIPES: ProcessingRecipe[] = [
       { itemType: 'product', itemId: 'Lông thỏ may mắn', name: 'Lông thỏ may mắn', icon: '🍀', quantity: 1 }
     ],
     processTime: 42,
-    sellPrice: 920,
-    xpReward: 145,
-    requiredLevel: 3,
-    description: 'Chiếc gối êm ái như mây khâu từ lông ngỗng trắng và lông thỏ.'
+    sellPrice: 548,
+    xpReward: 115,
+    requiredLevel: 4,
+    description: 'Chiếc gối êm ái như mây khâu từ lông ngỗng và lông thỏ (+35%).'
+  },
+  {
+    id: 'sunflower_bouquet',
+    name: 'Bó hoa hướng dương',
+    icon: '💐',
+    machine: 'craft',
+    ingredients: [
+      { itemType: 'crop', itemId: 'sunflower', name: 'Hoa hướng dương', icon: '🌻', quantity: 3 }
+    ],
+    processTime: 38,
+    sellPrice: 1580,
+    xpReward: 180,
+    requiredLevel: 7,
+    description: 'Bó hoa hướng dương gói giấy kraft ấm áp tặng người thân (+35%).'
+  },
+  {
+    id: 'wool_scarf',
+    name: 'Khăn len',
+    icon: '🧣',
+    machine: 'craft',
+    ingredients: [
+      { itemType: 'product', itemId: 'Lông cừu', name: 'Lông cừu', icon: '🧶', quantity: 2 }
+    ],
+    processTime: 48,
+    sellPrice: 1675,
+    xpReward: 195,
+    requiredLevel: 8,
+    description: 'Chiếc khăn len đan tay mềm mịn ấm áp từ đàn cừu trắng (+35%).'
+  },
+  {
+    id: 'lavender_oil',
+    name: 'Tinh dầu oải hương',
+    icon: '🧴',
+    machine: 'craft',
+    ingredients: [
+      { itemType: 'crop', itemId: 'lavender', name: 'Hoa oải hương', icon: '🪻', quantity: 3 }
+    ],
+    processTime: 65,
+    sellPrice: 5630,
+    xpReward: 465,
+    requiredLevel: 18,
+    description: 'Lọ tinh dầu hoa oải hương nguyên chất thư giãn tuyệt vời (+35%).'
+  },
+  {
+    id: 'blue_rose_bouquet',
+    name: 'Bó hoa hồng xanh',
+    icon: '💠',
+    machine: 'craft',
+    ingredients: [
+      { itemType: 'crop', itemId: 'blue_rose', name: 'Hoa hồng xanh', icon: '💠', quantity: 3 }
+    ],
+    processTime: 70,
+    sellPrice: 7370,
+    xpReward: 560,
+    requiredLevel: 22,
+    description: 'Bó hoa hồng xanh kiêu sa độc nhất vô nhị (+35%).'
+  },
+  {
+    id: 'pearl_necklace',
+    name: 'Vòng cổ ngọc trai',
+    icon: '📿',
+    machine: 'craft',
+    ingredients: [
+      { itemType: 'product', itemId: 'deep_pearl', name: 'Ngọc trai biển sâu', icon: '🦪', quantity: 1 },
+      { itemType: 'crop', itemId: 'snow_lotus', name: 'Hoa sen tuyết', icon: '🪷', quantity: 1 }
+    ],
+    processTime: 95,
+    sellPrice: 10870,
+    xpReward: 820,
+    requiredLevel: 27,
+    description: 'Trang sức hoàng gia đính ngọc trai & sen tuyết cực phẩm (+35%)!'
   }
 ];
 
@@ -1304,7 +2241,7 @@ export function getBarnZoneForAnimal(animalId: string): 'poultry' | 'rabbit' | '
 }
 
 export const FEEDS_CONFIG: Array<{
-  id: 'poultry_feed' | 'grass_carrot' | 'pig_feed' | 'fish_pellet' | 'pet_bone' | 'pet_chicken_leg' | 'pet_salmon_pate';
+  id: 'poultry_feed' | 'grass_carrot' | 'pig_feed' | 'fish_pellet' | 'premium_bait' | 'pet_bone' | 'pet_chicken_leg' | 'pet_salmon_pate';
   name: string;
   shortName: string;
   icon: string;
@@ -1373,7 +2310,21 @@ export const FEEDS_CONFIG: Array<{
     packSize: 5,
     priceGems: 3,
     gemPackSize: 25,
-    description: 'Rắc xuống ao giúp đàn cá bơi nhanh và giảm 25% thời gian chờ!',
+    description: 'Rắc xuống ao giúp đàn cá bơi tụ lại đớp mồi, no 12 phút & giảm 10% thời gian chờ!',
+  },
+  {
+    id: 'premium_bait',
+    name: 'Mồi câu cao cấp',
+    shortName: 'Mồi cao cấp',
+    icon: '🦐',
+    rarity: 'rare',
+    category: 'fish',
+    targetLabel: 'Mini-game Câu cá & Kho báu',
+    priceCoins: 180,
+    packSize: 3,
+    priceGems: 4,
+    gemPackSize: 10,
+    description: 'Tăng mạnh tỷ lệ câu trúng cá hiếm (Koi, Cá rồng, Rùa vàng), rương báu và đồ trang trí hồ!',
   },
   {
     id: 'pet_bone',
@@ -1428,6 +2379,7 @@ export const DEFAULT_FEED_INVENTORY: Record<string, number> = {
   grass_carrot: 4,
   pig_feed: 3,
   fish_pellet: 4,
+  premium_bait: 2,
   pet_bone: 2,
   pet_chicken_leg: 1,
   pet_salmon_pate: 0,

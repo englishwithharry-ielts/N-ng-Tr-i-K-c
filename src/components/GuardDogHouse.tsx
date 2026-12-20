@@ -33,8 +33,6 @@ export const GuardDogHouse: React.FC<GuardDogHouseProps> = ({
       className="iso-prop-group"
       role="button"
       aria-label="Mở quản lý Chó Giữ Nhà"
-      onMouseDown={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();
