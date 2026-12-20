@@ -11,6 +11,7 @@ import {
   getRequiredFeedForAnimal,
 } from '../data/gameConfig';
 import { soundService } from '../services/sound';
+import { useSharedClock } from '../services/uiClock';
 import { QuickFeedShopModal } from './QuickFeedShopModal';
 import { ArrowLeft, Coins, Gem, Utensils, Gift, Sparkles, Plus, Clock, X, AlertCircle } from 'lucide-react';
 
@@ -874,7 +875,6 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
   onShowToast,
   onClose,
 }) => {
-  const [, setTick] = useState(0);
   const [activeZone, setActiveZone] = useState<BarnZoneId>('poultry');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmSellId, setConfirmSellId] = useState<string | null>(null);
@@ -883,12 +883,8 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
   const [focusFeedId, setFocusFeedId] = useState<FeedTypeId | null>(null);
   const [cleanSparkles, setCleanSparkles] = useState<Array<{ id: number; left: string; top: string }>>([]);
 
-  useEffect(() => {
-    const id = window.setInterval(() => setTick(t => t + 1), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const now = Date.now();
+  const hasCountingAnimals = animals.some(a => a.fed && !a.readyToCollect);
+  const now = useSharedClock(hasCountingAnimals);
   const zoneCfg = BARN_ZONES_CONFIG.find(z => z.id === activeZone) ?? BARN_ZONES_CONFIG[0];
   const zoneAnimals = animals.filter(a => getBarnZoneForAnimal(a.animalId) === activeZone);
   const zoneFeedCfg = FEEDS_CONFIG.find(f => f.id === zoneCfg.feedId) ?? FEEDS_CONFIG[0];

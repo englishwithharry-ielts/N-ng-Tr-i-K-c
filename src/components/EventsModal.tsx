@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useSharedClock } from '../services/uiClock';
 import {
   ActiveEventBuffs,
   ActiveMiniEvent,
@@ -123,16 +124,11 @@ export const EventsModal: React.FC<EventsModalProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<EventsTab>(initialTab);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nowMs = useSharedClock(true);
   const [newTeamName, setNewTeamName] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [showInvitePicker, setShowInvitePicker] = useState(false);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   const handleCopyCode = async () => {
     if (!teamId) return;

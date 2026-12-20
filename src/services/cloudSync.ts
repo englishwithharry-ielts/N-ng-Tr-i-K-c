@@ -308,6 +308,22 @@ export async function lookupPlayerById(friendId: string): Promise<PlayerLookupRe
   }
 }
 
+export function isFriendAcceptedMail(mail: {
+  type?: unknown;
+  title?: unknown;
+  content?: unknown;
+}): boolean {
+  const typeVal = String(mail.type ?? '').trim().toLowerCase();
+  if (typeVal === 'friend_accepted') return true;
+  const titleVal = String(mail.title ?? '').trim().toLowerCase();
+  const contentVal = String(mail.content ?? '').trim().toLowerCase();
+  return (
+    titleVal.includes('đã đồng ý kết bạn') ||
+    titleVal.includes('đã chấp nhận kết bạn') ||
+    contentVal.includes('đã đồng ý lời mời kết bạn')
+  );
+}
+
 export function normalizeMailType(raw?: unknown): MailItemType {
   const val = String(raw ?? '').trim().toLowerCase();
   if (val === 'friend_request') return 'friend_request';
@@ -366,6 +382,16 @@ function normalizeCloudMailItem(raw: unknown): MailItem | null {
     }
   }
 
+  const titleStr = String(r.title ?? '').trim() || 'Thư mới';
+  const contentStr = String(r.content ?? '').trim();
+  const resolvedType: MailItemType = isFriendAcceptedMail({
+    type: r.type,
+    title: titleStr,
+    content: contentStr,
+  })
+    ? 'friend_accepted'
+    : normalizeMailType(r.type);
+
   return {
     id,
     fromId,
@@ -374,9 +400,9 @@ function normalizeCloudMailItem(raw: unknown): MailItem | null {
     fromAvatar: typeof r.fromAvatar === 'string' && r.fromAvatar.trim() ? r.fromAvatar : undefined,
     fromAvatarConfig: parseMaybeJson<AvatarConfig>(r.fromAvatarConfig),
     toId,
-    type: normalizeMailType(r.type),
-    title: String(r.title ?? '').trim() || 'Thư mới',
-    content: String(r.content ?? '').trim(),
+    type: resolvedType,
+    title: titleStr,
+    content: contentStr,
     payload: parseMaybeJson<MailItemPayload>(r.payload),
     status: normalizeMailStatus(r.status),
     createdAt,
@@ -457,7 +483,7 @@ export async function sendMailToCloud(mail: MailItem): Promise<boolean> {
       fromLevel: mail.fromLevel,
       fromAvatar: mail.fromAvatar || '🧑‍🌾',
       toId: mail.toId.trim().toLowerCase(),
-      type: mail.type,
+      type: isFriendAcceptedMail(mail) ? 'friend_accepted' : mail.type,
       title: mail.title,
       content: mail.content,
       ...(mail.payload ? { payload: mail.payload } : {}),

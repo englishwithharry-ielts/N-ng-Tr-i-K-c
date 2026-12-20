@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { ActiveMiniEvent } from '../types/game';
 import { formatCountdownMMSS } from '../data/eventsConfig';
 import { soundService } from '../services/sound';
+import { useSharedClock } from '../services/uiClock';
 import { Clock, Coins, Sparkles, X } from 'lucide-react';
 
 interface EventHudBannerProps {
@@ -17,13 +18,7 @@ export const EventHudBanner: React.FC<EventHudBannerProps> = ({
   onOpenEvents,
   onOpenMerchant,
 }) => {
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!activeMiniEvent) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [activeMiniEvent]);
+  const nowMs = useSharedClock(Boolean(activeMiniEvent));
 
   const miniValid = activeMiniEvent && activeMiniEvent.endsAt > nowMs;
   const countdown = miniValid ? formatCountdownMMSS(activeMiniEvent.endsAt - nowMs) : null;
@@ -96,14 +91,9 @@ export const MysteryMerchantModal: React.FC<MysteryMerchantModalProps> = ({
   onShowToast,
   onClose,
 }) => {
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nowMs = useSharedClock(true);
   const mult = miniEvent.merchantMult ?? 1.5;
   const offerPrice = Math.round(unitBasePrice * mult);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   const handleSell = (qty: number) => {
     const res = onSell(qty);

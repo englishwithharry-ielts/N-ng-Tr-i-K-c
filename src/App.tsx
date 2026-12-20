@@ -132,7 +132,9 @@ export default function App() {
     }
 
     const timer = window.setInterval(() => {
-      gameStore.tick();
+      if (document.visibilityState === 'visible') {
+        gameStore.tick();
+      }
     }, 1000);
 
     // Poll mailbox periodically so sender automatically receives friend_accepted notifications & updates friend list
@@ -149,6 +151,7 @@ export default function App() {
       if (document.visibilityState === 'hidden') {
         void gameStore.flushCloudSave(true);
       } else {
+        gameStore.tick();
         void gameStore.syncMailboxFromCloud();
       }
     };
@@ -160,6 +163,7 @@ export default function App() {
     window.addEventListener('pointerdown', unlockAudio, { once: true });
     window.addEventListener('keydown', unlockAudio, { once: true });
     window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleBeforeUnload);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
@@ -169,6 +173,7 @@ export default function App() {
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
@@ -200,6 +205,18 @@ export default function App() {
   ).length;
   const seedInventory = state.inventory.filter(i => i.type === 'seed');
   const visitingFriend = visitingFriendUid ? gameStore.getFriendFarm(visitingFriendUid) : null;
+  const isFarmMapActive =
+    activeTab === 'farm' &&
+    !showMailbox &&
+    !showEvents &&
+    !showOrders &&
+    !showCheckIn &&
+    !showLeaderboard &&
+    !showCollection &&
+    !showWardrobe &&
+    !showAvatarCreator &&
+    !showAdmin &&
+    !showMerchant;
 
   if (needsLogin || !authReady) {
     return (
@@ -259,6 +276,7 @@ export default function App() {
       <main className="flex-1 min-h-0 w-full relative overflow-hidden">
         {(activeTab === 'farm' || activeTab === 'pond' || activeTab === 'dog' || activeTab === 'house' || activeTab === 'mill') && (
           <CozyFarmView
+            isActive={isFarmMapActive}
             plots={state.plots}
             animals={state.animals}
             fishPond={state.fishPond}

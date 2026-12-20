@@ -54,12 +54,14 @@ import {
   fetchMailboxFromCloud,
   sendMailToCloud,
   updateMailStatusInCloud,
+  isFriendAcceptedMail,
   normalizeMailType,
   normalizeMailStatus,
 } from './cloudSync';
 
 const LEGACY_STORAGE_KEY = 'nong_trai_ky_uc_save_v1';
-const CLOUD_DEBOUNCE_MS = 2500;
+const CLOUD_DEBOUNCE_MS = 9000;
+const LOCAL_TICK_PERSIST_MS = 15000;
 
 function formatLocalDate(d: Date): string {
   const y = d.getFullYear();
@@ -245,6 +247,7 @@ export class GameStore {
   private isGuest: boolean = true;
   private cloudSaveTimer: number | null = null;
   private hasPendingCloudSave: boolean = false;
+  private lastLocalPersistAt: number = 0;
 
   constructor() {
     this.state = this.loadLocalState(LEGACY_STORAGE_KEY);
@@ -1391,13 +1394,17 @@ export class GameStore {
     };
   }
 
-  public save(syncCloud = true) {
+  public save(syncCloud = true, persistLocal = true) {
     if (typeof window === 'undefined') return;
-    this.state.lastSaved = Date.now();
-    try {
-      localStorage.setItem(this.getStorageKey(), JSON.stringify(this.state));
-    } catch (e) {
-      console.error('Error saving state:', e);
+    const now = Date.now();
+    this.state.lastSaved = now;
+    if (persistLocal || now - this.lastLocalPersistAt >= LOCAL_TICK_PERSIST_MS) {
+      this.lastLocalPersistAt = now;
+      try {
+        localStorage.setItem(this.getStorageKey(), JSON.stringify(this.state));
+      } catch (e) {
+        console.error('Error saving state:', e);
+      }
     }
     if (syncCloud) {
       this.scheduleCloudSave();
@@ -1600,7 +1607,10 @@ export class GameStore {
       const nextAlgae = Math.min(100, prevAlgae + dtSec * 0.12);
       if (nextAlgae !== prevAlgae) {
         this.state.pondAlgae = nextAlgae;
-        changed = true;
+        // Only trigger UI re-render when whole-integer algae % changes (avoids 1Hz full-app re-render)
+        if (Math.floor(nextAlgae) !== Math.floor(prevAlgae)) {
+          changed = true;
+        }
       }
     }
 
@@ -1615,7 +1625,6 @@ export class GameStore {
       if (pondTooDirty) {
         // Pause growth timer only while algae >= 60%; fish grow strictly on real time otherwise
         fish.readyAt += dtSec * 1000;
-        changed = true;
       } else if (now >= fish.readyAt) {
         fish.readyToCollect = true;
         changed = true;
@@ -1668,7 +1677,7 @@ export class GameStore {
     }
 
     if (changed) {
-      this.save(false);
+      this.save(false, false);
     }
   }
 
@@ -4171,7 +4180,7 @@ export class GameStore {
     const nextSent = [...(this.state.sentFriendRequestIds ?? [])];
 
     for (const m of mailbox) {
-      if (normalizeMailType(m.type) !== 'friend_accepted') continue;
+      if (!isFriendAcceptedMail(m)) continue;
       const fromId = String(m.fromId ?? '').trim();
       const fromKey = fromId.toLowerCase();
       if (!fromId || fromKey === myIdKey) continue;
@@ -4222,7 +4231,7 @@ export class GameStore {
     const cloudList = this.isGuest ? null : await fetchMailboxFromCloud(myId);
     const existingList = (this.state.mailbox ?? []).map(m => ({
       ...m,
-      type: normalizeMailType(m.type),
+      type: isFriendAcceptedMail(m) ? ('friend_accepted' as const) : normalizeMailType(m.type),
       status: normalizeMailStatus(m.status),
     }));
     const mergedMap = new Map<string, MailItem>(existingList.map(m => [m.id.trim(), m]));
@@ -4234,7 +4243,9 @@ export class GameStore {
         id: rawMail.id.trim(),
         fromId: String(rawMail.fromId ?? '').trim(),
         toId: String(rawMail.toId ?? '').trim(),
-        type: normalizeMailType(rawMail.type),
+        type: isFriendAcceptedMail(rawMail)
+          ? 'friend_accepted'
+          : normalizeMailType(rawMail.type),
         status: normalizeMailStatus(rawMail.status),
       };
       const prev = mergedMap.get(m.id);

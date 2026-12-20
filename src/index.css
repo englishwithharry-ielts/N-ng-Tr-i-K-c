@@ -1175,3 +1175,57 @@ body,
   }
 }
 
+/* === Mobile Performance & Battery Optimization === */
+/* Pause all animations inside hidden/background areas (e.g. Main Map when inside Pet House / Mill / Pond) */
+.area-paused,
+.area-paused *,
+.area-paused *::before,
+.area-paused *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0ms !important;
+}
+
+/* Promote actively moving entities onto GPU compositor layers */
+.animate-farmer-idle,
+.animate-farmer-walk,
+.animate-farmer-leg-l,
+.animate-farmer-leg-r,
+.animate-zone-roam-a,
+.animate-zone-roam-b,
+.animate-zone-fish-lr,
+.animate-zone-fish-rl,
+.animate-zone-pet-breathe,
+.animate-zone-pet-tail,
+.animate-fish-tail,
+.animate-fish-swim,
+.animate-cloud-slow,
+.animate-cloud-med {
+  will-change: transform;
+}
+
+/* Reduce GPU-heavy blur and drop-shadow filters on mobile / touch screens */
+@media (max-width: 960px), (pointer: coarse) {
+  .backdrop-blur-xs,
+  .backdrop-blur-sm,
+  .backdrop-blur,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .drop-shadow-md,
+  .drop-shadow-lg,
+  .drop-shadow-xl,
+  .drop-shadow-2xl {
+    filter: none !important;
+  }
+
+  .animate-animal-idle:hover,
+  .animate-fish-swim:hover,
+  .animate-dog-bob:hover {
+    filter: none;
+  }
+}

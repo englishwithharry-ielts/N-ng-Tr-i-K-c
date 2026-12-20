@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useSharedClock } from '../services/uiClock';
 import {
   ActiveProcessingJob,
   InventoryItem,
@@ -188,7 +189,6 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   onShowToast,
   onClose,
 }) => {
-  const [, setTick] = useState(0);
   const [selectedMachine, setSelectedMachine] = useState<ProcessingMachineCategory>('bakery');
   const [unlockMode, setUnlockMode] = useState<UnlockFilterMode>('unlocked');
   const [showUpgradePanel, setShowUpgradePanel] = useState(false);
@@ -198,12 +198,8 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   const [activeGameMode, setActiveGameMode] = useState<'play_step' | 'pack_ready' | null>(null);
   const [playingStepIndex, setPlayingStepIndex] = useState<number>(0);
 
-  useEffect(() => {
-    const id = window.setInterval(() => setTick(t => t + 1), 400);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const now = Date.now();
+  const hasActiveJobs = factoryQueue.some(j => !j.readyToCollect && (j.isWaitingStep || j.readyAt > 0));
+  const now = useSharedClock(hasActiveJobs);
   const factoryCfg = getFactoryLevelConfig(factoryLevel);
   const nextFactoryCfg =
     factoryLevel < 5 ? FACTORY_LEVELS_CONFIG.find(c => c.level === factoryLevel + 1) ?? null : null;

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActiveTab, FarmLogEntry, Friend, MailItem } from '../types/game';
 import { soundService } from '../services/sound';
-import { normalizeMailStatus, normalizeMailType } from '../services/cloudSync';
+import { isFriendAcceptedMail, normalizeMailStatus, normalizeMailType } from '../services/cloudSync';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
 import { Mail, Inbox, UserPlus, ScrollText, Send, Check, X, Trash2, Gift, Sparkles, RefreshCw } from 'lucide-react';
 
@@ -67,7 +67,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
 
   const inboxItems = mailbox.filter(m => {
     const t = normalizeMailType(m.type);
-    return t === 'message' || t === 'system' || t === 'friend_accepted';
+    return t === 'message' || t === 'system' || t === 'friend_accepted' || isFriendAcceptedMail(m);
   });
   const requestItems = mailbox.filter(m => {
     const t = normalizeMailType(m.type);
@@ -329,7 +329,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                                   Hệ thống
                                 </span>
                               )}
-                              {normalizeMailType(mail.type) === 'friend_accepted' && (
+                              {(normalizeMailType(mail.type) === 'friend_accepted' || isFriendAcceptedMail(mail)) && (
                                 <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full border border-emerald-300">
                                   🤝 Đã kết bạn
                                 </span>

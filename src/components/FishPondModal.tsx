@@ -17,6 +17,7 @@ import {
   groupItemsByTier,
 } from '../data/gameConfig';
 import { soundService } from '../services/sound';
+import { useSharedClock } from '../services/uiClock';
 import { resolveCurrentTimeOfDay } from '../services/ambientMusic';
 import { QuickFeedShopModal } from './QuickFeedShopModal';
 import { ProgressionFilterBar, TierSectionHeader, UnlockFilterMode } from './ProgressionFilterBar';
@@ -732,7 +733,6 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   onShowToast,
   onClose,
 }) => {
-  const [, setTick] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showBuyDrawer, setShowBuyDrawer] = useState(false);
   const [buyUnlockMode, setBuyUnlockMode] = useState<UnlockFilterMode>('unlocked');
@@ -759,10 +759,11 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   const isNight = resolveCurrentTimeOfDay() === 'night';
   const stageRef = useRef<HTMLDivElement | null>(null);
 
+  const hasGrowingFish = fishPond.some(f => !f.readyToCollect);
+  useSharedClock(hasGrowingFish);
+
   useEffect(() => {
-    const id = window.setInterval(() => setTick(t => t + 1), 1000);
     return () => {
-      window.clearInterval(id);
       if (fishingTimerRef.current) window.clearTimeout(fishingTimerRef.current);
     };
   }, []);

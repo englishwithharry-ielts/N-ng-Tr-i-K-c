@@ -4,6 +4,7 @@ import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, CARE_ALL_COOLD
 import { DEFAULT_AVATAR_CONFIG } from '../data/avatarConfig';
 import { soundService } from '../services/sound';
 import { ambientMusic } from '../services/ambientMusic';
+import { useSharedClock } from '../services/uiClock';
 import { LivestockPen } from './LivestockPen';
 import { FishPond } from './FishPond';
 import { GuardDogHouse } from './GuardDogHouse';
@@ -78,6 +79,7 @@ const BLOSSOM_PETALS = Array.from({ length: 18 }, (_, i) => ({
 }));
 
 interface CozyFarmViewProps {
+  isActive?: boolean;
   plots: SoilPlot[];
   animals: FarmAnimal[];
   fishPond: PondFish[];
@@ -1390,6 +1392,7 @@ const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset
 };
 
 export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
+  isActive = true,
   plots,
   animals,
   fishPond,
@@ -1456,7 +1459,11 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const [bouncingPlots, setBouncingPlots] = useState<Record<number, number>>({});
   const [isShaking, setIsShaking] = useState<boolean>(false);
   const [careAllCooldownUntil, setCareAllCooldownUntil] = useState<number>(0);
-  const [, setTick] = useState<number>(0);
+  const hasGrowingPlots =
+    displayPlots.some(p => p.isUnlocked && p.cropId && p.growthStage < 3) ||
+    careAllCooldownUntil > Date.now() ||
+    (factoryQueue ?? []).some(j => !j.readyToCollect);
+  useSharedClock(isActive && hasGrowingPlots);
 
   // Open World 2400x1600 Viewport, Camera & Free Movement State
   const viewportRef = React.useRef<HTMLDivElement | null>(null);
@@ -1941,10 +1948,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
     });
   };
 
-  useEffect(() => {
-    const timer = setInterval(() => setTick(t => t + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  // Countdown ticks are driven by the single shared clock (paused automatically when hidden or idle).
 
   const triggerPlotBounce = (plotId: number) => {
     const stamp = Date.now();
@@ -2324,7 +2328,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
     <div
       className={`relative w-full h-full overflow-hidden select-none transition-[background] duration-700 ${
         isShaking ? 'animate-screen-shake' : ''
-      }`}
+      } ${!isActive ? 'area-paused' : ''}`}
       style={{
         background: isNight
           ? '#122c1d'

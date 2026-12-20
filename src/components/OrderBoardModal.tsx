@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { DailyOrder, Friend, MailItemPayload, OrderItemRequirement } from '../types/game';
 import { soundService } from '../services/sound';
+import { useSharedClock } from '../services/uiClock';
 import { InviteFriendPicker } from './InviteFriendPicker';
 import { ClipboardList, Coins, Gem, Sparkles, RefreshCw, CheckCircle2, Clock, X, Mail } from 'lucide-react';
 
@@ -46,13 +47,8 @@ export const OrderBoardModal: React.FC<OrderBoardModalProps> = ({
   onCelebrate,
   onClose,
 }) => {
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nowMs = useSharedClock(true);
   const [showInvite, setShowInvite] = useState(false);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   const targetMs = batchExpiresAt ?? orders[0]?.expiresAt ?? null;
   const remainSec = targetMs ? Math.max(0, Math.floor((targetMs - nowMs) / 1000)) : 0;
