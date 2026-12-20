@@ -30,30 +30,77 @@ export const ProcessingMill: React.FC<ProcessingMillProps> = ({
   const jobs: ActiveProcessingJob[] =
     factoryQueue && factoryQueue.length > 0 ? factoryQueue : job ? [job] : [];
 
-  const getStep = (j: ActiveProcessingJob) => {
-    if (j.currentStep) return j.currentStep;
-    if (j.readyToCollect || now >= j.readyAt) return 'pack_ready';
-    return 'cook_wait';
+  const getStepInfo = (j: ActiveProcessingJob) => {
+    const recipe = PROCESSING_RECIPES.find(r => r.id === j.recipeId);
+    const totalSteps = recipe?.steps?.length ?? 2;
+    const isModern = typeof j.activeStepIndex === 'number' || typeof j.isWaitingStep === 'boolean';
+    if (isModern) {
+      const idx = j.activeStepIndex ?? 0;
+      const isDone = Boolean(j.readyToCollect || idx >= totalSteps || j.currentStep === 'pack_ready');
+      if (isDone) {
+        return { ready: true, waiting: false, needsAction: true, icon: '✓', color: '#22c55e' };
+      }
+      if (j.isWaitingStep) {
+        const endTs = j.stepEndTime ?? j.readyAt;
+        if (now >= endTs) {
+          const nextIdx = Math.min(totalSteps, idx + 1);
+          if (nextIdx >= totalSteps) {
+            return { ready: true, waiting: false, needsAction: true, icon: '✓', color: '#22c55e' };
+          }
+          const nextStep = recipe?.steps?.[nextIdx];
+          return {
+            ready: false,
+            waiting: false,
+            needsAction: true,
+            icon: nextStep?.icon ?? '✨',
+            color: nextIdx === 0 ? '#f59e0b' : '#ef4444',
+          };
+        }
+        const curStep = recipe?.steps?.[idx];
+        return {
+          ready: false,
+          waiting: true,
+          needsAction: false,
+          icon: curStep?.icon ?? '⏳',
+          color: '#f59e0b',
+        };
+      }
+      const curStep = recipe?.steps?.[idx];
+      return {
+        ready: false,
+        waiting: false,
+        needsAction: true,
+        icon: curStep?.icon ?? '✨',
+        color: idx === 0 ? '#f59e0b' : '#ef4444',
+      };
+    }
+
+    const legacy = j.currentStep
+      ? j.currentStep
+      : j.readyToCollect || now >= j.readyAt
+      ? 'pack_ready'
+      : 'cook_wait';
+    if (legacy === 'pack_ready' || (legacy === 'cook_wait' && now >= (j.stepEndTime ?? j.readyAt))) {
+      return { ready: true, waiting: false, needsAction: true, icon: '✓', color: '#22c55e' };
+    }
+    if (legacy === 'prep_wait' && j.stepEndTime && now >= j.stepEndTime) {
+      return { ready: false, waiting: false, needsAction: true, icon: '🔥', color: '#ef4444' };
+    }
+    if (legacy === 'prep_game') {
+      return { ready: false, waiting: false, needsAction: true, icon: '🔪', color: '#f59e0b' };
+    }
+    if (legacy === 'cook_game') {
+      return { ready: false, waiting: false, needsAction: true, icon: '🔥', color: '#ef4444' };
+    }
+    return { ready: false, waiting: true, needsAction: false, icon: '⏳', color: '#f59e0b' };
   };
 
-  const actionJob = jobs.find(j => {
-    const step = getStep(j);
-    if (step === 'prep_game' || step === 'cook_game' || step === 'pack_ready') return true;
-    if (step === 'prep_wait' && j.stepEndTime && now >= j.stepEndTime) return true;
-    if (step === 'cook_wait' && (j.stepEndTime ? now >= j.stepEndTime : now >= j.readyAt)) return true;
-    return false;
-  });
-
-  const actionStep = actionJob ? getStep(actionJob) : null;
-  const isReady = Boolean(
-    actionJob && (actionStep === 'pack_ready' || actionStep === 'cook_wait')
-  );
+  const actionJob = jobs.find(j => getStepInfo(j).needsAction);
+  const actionMeta = actionJob ? getStepInfo(actionJob) : null;
+  const isReady = Boolean(actionMeta?.ready);
   const needsAction = Boolean(actionJob);
 
-  const waitingJobs = jobs.filter(j => {
-    const step = getStep(j);
-    return step === 'prep_wait' || step === 'cook_wait';
-  });
+  const waitingJobs = jobs.filter(j => getStepInfo(j).waiting);
   const soonestWaitJob = waitingJobs.sort((a, b) => {
     const endA = a.stepEndTime ?? a.readyAt;
     const endB = b.stepEndTime ?? b.readyAt;
@@ -69,27 +116,9 @@ export const ProcessingMill: React.FC<ProcessingMillProps> = ({
   const remainSec = soonestWaitJob
     ? Math.max(0, Math.ceil(((soonestWaitJob.stepEndTime ?? soonestWaitJob.readyAt) - now) / 1000))
     : 0;
-  const actionIcon =
-    actionStep === 'prep_game' || actionStep === 'prep_wait'
-      ? '🔪'
-      : actionStep === 'cook_game'
-      ? '🔥'
-      : '✓';
-  const actionColor =
-    actionStep === 'prep_game' || actionStep === 'prep_wait'
-      ? '#f59e0b'
-      : actionStep === 'cook_game'
-      ? '#ef4444'
-      : '#22c55e';
-  const actionCount = jobs.filter(j => {
-    const s = getStep(j);
-    return (
-      s === 'prep_game' ||
-      s === 'cook_game' ||
-      s === 'pack_ready' ||
-      ((s === 'prep_wait' || s === 'cook_wait') && (j.stepEndTime ?? j.readyAt) <= now)
-    );
-  }).length;
+  const actionIcon = actionMeta?.icon ?? '✓';
+  const actionColor = actionMeta?.color ?? '#22c55e';
+  const actionCount = jobs.filter(j => getStepInfo(j).needsAction).length;
 
   return (
     <g

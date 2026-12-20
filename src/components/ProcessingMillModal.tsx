@@ -1,15 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ActiveProcessingJob, InventoryItem, ProcessingMachineCategory } from '../types/game';
+import React, { useEffect, useState } from 'react';
+import {
+  ActiveProcessingJob,
+  InventoryItem,
+  ProcessingMachineCategory,
+  ProcessingRecipe,
+  RecipeStepConfig,
+  StepStarRating,
+} from '../types/game';
 import {
   FACTORY_LEVELS_CONFIG,
   PROCESSING_MACHINES_CONFIG,
   PROCESSING_RECIPES,
   getFactoryLevelConfig,
-  getRecipeStageDurations,
+  getRecipeSteps,
   groupItemsByTier,
 } from '../data/gameConfig';
 import { soundService } from '../services/sound';
 import { ProgressionFilterBar, TierSectionHeader, UnlockFilterMode } from './ProgressionFilterBar';
+import { FactoryMiniGame } from './ProcessingMiniGames';
 import {
   Factory,
   Clock,
@@ -19,8 +27,6 @@ import {
   Sparkles,
   ArrowRight,
   ArrowUpCircle,
-  ChefHat,
-  Flame,
   CheckCircle2,
   X,
 } from 'lucide-react';
@@ -35,6 +41,18 @@ interface ProcessingMillModalProps {
   getIngredientCount: (itemType: 'crop' | 'product', itemId: string, name: string) => number;
   onUpgradeFactory: () => { ok: boolean; newLevel?: number; reason?: string };
   onStartProcessing: (recipeId: string) => ActiveProcessingJob | null;
+  onCompleteStep?: (
+    jobId: string,
+    stepIndex: number,
+    stars: StepStarRating
+  ) => {
+    ok: boolean;
+    waitSec: number;
+    bonusXp: number;
+    isFinalStep: boolean;
+    isPremiumQuality: boolean;
+    stepName?: string;
+  };
   onCompletePrep: (jobId: string) => { ok: boolean; waitSec: number };
   onCompleteCook: (jobId: string, perfect: boolean) => { ok: boolean; waitSec: number; bonusXp: number };
   onCollectJobById: (
@@ -54,24 +72,104 @@ interface ProcessingMillModalProps {
   onClose: () => void;
 }
 
-const COOK_GREEN_MIN = 38;
-const COOK_GREEN_MAX = 66;
-
-type ResolvedStep = 'prep_game' | 'prep_wait' | 'cook_game' | 'cook_wait' | 'pack_ready';
-
-function resolveJobStep(job: ActiveProcessingJob, now: number): ResolvedStep {
-  const step = job.currentStep;
-  if (!step) {
-    return job.readyToCollect || now >= job.readyAt ? 'pack_ready' : 'cook_wait';
-  }
-  if (step === 'prep_wait' && job.stepEndTime && now >= job.stepEndTime) {
-    return 'cook_game';
-  }
-  if (step === 'cook_wait' && (job.stepEndTime ? now >= job.stepEndTime : now >= job.readyAt)) {
-    return 'pack_ready';
-  }
-  return step;
+interface ResolvedJobState {
+  steps: RecipeStepConfig[];
+  curIdx: number;
+  isWaiting: boolean;
+  isReady: boolean;
+  remainSec: number;
+  waitSec: number;
+  currentStep: RecipeStepConfig | null;
+  stepScores: StepStarRating[];
+  isPremium: boolean;
 }
+
+function resolveJobState(
+  job: ActiveProcessingJob,
+  recipe: ProcessingRecipe,
+  now: number,
+  speedBonusPct: number
+): ResolvedJobState {
+  const steps = getRecipeSteps(recipe, speedBonusPct);
+  const totalSteps = steps.length;
+  const stepScores: StepStarRating[] = Array.isArray(job.stepScores) ? job.stepScores : [];
+  const isModern = typeof job.activeStepIndex === 'number' || typeof job.isWaitingStep === 'boolean';
+
+  let curIdx = typeof job.activeStepIndex === 'number' ? job.activeStepIndex : 0;
+  let isWaiting = Boolean(job.isWaitingStep);
+  let isReady = Boolean(job.readyToCollect || job.currentStep === 'pack_ready');
+
+  if (!isModern) {
+    // Legacy save compatibility
+    if (job.currentStep === 'prep_game') {
+      curIdx = 0;
+      isWaiting = false;
+      isReady = false;
+    } else if (job.currentStep === 'prep_wait') {
+      curIdx = 0;
+      isWaiting = true;
+      isReady = false;
+    } else if (job.currentStep === 'cook_game') {
+      curIdx = Math.min(1, totalSteps - 1);
+      isWaiting = false;
+      isReady = false;
+    } else if (job.currentStep === 'cook_wait') {
+      curIdx = totalSteps - 1;
+      isWaiting = true;
+      isReady = false;
+    } else if (job.readyToCollect || now >= job.readyAt) {
+      curIdx = totalSteps;
+      isWaiting = false;
+      isReady = true;
+    }
+  }
+
+  let remainSec = 0;
+  const endTs = job.stepEndTime ?? job.readyAt;
+  if (isWaiting && !isReady) {
+    if (now >= endTs) {
+      // Wait expired — auto-advance visually
+      isWaiting = false;
+      curIdx = curIdx + 1;
+      if (curIdx >= totalSteps) {
+        isReady = true;
+      }
+    } else {
+      remainSec = Math.max(1, Math.ceil((endTs - now) / 1000));
+    }
+  }
+
+  if (curIdx >= totalSteps) {
+    isReady = true;
+    isWaiting = false;
+  }
+
+  const currentStep = !isReady && curIdx < totalSteps ? steps[curIdx] : null;
+  const waitSec = currentStep?.waitSeconds ?? (job.cookDurationSec || 15);
+  const isPremium = Boolean(job.isPremiumQuality || job.cookPerfect);
+
+  return {
+    steps,
+    curIdx,
+    isWaiting,
+    isReady,
+    remainSec,
+    waitSec,
+    currentStep,
+    stepScores,
+    isPremium,
+  };
+}
+
+const MiniStars: React.FC<{ count: number; max?: number }> = ({ count, max = 3 }) => (
+  <span className="inline-flex items-center gap-[1px] text-[9.5px] leading-none">
+    {Array.from({ length: max }).map((_, i) => (
+      <span key={i} className={i < count ? 'opacity-100' : 'opacity-25 grayscale'}>
+        ⭐
+      </span>
+    ))}
+  </span>
+);
 
 export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   factoryLevel,
@@ -83,6 +181,7 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   getIngredientCount,
   onUpgradeFactory,
   onStartProcessing,
+  onCompleteStep,
   onCompletePrep,
   onCompleteCook,
   onCollectJobById,
@@ -94,95 +193,15 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   const [unlockMode, setUnlockMode] = useState<UnlockFilterMode>('unlocked');
   const [showUpgradePanel, setShowUpgradePanel] = useState(false);
 
-  // Active mini-game overlay state
+  // Active interactive overlay state
   const [activeGameJobId, setActiveGameJobId] = useState<string | null>(null);
-  const [activeGameMode, setActiveGameMode] = useState<'prep_game' | 'cook_game' | 'pack_ready' | null>(null);
-
-  // Stage 1: Prep mini-game state
-  const [prepPct, setPrepPct] = useState(0);
-  const [isHoldingPrep, setIsHoldingPrep] = useState(false);
-  const [prepPulse, setPrepPulse] = useState(false);
-  const [prepSparkles, setPrepSparkles] = useState<Array<{ id: number; x: number; y: number }>>([]);
-  const prepFinishedRef = useRef(false);
-  const lastSwipeAtRef = useRef(0);
-
-  // Stage 2: Cook temperature gauge state
-  const [needlePos, setNeedlePos] = useState(12);
-  const [cookLocked, setCookLocked] = useState(false);
-  const [cookResult, setCookResult] = useState<{ perfect: boolean; stoppedAt: number } | null>(null);
-  const cookDirRef = useRef(1);
-  const cookPosRef = useRef(12);
-  const cookLastTsRef = useRef<number | null>(null);
+  const [activeGameMode, setActiveGameMode] = useState<'play_step' | 'pack_ready' | null>(null);
+  const [playingStepIndex, setPlayingStepIndex] = useState<number>(0);
 
   useEffect(() => {
     const id = window.setInterval(() => setTick(t => t + 1), 400);
     return () => window.clearInterval(id);
   }, []);
-
-  // Hold-to-prep interval (fills 0 -> 100 in ~3.4s)
-  useEffect(() => {
-    if (activeGameMode !== 'prep_game' || !isHoldingPrep || prepFinishedRef.current) return;
-    const id = window.setInterval(() => {
-      setPrepPct(prev => Math.min(100, prev + 3.2));
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [activeGameMode, isHoldingPrep]);
-
-  // Complete Stage 1 when reaching 100%
-  useEffect(() => {
-    if (activeGameMode !== 'prep_game' || !activeGameJobId) return;
-    if (prepPct >= 100 && !prepFinishedRef.current) {
-      prepFinishedRef.current = true;
-      setIsHoldingPrep(false);
-      soundService.playHarvest();
-      const res = onCompletePrep(activeGameJobId);
-      const job = factoryQueue.find(j => j.id === activeGameJobId);
-      const recipe = job ? PROCESSING_RECIPES.find(r => r.id === job.recipeId) : null;
-      if (res.ok) {
-        onShowToast(
-          `Sơ chế xong ${recipe?.name ?? 'nguyên liệu'}! Chờ ${res.waitSec}s rồi quay lại canh nhiệt nhé.`,
-          'success'
-        );
-      }
-      window.setTimeout(() => {
-        setActiveGameJobId(null);
-        setActiveGameMode(null);
-        setPrepPct(0);
-        prepFinishedRef.current = false;
-      }, 420);
-    }
-  }, [prepPct, activeGameMode, activeGameJobId, onCompletePrep, factoryQueue, onShowToast]);
-
-  // Stage 2: Smooth needle animation using requestAnimationFrame
-  useEffect(() => {
-    if (activeGameMode !== 'cook_game' || cookLocked) return;
-    let rafId = 0;
-    cookLastTsRef.current = null;
-    const speed = 78; // percent per second
-
-    const step = (ts: number) => {
-      if (cookLastTsRef.current === null) {
-        cookLastTsRef.current = ts;
-      }
-      const dt = Math.min(0.05, (ts - cookLastTsRef.current) / 1000);
-      cookLastTsRef.current = ts;
-
-      let next = cookPosRef.current + cookDirRef.current * speed * dt;
-      if (next >= 96) {
-        next = 96;
-        cookDirRef.current = -1;
-      } else if (next <= 4) {
-        next = 4;
-        cookDirRef.current = 1;
-      }
-      cookPosRef.current = next;
-      setNeedlePos(next);
-      rafId = window.requestAnimationFrame(step);
-    };
-
-    rafId = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [activeGameMode, cookLocked]);
 
   const now = Date.now();
   const factoryCfg = getFactoryLevelConfig(factoryLevel);
@@ -191,84 +210,87 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   const slots = factoryCfg.slots;
   const queueFull = factoryQueue.length >= slots;
 
-  const openMiniGameForJob = (job: ActiveProcessingJob, mode: 'prep_game' | 'cook_game' | 'pack_ready') => {
+  const openStepOverlay = (job: ActiveProcessingJob, stepIdx: number) => {
     soundService.playClick();
     setActiveGameJobId(job.id);
-    setActiveGameMode(mode);
-    if (mode === 'prep_game') {
-      setPrepPct(0);
-      setIsHoldingPrep(false);
-      prepFinishedRef.current = false;
-      setPrepSparkles([]);
-    } else if (mode === 'cook_game') {
-      cookPosRef.current = 10;
-      cookDirRef.current = 1;
-      setNeedlePos(10);
-      setCookLocked(false);
-      setCookResult(null);
-    }
+    setPlayingStepIndex(stepIdx);
+    setActiveGameMode('play_step');
   };
 
-  const closeMiniGame = () => {
-    setIsHoldingPrep(false);
+  const openPackOverlay = (job: ActiveProcessingJob) => {
+    soundService.playClick();
+    setActiveGameJobId(job.id);
+    setActiveGameMode('pack_ready');
+  };
+
+  const closeOverlay = () => {
     setActiveGameJobId(null);
     setActiveGameMode(null);
-    setCookLocked(false);
-    setCookResult(null);
   };
 
-  const bumpPrepProgress = (amount: number, clientX?: number, clientY?: number) => {
-    if (prepFinishedRef.current) return;
-    setPrepPct(prev => Math.min(100, prev + amount));
-    setPrepPulse(true);
-    window.setTimeout(() => setPrepPulse(false), 110);
-    soundService.playClick();
-    if (clientX !== undefined && clientY !== undefined) {
-      const id = Date.now() + Math.random();
-      setPrepSparkles(prev => [...prev.slice(-6), { id, x: (Math.random() - 0.5) * 90, y: (Math.random() - 0.5) * 50 }]);
-      window.setTimeout(() => {
-        setPrepSparkles(prev => prev.filter(s => s.id !== id));
-      }, 450);
-    }
-  };
+  const handleStepComplete = (
+    job: ActiveProcessingJob,
+    recipe: ProcessingRecipe,
+    stepIdx: number,
+    stars: StepStarRating
+  ) => {
+    let waitSec = 10;
+    let bonusXp = stars === 3 ? 12 : stars === 2 ? 6 : 2;
+    let isFinalStep = false;
+    let isPremiumQuality = false;
+    let stepName = recipe.steps?.[stepIdx]?.stepName ?? `Bước ${stepIdx + 1}`;
 
-  const handleStopCookNeedle = () => {
-    if (!activeGameJobId || cookLocked) return;
-    const stoppedAt = cookPosRef.current;
-    const perfect = stoppedAt >= COOK_GREEN_MIN && stoppedAt <= COOK_GREEN_MAX;
-    setCookLocked(true);
-    setCookResult({ perfect, stoppedAt });
-    if (perfect) {
-      soundService.playCoin();
-      soundService.playHarvest();
-    } else {
-      soundService.playClick();
-    }
-    const res = onCompleteCook(activeGameJobId, perfect);
-    if (res.ok) {
-      if (perfect) {
-        onShowToast(
-          `Canh nhiệt hoàn hảo! (+${res.bonusXp} XP ngay, +20% XP & +10% giá bán khi xong · chờ ${res.waitSec}s)`,
-          'success'
-        );
-      } else {
-        onShowToast(`Lệch nhiệt nhẹ — món vẫn đang nấu chín (${res.waitSec}s)!`, 'info');
+    if (onCompleteStep) {
+      const res = onCompleteStep(job.id, stepIdx, stars);
+      if (res.ok) {
+        waitSec = res.waitSec;
+        bonusXp = res.bonusXp;
+        isFinalStep = res.isFinalStep;
+        isPremiumQuality = res.isPremiumQuality;
+        if (res.stepName) stepName = res.stepName;
       }
+    } else if (stepIdx === 0) {
+      const res = onCompletePrep(job.id);
+      waitSec = res.waitSec;
+      bonusXp = 0;
+    } else {
+      const res = onCompleteCook(job.id, stars === 3);
+      waitSec = res.waitSec;
+      bonusXp = res.bonusXp;
+      isFinalStep = true;
+      isPremiumQuality = stars === 3;
     }
-    window.setTimeout(() => {
-      closeMiniGame();
-    }, 1050);
+
+    const starLabel = stars === 3 ? 'Hoàn hảo ⭐⭐⭐' : stars === 2 ? 'Tốt ⭐⭐' : 'Đạt ⭐';
+    if (isFinalStep && isPremiumQuality) {
+      onShowToast(
+        `${stepName}: ${starLabel} (+${bonusXp} XP) · 👑 Đạt Thượng Hạng (+20% Vàng & XP)! Chờ ${waitSec}s để đóng gói.`,
+        'success'
+      );
+    } else if (isFinalStep) {
+      onShowToast(
+        `${stepName}: ${starLabel} (+${bonusXp} XP) · Chờ ${waitSec}s để hoàn tất ${recipe.name}!`,
+        stars >= 2 ? 'success' : 'info'
+      );
+    } else {
+      onShowToast(
+        `${stepName}: ${starLabel} (+${bonusXp} XP) · Chờ ${waitSec}s rồi chuyển sang công đoạn tiếp theo.`,
+        stars >= 2 ? 'success' : 'info'
+      );
+    }
+
+    closeOverlay();
   };
 
   const handleCollectWithFeedback = (jobId: string, sellImmediately: boolean) => {
     const res = onCollectJobById(jobId, sellImmediately);
     if (!res) return;
-    closeMiniGame();
+    closeOverlay();
     soundService.playHarvest();
     if (sellImmediately) soundService.playCoin();
     const bonusTags: string[] = [];
     if (res.isDouble) bonusTags.push('x2 SẢN PHẨM! 🎉');
-    if (res.isPerfect) bonusTags.push('Chuẩn nhiệt +10%');
+    if (res.isPerfect) bonusTags.push('👑 Thượng Hạng +20%');
     const suffix = bonusTags.length > 0 ? ` (${bonusTags.join(' · ')})` : '';
     if (sellImmediately) {
       onShowToast(
@@ -291,6 +313,15 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   const activeGameRecipe = activeGameJob
     ? PROCESSING_RECIPES.find(r => r.id === activeGameJob.recipeId) ?? null
     : null;
+  const activeGameState =
+    activeGameJob && activeGameRecipe
+      ? resolveJobState(activeGameJob, activeGameRecipe, now, factoryCfg.speedBonusPct)
+      : null;
+
+  const playingStepConfig =
+    activeGameState && playingStepIndex < activeGameState.steps.length
+      ? activeGameState.steps[playingStepIndex]
+      : activeGameState?.currentStep ?? null;
 
   return (
     <div className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center z-[999] p-3 sm:p-4">
@@ -385,12 +416,8 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                         {isUnlocked && <span className="text-[9px] text-emerald-700">✓ Đã mở</span>}
                       </div>
                       <div className="mt-1 font-extrabold">{lvl.slots} ô chế biến</div>
-                      <div className="text-[9.5px] font-semibold">
-                        Tốc độ: +{lvl.speedBonusPct}%
-                      </div>
-                      <div className="text-[9.5px] font-semibold">
-                        Tỷ lệ x2: {lvl.doubleChancePct}%
-                      </div>
+                      <div className="text-[9.5px] font-semibold">Tốc độ: +{lvl.speedBonusPct}%</div>
+                      <div className="text-[9.5px] font-semibold">Tỷ lệ x2: {lvl.doubleChancePct}%</div>
                     </div>
 
                     {!isUnlocked && (
@@ -486,7 +513,7 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                 Dây chuyền đang chạy ({factoryQueue.length}/{slots} ô)
               </h3>
               <span className="text-[10.5px] font-bold text-orange-700">
-                Quy trình 3 bước: 🔪 Sơ chế → 🔥 Canh nhiệt → 📦 Đóng gói
+                Công đoạn riêng theo món · Đạt đa số 3⭐ nhận 👑 Thượng Hạng (+20%)
               </span>
             </div>
 
@@ -511,12 +538,11 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                 }
                 return slotJobs;
               })().map((slotJob, slotIdx) => {
-
                 if (!slotJob) {
                   return (
                     <div
                       key={`empty-${slotIdx}`}
-                      className="rounded-2xl border-2 border-dashed border-orange-300 bg-white/70 p-3 flex items-center gap-2.5 text-orange-700/80 min-h-[82px]"
+                      className="rounded-2xl border-2 border-dashed border-orange-300 bg-white/70 p-3 flex items-center gap-2.5 text-orange-700/80 min-h-[88px]"
                     >
                       <div className="w-10 h-10 rounded-xl bg-orange-100 border border-orange-200 flex items-center justify-center text-sm font-black text-orange-500 shrink-0">
                         #{slotIdx + 1}
@@ -530,34 +556,17 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
 
                 const recipe = PROCESSING_RECIPES.find(r => r.id === slotJob.recipeId);
                 if (!recipe) return null;
-                const step = resolveJobStep(slotJob, now);
-                const endTs = slotJob.stepEndTime ?? slotJob.readyAt;
-                const remainSec = Math.max(0, Math.ceil((endTs - now) / 1000));
-                const stageTotalSec =
-                  step === 'prep_wait'
-                    ? slotJob.prepDurationSec ?? 20
-                    : slotJob.cookDurationSec ?? 45;
-                const pct =
-                  step === 'prep_wait' || step === 'cook_wait'
-                    ? Math.min(100, Math.max(4, ((stageTotalSec - remainSec) / Math.max(1, stageTotalSec)) * 100))
-                    : 100;
-
-                const stepBadge =
-                  step === 'prep_game'
-                    ? { label: 'Bước 1/3: Sơ chế', cls: 'bg-amber-100 text-amber-800 border-amber-300' }
-                    : step === 'prep_wait'
-                    ? { label: 'Đang chờ sơ chế', cls: 'bg-sky-100 text-sky-800 border-sky-300' }
-                    : step === 'cook_game'
-                    ? { label: 'Bước 2/3: Canh nhiệt', cls: 'bg-rose-100 text-rose-800 border-rose-300' }
-                    : step === 'cook_wait'
-                    ? { label: 'Đang nấu chín', cls: 'bg-orange-100 text-orange-800 border-orange-300' }
-                    : { label: 'Bước 3/3: Đóng gói!', cls: 'bg-emerald-100 text-emerald-800 border-emerald-400' };
+                const state = resolveJobState(slotJob, recipe, now, factoryCfg.speedBonusPct);
+                const totalSteps = state.steps.length;
+                const pct = state.isWaiting
+                  ? Math.min(100, Math.max(4, ((state.waitSec - state.remainSec) / Math.max(1, state.waitSec)) * 100))
+                  : 100;
 
                 return (
                   <div
                     key={slotJob.id}
                     className={`rounded-2xl border-2 p-3 bg-white shadow-sm flex flex-col justify-between gap-2 ${
-                      step === 'prep_game' || step === 'cook_game' || step === 'pack_ready'
+                      !state.isWaiting
                         ? 'border-amber-500 ring-2 ring-amber-200/80'
                         : 'border-orange-300'
                     }`}
@@ -572,56 +581,81 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                           <span className="text-[9.5px] font-black text-orange-500 shrink-0">#{slotIdx + 1}</span>
                         </div>
                         <div className="flex items-center gap-1 mt-1 flex-wrap">
-                          <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded-md border ${stepBadge.cls}`}>
-                            {stepBadge.label}
-                          </span>
-                          {slotJob.cookPerfect && (
-                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-emerald-500 text-white">
-                              Chuẩn nhiệt +10%
+                          {state.isReady ? (
+                            <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-emerald-100 text-emerald-800 border-emerald-400">
+                              ✓ Sẵn sàng đóng gói
+                            </span>
+                          ) : state.isWaiting ? (
+                            <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-sky-100 text-sky-800 border-sky-300">
+                              {state.currentStep?.icon ?? '⏳'} Chờ bước {state.curIdx + 1}/{totalSteps}
+                            </span>
+                          ) : (
+                            <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-amber-100 text-amber-800 border-amber-300">
+                              {state.currentStep?.icon} Bước {state.curIdx + 1}/{totalSteps}: {state.currentStep?.stepName}
+                            </span>
+                          )}
+
+                          {state.isPremium && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-500 to-yellow-500 text-white">
+                              👑 Thượng Hạng
                             </span>
                           )}
                         </div>
+
+                        {/* Earned step stars progress */}
+                        {state.stepScores.length > 0 && (
+                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                            {state.steps.map((s, idx) => {
+                              const sc = state.stepScores[idx];
+                              return (
+                                <span
+                                  key={`${slotJob.id}-st-${idx}`}
+                                  title={`${s.stepName}${sc ? `: ${sc} sao` : ''}`}
+                                  className={`inline-flex items-center gap-0.5 text-[9px] font-bold px-1 py-0.5 rounded ${
+                                    sc ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'text-stone-400'
+                                  }`}
+                                >
+                                  <span>{s.icon}</span>
+                                  {sc ? <MiniStars count={sc} max={3} /> : <span className="text-[8px]">•</span>}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    {step === 'prep_wait' || step === 'cook_wait' ? (
+                    {state.isWaiting ? (
                       <div>
                         <div className="flex items-center justify-between text-[10px] font-extrabold text-orange-800 mb-1">
-                          <span>{step === 'prep_wait' ? 'Nghỉ nguyên liệu...' : 'Đang nấu...'}</span>
-                          <span className="tabular-nums">{remainSec}s</span>
+                          <span>Đang hoàn tất: {state.currentStep?.stepName ?? 'chế biến'}...</span>
+                          <span className="tabular-nums">{state.remainSec}s</span>
                         </div>
                         <div className="h-2 bg-orange-100 rounded-full overflow-hidden border border-orange-200">
                           <div
-                            className={`h-full transition-all duration-300 ${
-                              step === 'prep_wait' ? 'bg-sky-500' : 'bg-orange-500'
-                            }`}
+                            className="h-full bg-gradient-to-r from-sky-400 to-orange-500 transition-all duration-300"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
                       </div>
-                    ) : step === 'prep_game' ? (
+                    ) : state.isReady ? (
                       <button
                         type="button"
-                        onClick={() => openMiniGameForJob(slotJob, 'prep_game')}
-                        className="w-full py-1.5 rounded-xl text-xs font-black bg-gradient-to-b from-amber-400 to-orange-500 text-white border-2 border-orange-900 shadow-[0_2px_0_#7c2d12] active:translate-y-0.5 flex items-center justify-center gap-1.5"
+                        onClick={() => openPackOverlay(slotJob)}
+                        className="w-full py-1.5 rounded-xl text-xs font-black bg-gradient-to-b from-emerald-500 to-green-600 text-white border-2 border-emerald-900 shadow-[0_2px_0_#065f46] active:translate-y-0.5 flex items-center justify-center gap-1.5"
                       >
-                        <ChefHat size={14} /> Bước 1: Sơ chế ngay
-                      </button>
-                    ) : step === 'cook_game' ? (
-                      <button
-                        type="button"
-                        onClick={() => openMiniGameForJob(slotJob, 'cook_game')}
-                        className="w-full py-1.5 rounded-xl text-xs font-black bg-gradient-to-b from-rose-500 to-red-600 text-white border-2 border-red-900 shadow-[0_2px_0_#7f1d1d] active:translate-y-0.5 flex items-center justify-center gap-1.5"
-                      >
-                        <Flame size={14} /> Bước 2: Canh nhiệt!
+                        <CheckCircle2 size={14} /> Đóng gói & nhận hàng
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => openMiniGameForJob(slotJob, 'pack_ready')}
-                        className="w-full py-1.5 rounded-xl text-xs font-black bg-gradient-to-b from-emerald-500 to-green-600 text-white border-2 border-emerald-900 shadow-[0_2px_0_#065f46] active:translate-y-0.5 flex items-center justify-center gap-1.5"
+                        onClick={() => openStepOverlay(slotJob, state.curIdx)}
+                        className="w-full py-1.5 rounded-xl text-xs font-black bg-gradient-to-b from-amber-400 to-orange-500 text-white border-2 border-orange-900 shadow-[0_2px_0_#7c2d12] active:translate-y-0.5 flex items-center justify-center gap-1.5"
                       >
-                        <CheckCircle2 size={14} /> Bước 3: Đóng gói & nhận
+                        <span>{state.currentStep?.icon ?? '✨'}</span>
+                        <span>
+                          Bước {state.curIdx + 1}: {state.currentStep?.stepName}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -677,10 +711,8 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                       ing => getIngredientCount(ing.itemType, ing.itemId, ing.name) >= ing.quantity
                     );
                     const canCraft = !queueFull && meetsLevel && hasAll;
-                    const { prepDurationSec, cookDurationSec } = getRecipeStageDurations(
-                      recipe,
-                      factoryCfg.speedBonusPct
-                    );
+                    const recipeSteps = getRecipeSteps(recipe, factoryCfg.speedBonusPct);
+                    const totalWaitSec = recipeSteps.reduce((acc, s) => acc + s.waitSeconds, 0);
 
                     return (
                       <div
@@ -734,9 +766,26 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                             {recipe.ingredients.map(i => `${i.name} x${i.quantity}`).join(' + ')}
                           </p>
 
+                          {/* Bespoke recipe step pipeline */}
+                          <div className="mt-2 flex items-center gap-1 flex-wrap bg-amber-50/90 border border-amber-200 rounded-xl px-2 py-1">
+                            {recipeSteps.map((s, idx) => (
+                              <React.Fragment key={`${recipe.id}-pipe-${idx}`}>
+                                <span
+                                  className="text-[10px] font-extrabold text-orange-900 whitespace-nowrap"
+                                  title={`${s.stepName} (${s.waitSeconds}s)`}
+                                >
+                                  {s.icon} {s.stepName}
+                                </span>
+                                {idx < recipeSteps.length - 1 && (
+                                  <span className="text-[9px] text-orange-400 font-black">→</span>
+                                )}
+                              </React.Fragment>
+                            ))}
+                          </div>
+
                           <div className="flex items-center gap-2.5 mt-2 text-[11px] font-extrabold text-orange-900 flex-wrap">
-                            <span className="flex items-center gap-0.5" title="Thời gian chờ sơ chế + nấu">
-                              <Clock size={11} /> {prepDurationSec}s + {cookDurationSec}s
+                            <span className="flex items-center gap-0.5" title="Tổng thời gian chờ các công đoạn">
+                              <Clock size={11} /> {totalWaitSec}s ({recipeSteps.length} bước)
                             </span>
                             <span className="text-emerald-700 flex items-center gap-0.5">
                               <Sparkles size={11} /> {recipe.sellPrice.toLocaleString()} 🪙
@@ -752,7 +801,7 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                             const createdJob = onStartProcessing(recipe.id);
                             if (createdJob) {
                               soundService.playPlant();
-                              openMiniGameForJob(createdJob, 'prep_game');
+                              openStepOverlay(createdJob, 0);
                             } else if (queueFull) {
                               onShowToast('Tất cả ô sản xuất đều đang bận! Nâng cấp Nhà Máy để mở thêm ô.', 'info');
                             } else if (!meetsLevel) {
@@ -773,7 +822,7 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                             ? `🔒 Mở ở Lv.${recipe.requiredLevel}`
                             : !hasAll
                             ? 'Thiếu nguyên liệu'
-                            : 'Bắt đầu (Bước 1: Sơ chế)'}
+                            : `Bắt đầu (${recipeSteps[0].icon} ${recipeSteps[0].stepName})`}
                         </button>
                       </div>
                     );
@@ -784,172 +833,94 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
           )}
         </div>
 
-        {/* 3-Stage Interactive Mini-Game Overlay */}
-        {activeGameMode && activeGameJob && activeGameRecipe && (
-          <div className="absolute inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full max-w-md bg-[#fffaf0] border-4 border-orange-800 rounded-3xl shadow-2xl overflow-hidden animate-fade-in">
-              <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-b from-amber-200 to-orange-200 border-b-2 border-orange-400">
+        {/* Bespoke Multi-Step Mini-Game & Packing Overlay */}
+        {activeGameMode && activeGameJob && activeGameRecipe && activeGameState && (
+          <div className="absolute inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+            <div className="w-full max-w-md bg-[#fffaf0] border-4 border-orange-800 rounded-3xl shadow-2xl overflow-hidden animate-fade-in max-h-[86vh] flex flex-col">
+              <div className="shrink-0 flex items-center justify-between px-4 py-2.5 bg-gradient-to-b from-amber-200 to-orange-200 border-b-2 border-orange-400">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-2xl">{activeGameRecipe.icon}</span>
                   <div className="min-w-0">
                     <h3 className="font-black text-sm text-orange-950 truncate">{activeGameRecipe.name}</h3>
-                    <p className="text-[10.5px] font-bold text-orange-800">
-                      {activeGameMode === 'prep_game'
-                        ? 'Bước 1/3 · Sơ chế nguyên liệu'
-                        : activeGameMode === 'cook_game'
-                        ? 'Bước 2/3 · Canh nhiệt hoàn hảo'
-                        : 'Bước 3/3 · Đóng gói thành phẩm'}
+                    <p className="text-[10.5px] font-bold text-orange-800 truncate">
+                      {activeGameMode === 'play_step' && playingStepConfig
+                        ? `Bước ${playingStepIndex + 1}/${activeGameState.steps.length} · ${playingStepConfig.icon} ${playingStepConfig.stepName}`
+                        : `Hoàn tất · Đóng gói thành phẩm`}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={closeMiniGame}
-                  className="w-8 h-8 rounded-full bg-white border-2 border-orange-800 text-orange-900 flex items-center justify-center hover:bg-orange-100"
+                  onClick={closeOverlay}
+                  className="w-8 h-8 rounded-full bg-white border-2 border-orange-800 text-orange-900 flex items-center justify-center hover:bg-orange-100 shrink-0"
                 >
                   <X size={15} />
                 </button>
               </div>
 
-              {/* STAGE 1: PREP MINI-GAME */}
-              {activeGameMode === 'prep_game' && (
-                <div className="p-5 text-center space-y-4">
-                  <p className="text-xs font-bold text-orange-900 leading-relaxed">
-                    Chạm liên tục, vuốt ngang trên tô hoặc nhấn giữ nút bên dưới để sơ chế đạt <strong>100%</strong>!
-                  </p>
-
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={e => bumpPrepProgress(11, e.clientX, e.clientY)}
-                    onPointerMove={e => {
-                      if (e.buttons === 1) {
-                        const t = Date.now();
-                        if (t - lastSwipeAtRef.current > 85) {
-                          lastSwipeAtRef.current = t;
-                          bumpPrepProgress(5.5, e.clientX, e.clientY);
-                        }
-                      }
-                    }}
-                    className={`relative mx-auto w-44 h-44 rounded-full bg-gradient-to-b from-amber-100 to-orange-200 border-4 border-orange-500 shadow-inner flex flex-col items-center justify-center cursor-pointer select-none transition-transform touch-none ${
-                      prepPulse || isHoldingPrep ? 'scale-95' : 'scale-100'
-                    }`}
-                  >
-                    <span className="text-6xl leading-none drop-shadow">{activeGameRecipe.icon}</span>
-                    <span className="mt-1.5 text-sm font-black text-orange-950 tabular-nums">
-                      🔪 {Math.round(prepPct)}%
-                    </span>
-                    {prepSparkles.map(sp => (
-                      <span
-                        key={sp.id}
-                        className="absolute text-xl pointer-events-none animate-ping"
-                        style={{
-                          transform: `translate(${sp.x}px, ${sp.y}px)`,
-                        }}
-                      >
-                        ✨
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="h-3.5 bg-orange-100 rounded-full overflow-hidden border-2 border-orange-300">
-                    <div
-                      className="h-full bg-gradient-to-r from-amber-400 to-emerald-500 transition-all duration-150"
-                      style={{ width: `${prepPct}%` }}
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onPointerDown={() => setIsHoldingPrep(true)}
-                    onPointerUp={() => setIsHoldingPrep(false)}
-                    onPointerLeave={() => setIsHoldingPrep(false)}
-                    onPointerCancel={() => setIsHoldingPrep(false)}
-                    onClick={() => bumpPrepProgress(6)}
-                    className="w-full py-3 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 text-white font-black text-sm border-2 border-orange-900 shadow-[0_3px_0_#7c2d12] active:translate-y-0.5 select-none"
-                  >
-                    {isHoldingPrep ? 'Đang sơ chế... ✨' : 'Chạm nhanh hoặc Nhấn giữ để trộn'}
-                  </button>
+              {/* Step Mini-Game */}
+              {activeGameMode === 'play_step' && playingStepConfig && (
+                <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                  <FactoryMiniGame
+                    recipe={activeGameRecipe}
+                    step={playingStepConfig}
+                    stepIndex={playingStepIndex}
+                    totalSteps={activeGameState.steps.length}
+                    onComplete={stars =>
+                      handleStepComplete(activeGameJob, activeGameRecipe, playingStepIndex, stars)
+                    }
+                  />
                 </div>
               )}
 
-              {/* STAGE 2: COOK TEMPERATURE TIMING BAR */}
-              {activeGameMode === 'cook_game' && (
-                <div className="p-5 text-center space-y-4">
-                  <p className="text-xs font-bold text-orange-900 leading-relaxed">
-                    Dừng kim đúng vào <strong className="text-emerald-700">vùng xanh lá</strong> để nhận thưởng <strong>+10 XP ngay</strong>, <strong>+20% XP</strong> và <strong>+10% giá bán</strong>!
-                  </p>
-
-                  <div className="relative h-12 rounded-2xl bg-gradient-to-r from-sky-300 via-amber-200 to-rose-400 border-3 border-orange-900 overflow-hidden shadow-inner">
-                    {/* Green Target Zone */}
-                    <div
-                      className="absolute top-0 bottom-0 bg-emerald-500/85 border-x-2 border-white flex items-center justify-center"
-                      style={{
-                        left: `${COOK_GREEN_MIN}%`,
-                        width: `${COOK_GREEN_MAX - COOK_GREEN_MIN}%`,
-                      }}
-                    >
-                      <span className="text-[10px] font-black text-white drop-shadow uppercase">
-                        Chuẩn
-                      </span>
-                    </div>
-
-                    {/* Moving Needle */}
-                    <div
-                      className="absolute top-0 bottom-0 w-1.5 -ml-[3px] bg-white border border-orange-950 shadow-[0_0_8px_rgba(0,0,0,0.45)]"
-                      style={{ left: `${needlePos}%` }}
-                    >
-                      <div className="w-4 h-4 -ml-[5px] -mt-2 rounded-full bg-orange-950 border-2 border-white" />
-                    </div>
-                  </div>
-
-                  {cookResult ? (
-                    <div
-                      className={`py-3 px-4 rounded-2xl border-2 font-black text-sm ${
-                        cookResult.perfect
-                          ? 'bg-emerald-100 border-emerald-500 text-emerald-800'
-                          : 'bg-amber-100 border-amber-400 text-amber-900'
-                      }`}
-                    >
-                      {cookResult.perfect
-                        ? '🔥 Hoàn hảo! +10 XP ngay & +10% giá bán!'
-                        : '😅 Lệch nhiệt nhẹ — món vẫn đang nấu chín!'}
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleStopCookNeedle}
-                      className="w-full py-3.5 rounded-2xl bg-gradient-to-b from-rose-500 to-red-600 text-white font-black text-base border-2 border-red-950 shadow-[0_4px_0_#7f1d1d] active:translate-y-0.5 flex items-center justify-center gap-2"
-                    >
-                      <Flame size={18} /> Dừng nhiệt!
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* STAGE 3: PACKING & HARVEST */}
+              {/* Final Packing & Quality Summary */}
               {activeGameMode === 'pack_ready' && (
-                <div className="p-5 text-center space-y-4">
+                <div className="p-5 text-center space-y-4 overflow-y-auto">
                   <div className="relative mx-auto w-28 h-28 rounded-3xl bg-gradient-to-b from-emerald-50 to-amber-100 border-3 border-emerald-500 flex items-center justify-center shadow-md">
                     <span className="text-6xl leading-none">{activeGameRecipe.icon}</span>
-                    {activeGameJob.cookPerfect && (
-                      <span className="absolute -top-2 -right-2 bg-emerald-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full border-2 border-white shadow">
-                        Chuẩn +10%
+                    {activeGameState.isPremium && (
+                      <span className="absolute -top-2.5 -right-3 bg-gradient-to-r from-amber-500 to-yellow-500 text-white text-[9.5px] font-black px-2 py-0.5 rounded-full border-2 border-white shadow">
+                        👑 Thượng Hạng +20%
                       </span>
                     )}
                   </div>
 
+                  {/* Step star breakdown */}
+                  {activeGameState.stepScores.length > 0 && (
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                      {activeGameState.steps.map((s, idx) => {
+                        const sc = activeGameState.stepScores[idx] ?? 2;
+                        return (
+                          <div
+                            key={`summary-${idx}`}
+                            className="bg-amber-50 border border-amber-300 rounded-xl px-2.5 py-1 flex flex-col items-center gap-0.5"
+                          >
+                            <span className="text-[10px] font-black text-orange-950">
+                              {s.icon} {s.stepName}
+                            </span>
+                            <MiniStars count={sc} max={3} />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   <div>
-                    <h4 className="text-lg font-black text-orange-950">{activeGameRecipe.name}</h4>
+                    <h4 className="text-lg font-black text-orange-950">
+                      {activeGameRecipe.name}
+                      {activeGameState.isPremium && (
+                        <span className="text-amber-600 text-sm"> (Thượng Hạng)</span>
+                      )}
+                    </h4>
                     <p className="text-xs font-bold text-orange-800 mt-1">
                       Giá bán dự kiến:{' '}
                       <strong className="text-emerald-700">
                         {Math.round(
-                          activeGameRecipe.sellPrice * (activeGameJob.cookPerfect ? 1.1 : 1)
+                          activeGameRecipe.sellPrice * (activeGameState.isPremium ? 1.2 : 1)
                         ).toLocaleString()}{' '}
                         🪙
                       </strong>{' '}
-                      · +{Math.round(activeGameRecipe.xpReward * (activeGameJob.cookPerfect ? 1.2 : 1))} XP
+                      · +{Math.round(activeGameRecipe.xpReward * (activeGameState.isPremium ? 1.2 : 1))} XP
                     </p>
                     {factoryCfg.doubleChancePct > 0 && (
                       <p className="text-[11px] font-extrabold text-amber-700 mt-1">

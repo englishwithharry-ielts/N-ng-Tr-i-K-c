@@ -34,6 +34,9 @@ import { WardrobeModal } from './components/WardrobeModal';
 import { MailboxModal } from './components/MailboxModal';
 import { LandscapeGuard } from './components/LandscapeGuard';
 import { NotificationToast, ToastMessage } from './components/NotificationToast';
+import { EventsModal } from './components/EventsModal';
+import { EventHudBanner, MysteryMerchantModal } from './components/EventHudBanner';
+import { isWeekendTime } from './data/eventsConfig';
 import confetti from 'canvas-confetti';
 import { Sparkles, Clock } from 'lucide-react';
 
@@ -53,6 +56,8 @@ export default function App() {
   const [showAvatarCreator, setShowAvatarCreator] = useState<boolean>(false);
   const [showWardrobe, setShowWardrobe] = useState<boolean>(false);
   const [showMailbox, setShowMailbox] = useState<boolean>(false);
+  const [showEvents, setShowEvents] = useState<boolean>(false);
+  const [showMerchant, setShowMerchant] = useState<boolean>(false);
   const [shopInitialTab, setShopInitialTab] = useState<ShopTab>('seeds');
   const [plantingPlot, setPlantingPlot] = useState<SoilPlot | null>(null);
   const [visitingFriendUid, setVisitingFriendUid] = useState<string | null>(null);
@@ -230,6 +235,16 @@ export default function App() {
         onOpenAdmin={() => setShowAdmin(true)}
       />
 
+      {/* Live Random Mini-Event / Weekend Festival Floating Banner */}
+      {(activeTab === 'farm' || activeTab === 'pond' || activeTab === 'dog' || activeTab === 'house' || activeTab === 'mill') && (
+        <EventHudBanner
+          activeMiniEvent={state.activeMiniEvent ?? null}
+          isWeekend={isWeekendTime()}
+          onOpenEvents={() => setShowEvents(true)}
+          onOpenMerchant={() => setShowMerchant(true)}
+        />
+      )}
+
       {/* Main Game Content Area - full viewport edge-to-edge, no scroll */}
       <main className="flex-1 min-h-0 w-full relative overflow-hidden">
         {(activeTab === 'farm' || activeTab === 'pond' || activeTab === 'dog' || activeTab === 'house' || activeTab === 'mill') && (
@@ -299,6 +314,20 @@ export default function App() {
             onOpenLeaderboard={() => setShowLeaderboard(true)}
             claimedForageIds={gameStore.getClaimedForageIds()}
             onClaimForage={spotId => gameStore.claimForestForage(spotId)}
+            onOpenEvents={() => setShowEvents(true)}
+            isWeekend={isWeekendTime()}
+            activeMiniEvent={state.activeMiniEvent ?? null}
+            onOpenMerchant={() => setShowMerchant(true)}
+            onClaimGiftBox={() => {
+              const res = gameStore.claimMiniEventGiftBox();
+              if (res.ok) {
+                triggerConfetti();
+                showToast(
+                  `Mở hộp quà: +${res.coins} 🪙, +${res.xp} XP, +${res.feedQty} ${res.feedName} & +${res.seedQty} Hạt ${res.seedName}!`,
+                  'success'
+                );
+              }
+            }}
             onShowToast={showToast}
           />
         )}
@@ -516,6 +545,7 @@ export default function App() {
           getIngredientCount={(itemType, itemId, name) => gameStore.getIngredientCount(itemType, itemId, name)}
           onUpgradeFactory={() => gameStore.upgradeFactory()}
           onStartProcessing={recipeId => gameStore.startProcessing(recipeId)}
+          onCompleteStep={(jobId, stepIndex, stars) => gameStore.completeFactoryStep(jobId, stepIndex, stars)}
           onCompletePrep={jobId => gameStore.completeFactoryPrep(jobId)}
           onCompleteCook={(jobId, perfect) => gameStore.completeFactoryCook(jobId, perfect)}
           onCollectJobById={(jobId, sellImmediately) => gameStore.collectProcessingJobById(jobId, sellImmediately)}
@@ -591,6 +621,18 @@ export default function App() {
           onAddCoins={amount => gameStore.adminGiveCoins(amount)}
           onAddGems={amount => gameStore.adminGiveGems(amount)}
           onAddLevel={() => gameStore.adminAddLevel()}
+          onCycleWeeklyEvent={() => {
+            const next = gameStore.adminCycleWeeklyEvent();
+            showToast(
+              `Đã đổi sự kiện tuần thử: ${next.map(e => `${e.icon} ${e.shortTitle}`).join(' & ')}`,
+              'info'
+            );
+          }}
+          onTriggerMiniEvent={() => {
+            const mev = gameStore.triggerMiniEvent();
+            showToast(`Sự kiện bất ngờ: ${mev.icon} ${mev.title} — ${mev.buffText}!`, 'success');
+          }}
+          onOpenEvents={() => setShowEvents(true)}
           onShowToast={showToast}
           onClose={() => setShowAdmin(false)}
         />
@@ -701,6 +743,8 @@ export default function App() {
             setShowMailbox(false);
             if (targetTab === 'orders') {
               setShowOrders(true);
+            } else if (targetTab === 'events') {
+              setShowEvents(true);
             } else if (targetTab) {
               setActiveTab(targetTab);
             }
@@ -710,6 +754,74 @@ export default function App() {
           onClose={() => setShowMailbox(false)}
         />
       )}
+
+      {showEvents && (() => {
+        const weekInfo = gameStore.getWeekInfoData();
+        const coopOrder = gameStore.getWeeklyCoopOrder();
+        const ownedCoopQty = gameStore.getIngredientCount(
+          coopOrder.itemType,
+          coopOrder.itemId,
+          coopOrder.itemName
+        );
+        return (
+          <EventsModal
+            weekKey={weekInfo.weekKey}
+            weekNumber={weekInfo.weekNumber}
+            nextRotationMs={weekInfo.nextRotationMs}
+            isWeekend={isWeekendTime()}
+            isAdmin={state.profile.isAdmin}
+            weeklyEvents={gameStore.getActiveWeeklyEvents()}
+            harvestTheme={gameStore.getWeeklyHarvestTheme()}
+            activeBuffs={gameStore.getActiveEventBuffs()}
+            activeMiniEvent={state.activeMiniEvent ?? null}
+            nextMiniEventAt={state.nextMiniEventAt ?? null}
+            eventPoints={state.eventPoints ?? 0}
+            eventHistory={state.eventHistory ?? []}
+            teamId={state.teamId ?? null}
+            teamName={state.teamName ?? null}
+            teamMembers={state.teamMembers ?? []}
+            weekendContribution={state.weekendContribution ?? 0}
+            coopOrder={coopOrder}
+            ownedCoopQty={ownedCoopQty}
+            teamLeaderboard={gameStore.getWeekendTeamLeaderboard()}
+            showcaseEntries={gameStore.getShowcaseEntries()}
+            votedShowcaseIds={state.votedShowcaseIds ?? []}
+            friends={state.friends}
+            onCreateTeam={name => gameStore.createWeekendTeam(name)}
+            onJoinTeam={code => gameStore.joinWeekendTeam(code)}
+            onLeaveTeam={() => gameStore.leaveWeekendTeam()}
+            onContribute={qty => {
+              const res = gameStore.contributeToWeekendOrder(qty);
+              if (res.ok && res.completedOrder) triggerConfetti();
+              return res;
+            }}
+            onVoteShowcase={entryId => gameStore.voteShowcaseEntry(entryId)}
+            onCycleWeeklyEvent={() => gameStore.adminCycleWeeklyEvent()}
+            onTriggerMiniEvent={type => gameStore.triggerMiniEvent(type)}
+            onSendTeamInvite={(toId, toName, title, content, payload) =>
+              gameStore.sendQuestInviteMail(toId, toName, title, content, payload)
+            }
+            onShowToast={showToast}
+            onClose={() => setShowEvents(false)}
+          />
+        );
+      })()}
+
+      {showMerchant && state.activeMiniEvent?.type === 'mystery_merchant' && (() => {
+        const mev = state.activeMiniEvent;
+        const crop = CROPS_CONFIG.find(c => c.id === mev.merchantCropId);
+        const inv = state.inventory.find(i => i.type === 'crop' && i.itemId === mev.merchantCropId);
+        return (
+          <MysteryMerchantModal
+            miniEvent={mev}
+            ownedQty={inv?.quantity ?? 0}
+            unitBasePrice={crop?.sellPrice ?? 20}
+            onSell={qty => gameStore.sellToMysteryMerchant(qty)}
+            onShowToast={showToast}
+            onClose={() => setShowMerchant(false)}
+          />
+        );
+      })()}
 
       {/* Brief sync guard while loading initial cloud save on URL auto-login */}
       {isLoadingCloud && (

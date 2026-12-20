@@ -222,9 +222,10 @@ export function pushToLocalSharedMailbox(mail: MailItem): void {
   try {
     const raw = window.localStorage.getItem(SHARED_MAILBOX_KEY);
     const map: Record<string, MailItem[]> = raw ? JSON.parse(raw) : {};
-    const list = Array.isArray(map[mail.toId]) ? map[mail.toId] : [];
+    const targetKey = mail.toId.trim().toLowerCase();
+    const list = Array.isArray(map[targetKey]) ? map[targetKey] : [];
     if (!list.some(m => m.id === mail.id)) {
-      map[mail.toId] = [mail, ...list].slice(0, 60);
+      map[targetKey] = [mail, ...list].slice(0, 60);
       window.localStorage.setItem(SHARED_MAILBOX_KEY, JSON.stringify(map));
     }
   } catch {
@@ -238,7 +239,20 @@ export function readLocalSharedMailbox(userId: string): MailItem[] {
     const raw = window.localStorage.getItem(SHARED_MAILBOX_KEY);
     if (!raw) return [];
     const map: Record<string, MailItem[]> = JSON.parse(raw);
-    return Array.isArray(map[userId]) ? map[userId] : [];
+    const targetKey = userId.trim().toLowerCase();
+    const results: MailItem[] = [];
+    const seen = new Set<string>();
+    for (const [k, items] of Object.entries(map)) {
+      if (k.trim().toLowerCase() === targetKey && Array.isArray(items)) {
+        for (const item of items) {
+          if (item && item.id && !seen.has(item.id)) {
+            seen.add(item.id);
+            results.push(item);
+          }
+        }
+      }
+    }
+    return results;
   } catch {
     return [];
   }
@@ -254,8 +268,15 @@ export function updateLocalSharedMailStatus(
     const raw = window.localStorage.getItem(SHARED_MAILBOX_KEY);
     if (!raw) return;
     const map: Record<string, MailItem[]> = JSON.parse(raw);
-    if (Array.isArray(map[userId])) {
-      map[userId] = map[userId].map(m => (m.id === mailId ? { ...m, status } : m));
+    const targetKey = userId.trim().toLowerCase();
+    let changed = false;
+    for (const [k, items] of Object.entries(map)) {
+      if (k.trim().toLowerCase() === targetKey && Array.isArray(items)) {
+        map[k] = items.map(m => (m.id === mailId ? { ...m, status } : m));
+        changed = true;
+      }
+    }
+    if (changed) {
       window.localStorage.setItem(SHARED_MAILBOX_KEY, JSON.stringify(map));
     }
   } catch {

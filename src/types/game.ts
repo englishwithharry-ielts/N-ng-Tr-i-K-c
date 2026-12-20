@@ -69,6 +69,7 @@ export interface InventoryItem {
   name: string;
   icon: string;
   quantity: number;
+  quality?: 'normal' | 'premium';
 }
 
 export interface Friend {
@@ -91,16 +92,18 @@ export interface FriendRequest {
   createdAt: number;
 }
 
-export type MailItemType = 'message' | 'friend_request' | 'quest_invite' | 'system';
+export type MailItemType = 'message' | 'friend_request' | 'friend_accepted' | 'quest_invite' | 'system';
 export type MailItemStatus = 'unread' | 'read' | 'accepted' | 'declined';
 
 export interface MailItemPayload {
-  kind?: 'order_help' | 'mission_coop' | 'market_trade' | 'gift' | 'general';
+  kind?: 'order_help' | 'mission_coop' | 'market_trade' | 'gift' | 'team_invite' | 'general';
   orderId?: string;
   missionId?: string;
   listingId?: string;
+  teamId?: string;
+  teamName?: string;
   rewardHint?: string;
-  targetTab?: ActiveTab | 'orders';
+  targetTab?: ActiveTab | 'orders' | 'events';
   coinsGift?: number;
   itemName?: string;
   itemIcon?: string;
@@ -125,7 +128,7 @@ export interface MailItem {
 
 export interface FarmLogEntry {
   id: string;
-  category: 'harvest' | 'help' | 'dog' | 'friend' | 'mail' | 'market' | 'system';
+  category: 'harvest' | 'help' | 'dog' | 'friend' | 'mail' | 'market' | 'event' | 'system';
   icon: string;
   text: string;
   createdAt: number;
@@ -341,11 +344,38 @@ export interface ProgressionTierConfig {
   icon: string;
 }
 
+export type RecipeMiniGameType =
+  | 'stir'
+  | 'place'
+  | 'oven'
+  | 'slice'
+  | 'fill'
+  | 'shake'
+  | 'trace'
+  | 'season'
+  | 'flip'
+  | 'sort'
+  | 'rhythm';
+
+export type RecipeCraftGroup = 'bakery' | 'drink' | 'seafood' | 'craft';
+
+export type StepStarRating = 1 | 2 | 3;
+
+export interface RecipeStepConfig {
+  stepName: string;
+  miniGameType: RecipeMiniGameType;
+  waitSeconds: number;
+  icon: string;
+  hint: string;
+}
+
 export interface ProcessingRecipe {
   id: string;
   name: string;
   icon: string;
   machine?: ProcessingMachineCategory;
+  craftGroup?: RecipeCraftGroup;
+  steps?: RecipeStepConfig[];
   ingredients: RecipeIngredient[];
   processTime: number; // seconds
   sellPrice: number;
@@ -384,6 +414,10 @@ export interface ActiveProcessingJob {
   prepDurationSec?: number;
   cookDurationSec?: number;
   cookPerfect?: boolean;
+  activeStepIndex?: number;
+  stepScores?: StepStarRating[];
+  isWaitingStep?: boolean;
+  isPremiumQuality?: boolean;
 }
 
 export interface FriendFarmSnapshot {
@@ -722,3 +756,115 @@ export interface FashionItemConfig {
 }
 
 export type EquippedOutfitState = Record<FashionCategory, string | null>;
+
+// --- Weekend Festival, Seeded Weekly Community Events & Random Mini-Events ---
+export type WeeklyEventId =
+  | 'harvest_king'
+  | 'harbor_angler'
+  | 'coop_fair'
+  | 'night_market'
+  | 'home_showcase'
+  | 'mill_festival';
+
+export interface WeeklyEventConfig {
+  id: WeeklyEventId;
+  title: string;
+  shortTitle: string;
+  icon: string;
+  accentGradient: string;
+  badgeText: string;
+  summary: string;
+  buffs: string[];
+  hasCoopOrder?: boolean;
+  hasVoting?: boolean;
+}
+
+export interface TeamMemberEntry {
+  uid: string;
+  name: string;
+  avatar: string;
+  level: number;
+  contribution: number;
+  isSelf?: boolean;
+}
+
+export interface WeekendOrderGoal {
+  itemType: 'crop' | 'product';
+  itemId: string;
+  itemName: string;
+  itemIcon: string;
+  targetQty: number;
+  currentQty: number;
+  rewardCoinsPerUnit: number;
+  rewardXpPerUnit: number;
+}
+
+export interface WeekendTeamLeaderboardEntry {
+  teamId: string;
+  teamName: string;
+  score: number;
+  memberCount: number;
+  badge: string;
+  isSelfTeam?: boolean;
+}
+
+export interface ShowcaseEntry {
+  id: string;
+  ownerName: string;
+  ownerClass: string;
+  title: string;
+  roomType: 'house' | 'garden';
+  icon: string;
+  votes: number;
+  themeDesc: string;
+}
+
+export type MiniEventType =
+  | 'lucky_rain'
+  | 'mystery_merchant'
+  | 'butterfly_rainbow'
+  | 'gift_box'
+  | 'sacred_fish';
+
+export interface ActiveMiniEvent {
+  id: string;
+  type: MiniEventType;
+  title: string;
+  icon: string;
+  description: string;
+  buffText: string;
+  startedAt: number;
+  endsAt: number;
+  merchantCropId?: string;
+  merchantCropName?: string;
+  merchantCropIcon?: string;
+  merchantMult?: number;
+  giftX?: number;
+  giftY?: number;
+  giftClaimed?: boolean;
+}
+
+export interface EventHistoryEntry {
+  id: string;
+  weekKey: string;
+  eventTitle: string;
+  icon: string;
+  points: number;
+  completedAt: number;
+}
+
+export interface ActiveEventBuffs {
+  isWeekend: boolean;
+  friendHelpXpMult: number;
+  friendHelpCoinMult: number;
+  sellGoldMult: number;
+  harvestXpMult: number;
+  animalXpMult: number;
+  fishXpMult: number;
+  fishRareBoostPct: number;
+  fishWeightBonusPct: number;
+  millSpeedBonusPct: number;
+  orderXpMult: number;
+  cropGrowthBonusPct: number;
+  labels: string[];
+}

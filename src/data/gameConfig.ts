@@ -1,4 +1,4 @@
-import { CropConfig, AnimalConfig, Mission, Achievement, DogBreedConfig, ProcessingRecipe, ProcessingMachineConfig, ProgressionTierConfig, SoilTier, FishConfig, PondDecorConfig, PetItemConfig, PetDecorItemConfig, PetRoomDecorState, Rarity, FactoryLevelConfig } from '../types/game';
+import { CropConfig, AnimalConfig, Mission, Achievement, DogBreedConfig, ProcessingRecipe, ProcessingMachineConfig, ProgressionTierConfig, SoilTier, FishConfig, PondDecorConfig, PetItemConfig, PetDecorItemConfig, PetRoomDecorState, Rarity, FactoryLevelConfig, RecipeCraftGroup, RecipeStepConfig } from '../types/game';
 import { LEGACY_DOG_BREEDS } from './petsConfig';
 
 export const RARITY_BADGES: Record<Rarity, { label: string; className: string }> = {
@@ -782,6 +782,137 @@ export function getRecipeStageDurations(
     prepDurationSec: Math.max(10, Math.round(basePrepSec * mult)),
     cookDurationSec: Math.max(20, Math.round(baseCookSec * mult)),
   };
+}
+
+function buildDefaultStepsForRecipe(recipe: Pick<ProcessingRecipe, 'id' | 'machine' | 'processTime'>): {
+  craftGroup: RecipeCraftGroup;
+  steps: RecipeStepConfig[];
+} {
+  const baseTotal = Math.max(24, Math.min(100, recipe.processTime));
+  const split3 = (): [number, number, number] => {
+    const a = Math.max(6, Math.round(baseTotal * 0.25));
+    const b = Math.max(6, Math.round(baseTotal * 0.3));
+    const c = Math.max(10, baseTotal - a - b);
+    return [a, b, c];
+  };
+  const split2 = (): [number, number] => {
+    const a = Math.max(8, Math.round(baseTotal * 0.4));
+    const b = Math.max(10, baseTotal - a);
+    return [a, b];
+  };
+
+  const [t3a, t3b, t3c] = split3();
+  const [t2a, t2b] = split2();
+
+  // Special & side dishes mapped to closest realistic craft group
+  if (recipe.id === 'french_fries') {
+    return {
+      craftGroup: 'bakery',
+      steps: [
+        { stepName: 'Thái khoai tây', miniGameType: 'slice', waitSeconds: t3a, icon: '🔪', hint: 'Vuốt ngang để cắt đôi các củ khoai tây.' },
+        { stepName: 'Rắc gia vị', miniGameType: 'season', waitSeconds: t3b, icon: '🧂', hint: 'Chạm đúng hũ gia vị theo thứ tự công thức.' },
+        { stepName: 'Chiên vàng giòn', miniGameType: 'oven', waitSeconds: t3c, icon: '🍟', hint: 'Nhấn lấy ra đúng vùng vàng giòn.' },
+      ],
+    };
+  }
+  if (recipe.id === 'carrot_jam' || recipe.id === 'grape_jam') {
+    return {
+      craftGroup: 'drink',
+      steps: [
+        { stepName: 'Cắt trái cây', miniGameType: 'slice', waitSeconds: t3a, icon: '🔪', hint: 'Vuốt ngang qua các quả để cắt nhỏ làm mứt.' },
+        { stepName: 'Khuấy nồi mứt', miniGameType: 'stir', waitSeconds: t3b, icon: '🥄', hint: 'Xoay tròn quanh nồi để mứt sánh mịn đều.' },
+        { stepName: 'Đun cô đặc', miniGameType: 'oven', waitSeconds: t3c, icon: '🫙', hint: 'Dừng nhiệt đúng vùng vàng để mứt óng đẹp.' },
+      ],
+    };
+  }
+  if (recipe.id === 'pumpkin_soup' || recipe.id === 'ginseng_soup') {
+    return {
+      craftGroup: 'bakery',
+      steps: [
+        { stepName: 'Thái nguyên liệu', miniGameType: 'slice', waitSeconds: t3a, icon: '🔪', hint: 'Vuốt ngang để sơ chế nguyên liệu nấu súp.' },
+        { stepName: 'Nêm gia vị', miniGameType: 'season', waitSeconds: t3b, icon: '🧂', hint: 'Chạm đúng thứ tự gia vị trên kệ trong 6 giây.' },
+        { stepName: 'Khuấy đều nồi súp', miniGameType: 'stir', waitSeconds: t3c, icon: '🍲', hint: 'Xoay tròn muôi để súp sánh thơm không khê.' },
+      ],
+    };
+  }
+  if (recipe.id === 'ginseng_powder') {
+    return {
+      craftGroup: 'craft',
+      steps: [
+        { stepName: 'Phân loại dược liệu', miniGameType: 'sort', waitSeconds: t2a, icon: '🧺', hint: 'Kéo hoặc chạm chuyển nguyên liệu vào đúng giỏ.' },
+        { stepName: 'Nghiền bột mịn', miniGameType: 'stir', waitSeconds: t2b, icon: '🥣', hint: 'Xoay tròn đều tay để nghiền sâm thành bột mịn.' },
+      ],
+    };
+  }
+
+  // Savory seafood/fish dishes inside bakery machine
+  if (['seafood_hotpot', 'salmon_sushi', 'koi_sushi', 'dragon_fish_soup'].includes(recipe.id)) {
+    return {
+      craftGroup: 'seafood',
+      steps: [
+        { stepName: 'Làm sạch & phi lê', miniGameType: 'trace', waitSeconds: t3a, icon: '🔪', hint: 'Giữ và kéo dọc theo đường nét đứt trên thân cá.' },
+        { stepName: 'Nêm gia vị', miniGameType: 'season', waitSeconds: t3b, icon: '🧂', hint: 'Chạm đúng hũ gia vị theo thứ tự trong 6 giây.' },
+        { stepName: 'Áp chảo / Nướng thơm', miniGameType: 'flip', waitSeconds: t3c, icon: '🍳', hint: 'Chờ mặt dưới chín vàng và bấm lật mặt ngay.' },
+      ],
+    };
+  }
+
+  if (recipe.machine === 'juice') {
+    return {
+      craftGroup: 'drink',
+      steps: [
+        { stepName: 'Rửa & thái trái cây', miniGameType: 'slice', waitSeconds: t3a, icon: '🔪', hint: 'Vuốt ngang màn hình để cắt đôi trái cây bay lên.' },
+        { stepName: 'Ép / Xay / Rót', miniGameType: 'fill', waitSeconds: t3b, icon: '🥤', hint: 'Nhấn giữ để rót đúng vạch xanh, tránh bị tràn.' },
+        { stepName: 'Lắc pha chế', miniGameType: 'shake', waitSeconds: t3c, icon: '🧊', hint: 'Chạm liên tục để bình shaker lắc sủi bọt mát lạnh.' },
+      ],
+    };
+  }
+
+  if (recipe.machine === 'seafood') {
+    return {
+      craftGroup: 'seafood',
+      steps: [
+        { stepName: 'Làm sạch & phi lê', miniGameType: 'trace', waitSeconds: t3a, icon: '🔪', hint: 'Giữ và kéo dọc theo đường nét đứt để lọc xương.' },
+        { stepName: 'Nêm gia vị', miniGameType: 'season', waitSeconds: t3b, icon: '🧂', hint: 'Chạm đúng hũ gia vị theo công thức trong 6 giây.' },
+        { stepName: 'Áp chảo / Nướng than', miniGameType: 'flip', waitSeconds: t3c, icon: '🍳', hint: 'Khi biểu tượng lật nhấp nháy, bấm lật mặt ngay.' },
+      ],
+    };
+  }
+
+  if (recipe.machine === 'craft') {
+    return {
+      craftGroup: 'craft',
+      steps: [
+        { stepName: 'Gỡ rối & phân loại', miniGameType: 'sort', waitSeconds: t2a, icon: '🧺', hint: 'Kéo các cuộn cùng màu vào đúng giỏ tương ứng.' },
+        { stepName: 'Dệt / Đan theo nhịp', miniGameType: 'rhythm', waitSeconds: t2b, icon: '🧶', hint: 'Chạm đúng kim trái/phải sáng đèn theo nhịp.' },
+      ],
+    };
+  }
+
+  // Default: Nhóm Bột & Bánh Nướng
+  return {
+    craftGroup: 'bakery',
+    steps: [
+      { stepName: 'Nhào bột & đánh kem', miniGameType: 'stir', waitSeconds: t3a, icon: '🥣', hint: 'Xoay tròn quanh tô để bột mịn, kem bông lên 100%.' },
+      { stepName: 'Tạo hình & rắc topping', miniGameType: 'place', waitSeconds: t3b, icon: '🍓', hint: 'Chạm vào từng vòng tròn để đặt đủ nhân và topping.' },
+      { stepName: 'Nướng lò chuẩn vàng', miniGameType: 'oven', waitSeconds: t3c, icon: '🔥', hint: 'Bấm lấy bánh ra đúng vùng vàng giòn để nhận thưởng.' },
+    ],
+  };
+}
+
+export function getRecipeSteps(
+  recipe: ProcessingRecipe,
+  totalSpeedBonusPct = 0
+): RecipeStepConfig[] {
+  const baseSteps =
+    recipe.steps && recipe.steps.length > 0
+      ? recipe.steps
+      : buildDefaultStepsForRecipe(recipe).steps;
+  const mult = Math.max(0.45, 1 - totalSpeedBonusPct / 100);
+  return baseSteps.map(s => ({
+    ...s,
+    waitSeconds: Math.max(4, Math.round(s.waitSeconds * mult)),
+  }));
 }
 
 export const INITIAL_MISSIONS: Mission[] = [
@@ -1579,7 +1710,7 @@ export const DEFAULT_PET_ROOM_DECOR: PetRoomDecorState = {
   },
 };
 
-export const PROCESSING_RECIPES: ProcessingRecipe[] = [
+const RAW_PROCESSING_RECIPES: ProcessingRecipe[] = [
   // === 1. LÒ BÁNH & BẾP NẤU (bakery) ===
   {
     id: 'french_fries',
@@ -2106,6 +2237,15 @@ export const PROCESSING_RECIPES: ProcessingRecipe[] = [
     description: 'Trang sức hoàng gia đính ngọc trai & sen tuyết cực phẩm (+35%)!'
   }
 ];
+
+export const PROCESSING_RECIPES: ProcessingRecipe[] = RAW_PROCESSING_RECIPES.map(recipe => {
+  const meta = buildDefaultStepsForRecipe(recipe);
+  return {
+    ...recipe,
+    craftGroup: recipe.craftGroup ?? meta.craftGroup,
+    steps: recipe.steps && recipe.steps.length > 0 ? recipe.steps : meta.steps,
+  };
+});
 
 export interface SoilTierConfig {
   id: SoilTier;

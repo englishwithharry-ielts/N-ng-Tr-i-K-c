@@ -1,11 +1,14 @@
 import React from 'react';
 import { soundService } from '../services/sound';
-import { Shield, Coins, Sparkles, TrendingUp } from 'lucide-react';
+import { Shield, Coins, Sparkles, TrendingUp, RefreshCw, Wand2, CalendarHeart } from 'lucide-react';
 
 interface AdminModalProps {
   onAddCoins: (amount: number) => void;
   onAddGems: (amount: number) => void;
   onAddLevel: () => void;
+  onCycleWeeklyEvent?: () => void;
+  onTriggerMiniEvent?: () => void;
+  onOpenEvents?: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -14,6 +17,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   onAddCoins,
   onAddGems,
   onAddLevel,
+  onCycleWeeklyEvent,
+  onTriggerMiniEvent,
+  onOpenEvents,
   onShowToast,
   onClose,
 }) => {
@@ -67,6 +73,44 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           >
             <TrendingUp size={18} /> Tăng 1 Cấp Độ 🌾
           </button>
+
+          <div className="border-t pt-3 mt-1 flex flex-col gap-2.5">
+            {onOpenEvents && (
+              <button
+                onClick={() => {
+                  soundService.playClick();
+                  onClose();
+                  onOpenEvents();
+                }}
+                className="bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm py-2.5 px-4 rounded-2xl shadow flex items-center justify-center gap-2 transition"
+              >
+                <CalendarHeart size={18} /> Xem thử Lễ Hội Cuối Tuần 🎪
+              </button>
+            )}
+            {onCycleWeeklyEvent && (
+              <button
+                onClick={() => {
+                  soundService.playClick();
+                  onCycleWeeklyEvent();
+                }}
+                className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm py-2.5 px-4 rounded-2xl shadow flex items-center justify-center gap-2 transition"
+              >
+                <RefreshCw size={18} /> Đổi sự kiện tuần thử 🔄
+              </button>
+            )}
+            {onTriggerMiniEvent && (
+              <button
+                onClick={() => {
+                  soundService.playLevelUp();
+                  onTriggerMiniEvent();
+                  onClose();
+                }}
+                className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm py-2.5 px-4 rounded-2xl shadow flex items-center justify-center gap-2 transition"
+              >
+                <Wand2 size={18} /> Gọi sự kiện bất ngờ ngẫu nhiên ✨
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

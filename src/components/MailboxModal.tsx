@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActiveTab, FarmLogEntry, Friend, MailItem } from '../types/game';
 import { soundService } from '../services/sound';
+import { normalizeMailStatus, normalizeMailType } from '../services/cloudSync';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
 import { Mail, Inbox, UserPlus, ScrollText, Send, Check, X, Trash2, Gift, Sparkles, RefreshCw } from 'lucide-react';
 
@@ -21,8 +22,8 @@ interface MailboxModalProps {
   onDeclineFriendRequest: (mailId: string) => boolean;
   onAcceptQuestInvite: (
     mailId: string
-  ) => { ok: boolean; targetTab?: ActiveTab | 'orders'; bonusCoins?: number; bonusXp?: number };
-  onNavigateTarget: (tab?: ActiveTab | 'orders') => void;
+  ) => { ok: boolean; targetTab?: ActiveTab | 'orders' | 'events'; bonusCoins?: number; bonusXp?: number; joinedTeamName?: string };
+  onNavigateTarget: (tab?: ActiveTab | 'orders' | 'events') => void;
   onSyncCloud: () => Promise<void>;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
@@ -64,17 +65,40 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
   const [content, setContent] = useState('');
   const [syncing, setSyncing] = useState(false);
 
-  const inboxItems = mailbox.filter(m => m.type === 'message' || m.type === 'system');
-  const requestItems = mailbox.filter(
-    m =>
-      (m.type === 'friend_request' || m.type === 'quest_invite') &&
-      m.status !== 'declined'
-  );
+  const inboxItems = mailbox.filter(m => {
+    const t = normalizeMailType(m.type);
+    return t === 'message' || t === 'system' || t === 'friend_accepted';
+  });
+  const requestItems = mailbox.filter(m => {
+    const t = normalizeMailType(m.type);
+    const s = normalizeMailStatus(m.status);
+    return (t === 'friend_request' || t === 'quest_invite') && s !== 'declined';
+  });
 
-  const unreadInbox = inboxItems.filter(m => m.status === 'unread').length;
-  const pendingRequests = requestItems.filter(
-    m => m.status !== 'accepted' && m.status !== 'declined'
-  ).length;
+  const unreadInbox = inboxItems.filter(m => normalizeMailStatus(m.status) === 'unread').length;
+  const pendingRequests = requestItems.filter(m => {
+    const s = normalizeMailStatus(m.status);
+    return s !== 'accepted' && s !== 'declined';
+  }).length;
+
+  const handleAcceptFriend = (mail: MailItem) => {
+    const res = onAcceptFriendRequest(mail.id);
+    if (res.ok) {
+      soundService.playLevelUp();
+      onShowToast(`Đã kết bạn với ${res.friendName || mail.fromName}!`, 'success');
+    } else {
+      onShowToast('Không thể đồng ý lời mời kết bạn lúc này, vui lòng làm mới Hòm thư!', 'error');
+    }
+  };
+
+  const handleDeclineFriend = (mail: MailItem) => {
+    soundService.playClick();
+    if (onDeclineFriendRequest(mail.id)) {
+      onShowToast('Đã từ chối lời mời kết bạn.', 'info');
+    } else {
+      onShowToast('Không tìm thấy lời mời cần từ chối.', 'error');
+    }
+  };
 
   const handleSync = async () => {
     soundService.playClick();
@@ -101,8 +125,8 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[999] p-3 sm:p-4">
-      <div className="bg-[#f8efe0] rounded-3xl max-w-2xl w-full shadow-[0_14px_38px_rgba(0,0,0,0.45)] border-4 border-[#70431d] overflow-hidden flex flex-col max-h-[88vh]">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[999] p-3 sm:p-4 pointer-events-auto">
+      <div className="relative z-10 bg-[#f8efe0] rounded-3xl max-w-2xl w-full shadow-[0_14px_38px_rgba(0,0,0,0.45)] border-4 border-[#70431d] overflow-hidden flex flex-col max-h-[88vh] pointer-events-auto">
         {/* Header */}
         <div className="shrink-0 glossy-bar bg-gradient-to-b from-[#b8763e] to-[#8a5122] px-4 sm:px-5 py-3 border-b-4 border-[#5e3415] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -300,9 +324,14 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                               <span className="text-xs sm:text-sm font-black text-amber-950 truncate">
                                 {mail.title}
                               </span>
-                              {mail.type === 'system' && (
+                              {normalizeMailType(mail.type) === 'system' && (
                                 <span className="text-[9px] font-black bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded-full border border-sky-300">
                                   Hệ thống
+                                </span>
+                              )}
+                              {normalizeMailType(mail.type) === 'friend_accepted' && (
+                                <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full border border-emerald-300">
+                                  🤝 Đã kết bạn
                                 </span>
                               )}
                               {mail.payload?.coinsGift ? (
@@ -354,14 +383,17 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                 </div>
               ) : (
                 requestItems.map(mail => {
-                  const done = mail.status === 'accepted';
+                  const normalizedType = normalizeMailType(mail.type);
+                  const normalizedStatus = normalizeMailStatus(mail.status);
+                  const done = normalizedStatus === 'accepted';
+                  const isFriendRequest = normalizedType === 'friend_request';
                   return (
                     <div
                       key={mail.id}
-                      className={`bg-white rounded-2xl p-3.5 border-2 shadow-sm ${
+                      className={`bg-white rounded-2xl p-3.5 border-2 shadow-sm pointer-events-auto ${
                         done
-                          ? 'border-emerald-300 opacity-75'
-                          : mail.type === 'friend_request'
+                          ? 'border-emerald-300 bg-emerald-50/40'
+                          : isFriendRequest
                           ? 'border-pink-400'
                           : 'border-amber-500'
                       }`}
@@ -378,12 +410,16 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span
                               className={`text-[9.5px] font-black px-2 py-0.5 rounded-full border ${
-                                mail.type === 'friend_request'
+                                isFriendRequest
                                   ? 'bg-pink-100 text-pink-800 border-pink-300'
                                   : 'bg-amber-100 text-amber-900 border-amber-400'
                               }`}
                             >
-                              {mail.type === 'friend_request' ? '💌 Kết bạn' : '📣 Mời hợp tác'}
+                              {isFriendRequest
+                                ? '💌 Kết bạn'
+                                : mail.payload?.kind === 'team_invite'
+                                ? '🤝 Mời vào nhóm HTX'
+                                : '📣 Mời hợp tác'}
                             </span>
                             <span className="text-xs font-black text-amber-950 truncate">{mail.fromName}</span>
                             <span className="text-[10px] font-bold text-emerald-700">
@@ -398,8 +434,11 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                             </div>
                           )}
 
-                          <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                            {mail.type === 'friend_request' ? (
+                          <div
+                            className="mt-2.5 flex items-center gap-2 flex-wrap relative z-10 pointer-events-auto"
+                            onClick={e => e.stopPropagation()}
+                          >
+                            {isFriendRequest ? (
                               done ? (
                                 <span className="text-xs font-black text-emerald-700 flex items-center gap-1">
                                   <Check size={14} strokeWidth={3} /> Đã đồng ý kết bạn
@@ -408,25 +447,21 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                                 <>
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      const res = onAcceptFriendRequest(mail.id);
-                                      if (res.ok) {
-                                        soundService.playLevelUp();
-                                        onShowToast(`Đã kết bạn với ${res.friendName}!`, 'success');
-                                      }
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      handleAcceptFriend(mail);
                                     }}
-                                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black border-2 border-emerald-950 shadow-[0_2px_0_#064e3b] flex items-center gap-1"
+                                    className="cursor-pointer relative z-10 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:translate-y-0.5 text-white text-xs font-black border-2 border-emerald-950 shadow-[0_2px_0_#064e3b] flex items-center gap-1 transition"
                                   >
                                     <Check size={13} strokeWidth={3} /> Đồng ý
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      soundService.playClick();
-                                      onDeclineFriendRequest(mail.id);
-                                      onShowToast('Đã từ chối lời mời kết bạn.', 'info');
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      handleDeclineFriend(mail);
                                     }}
-                                    className="px-3 py-1.5 rounded-xl bg-stone-200 hover:bg-stone-300 text-stone-800 text-xs font-black border-2 border-stone-400 flex items-center gap-1"
+                                    className="cursor-pointer relative z-10 px-3 py-1.5 rounded-xl bg-stone-200 hover:bg-stone-300 active:translate-y-0.5 text-stone-800 text-xs font-black border-2 border-stone-400 flex items-center gap-1 transition"
                                   >
                                     <X size={13} strokeWidth={3} /> Từ chối
                                   </button>
@@ -439,7 +474,12 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                                   const res = onAcceptQuestInvite(mail.id);
                                   if (res.ok) {
                                     soundService.playCoin();
-                                    if ((res.bonusCoins ?? 0) > 0) {
+                                    if (res.joinedTeamName) {
+                                      onShowToast(
+                                        `Đã gia nhập nhóm "${res.joinedTeamName}"! Thưởng +${res.bonusCoins ?? 0} 🪙, +${res.bonusXp ?? 0} XP!`,
+                                        'success'
+                                      );
+                                    } else if ((res.bonusCoins ?? 0) > 0) {
                                       onShowToast(
                                         `Đã nhận lời mời! Thưởng hợp tác +${res.bonusCoins} 🪙, +${res.bonusXp} XP!`,
                                         'success'

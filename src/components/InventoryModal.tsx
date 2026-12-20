@@ -245,13 +245,19 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         className={`rounded-2xl p-3 flex flex-col items-center justify-between border-2 transition active:translate-y-0.5 shadow-[0_3px_0_rgba(120,53,15,0.14)] min-h-[136px] ${
                           isSelected
                             ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-400'
+                            : item.quality === 'premium'
+                            ? 'bg-gradient-to-b from-amber-50 to-yellow-50 border-amber-500 hover:border-amber-600 ring-1 ring-amber-300/80'
                             : isAboveLv
                             ? 'bg-slate-50 border-slate-300 opacity-80'
                             : 'bg-white border-amber-800/30 hover:border-amber-700'
                         }`}
                       >
                         <div className="w-full flex items-center justify-between min-h-[18px] gap-1">
-                          {isAboveLv ? (
+                          {item.quality === 'premium' ? (
+                            <span className="text-[8.5px] font-black px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-500 to-yellow-500 text-white border border-amber-700 leading-none shadow-sm">
+                              👑 Thượng Hạng +20%
+                            </span>
+                          ) : isAboveLv ? (
                             <span className="text-[8.5px] font-black px-1 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 leading-none">
                               🔒 Lv.{itemLv}
                             </span>

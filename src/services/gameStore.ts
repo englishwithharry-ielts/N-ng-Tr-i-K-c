@@ -1,5 +1,18 @@
-import { UserProfile, SoilPlot, FarmAnimal, InventoryItem, Friend, MarketListing, Mission, Achievement, CareEventType, PondFish, PondDecorState, PondDecorId, FishingStats, FishingCatchResult, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, PetProgressEntry, PetGrowthStage, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemPayload, FarmLogEntry, ActiveTab } from '../types/game';
-import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, ORDER_CUSTOMERS, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS, getAnimalMaxHarvests, calculateAnimalSellPrice, FACTORY_LEVELS_CONFIG, getFactoryLevelConfig, getRecipeStageDurations } from '../data/gameConfig';
+import { UserProfile, SoilPlot, FarmAnimal, InventoryItem, Friend, MarketListing, Mission, Achievement, CareEventType, PondFish, PondDecorState, PondDecorId, FishingStats, FishingCatchResult, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, PetProgressEntry, PetGrowthStage, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemStatus, MailItemPayload, FarmLogEntry, ActiveTab, StepStarRating, TeamMemberEntry, ActiveMiniEvent, EventHistoryEntry, ActiveEventBuffs, MiniEventType, WeekendOrderGoal, WeekendTeamLeaderboardEntry, ShowcaseEntry, WeeklyEventConfig } from '../types/game';
+import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, ORDER_CUSTOMERS, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS, getAnimalMaxHarvests, calculateAnimalSellPrice, FACTORY_LEVELS_CONFIG, getFactoryLevelConfig, getRecipeStageDurations, getRecipeSteps } from '../data/gameConfig';
+import {
+  getWeekInfo,
+  isWeekendTime,
+  getActiveWeeklyEvents,
+  isWeeklyEventActive,
+  getWeeklyHarvestTheme,
+  getWeeklyCoopOrder,
+  generateTeamCode,
+  createSampleTeamMembers,
+  getSampleTeamLeaderboard,
+  getSampleShowcaseEntries,
+  rollRandomMiniEvent,
+} from '../data/eventsConfig';
 import { HOUSE_FURNITURE_CONFIG, HOUSE_ROOMS_CONFIG, createDefaultHouseDecorState } from '../data/houseDecorConfig';
 import { FORAGE_SPOTS } from '../data/openWorldConfig';
 import { DEFAULT_AVATAR_CONFIG, normalizeAvatarConfig } from '../data/avatarConfig';
@@ -40,6 +53,8 @@ import {
   fetchMailboxFromCloud,
   sendMailToCloud,
   updateMailStatusInCloud,
+  normalizeMailType,
+  normalizeMailStatus,
 } from './cloudSync';
 
 const LEGACY_STORAGE_KEY = 'nong_trai_ky_uc_save_v1';
@@ -118,6 +133,18 @@ export interface GameState {
   mailbox: MailItem[];
   farmLogs: FarmLogEntry[];
   sentFriendRequestIds: string[];
+  teamId?: string | null;
+  teamName?: string | null;
+  teamMembers?: TeamMemberEntry[];
+  weekendContribution?: number;
+  weekendOrderWeekKey?: string | null;
+  weekendOrderProgress?: number;
+  eventPoints?: number;
+  eventWeekOffset?: number;
+  votedShowcaseIds?: string[];
+  activeMiniEvent?: ActiveMiniEvent | null;
+  nextMiniEventAt?: number | null;
+  eventHistory?: EventHistoryEntry[];
   lastSaved: number;
 }
 
@@ -598,12 +625,30 @@ export class GameStore {
     } else {
       this.state.factoryQueue = this.state.factoryQueue.map((j, idx) => {
         const isReady = Boolean(j.readyToCollect || j.currentStep === 'pack_ready');
+        const recipe = PROCESSING_RECIPES.find(r => r.id === j.recipeId);
+        const totalSteps = recipe ? getRecipeSteps(recipe).length : 3;
+        const legacyIdx =
+          typeof j.activeStepIndex === 'number'
+            ? j.activeStepIndex
+            : isReady
+            ? totalSteps
+            : j.currentStep === 'cook_game' || j.currentStep === 'cook_wait'
+            ? Math.max(0, totalSteps - 1)
+            : 0;
+        const legacyWaiting =
+          typeof j.isWaitingStep === 'boolean'
+            ? j.isWaitingStep
+            : j.currentStep === 'prep_wait' || j.currentStep === 'cook_wait';
         return {
           ...j,
           slotIndex: typeof j.slotIndex === 'number' ? j.slotIndex : idx,
           currentStep: j.currentStep ?? (isReady ? 'pack_ready' : 'cook_wait'),
           stepEndTime: j.stepEndTime !== undefined ? j.stepEndTime : isReady ? null : j.readyAt,
           readyToCollect: isReady,
+          activeStepIndex: legacyIdx,
+          stepScores: Array.isArray(j.stepScores) ? j.stepScores : [],
+          isWaitingStep: legacyWaiting,
+          isPremiumQuality: Boolean(j.isPremiumQuality ?? j.cookPerfect),
         };
       });
     }
@@ -816,6 +861,36 @@ export class GameStore {
     }
     if (!Array.isArray(this.state.sentFriendRequestIds)) {
       this.state.sentFriendRequestIds = [];
+    }
+    this.state.mailbox = this.state.mailbox.map(m => ({
+      ...m,
+      type: normalizeMailType(m.type),
+      status: normalizeMailStatus(m.status),
+    }));
+    this.processFriendAcceptedMails();
+
+    // Backfill Weekend Festival & Random Events fields
+    if (this.state.teamId === undefined) this.state.teamId = null;
+    if (this.state.teamName === undefined) this.state.teamName = null;
+    if (!Array.isArray(this.state.teamMembers)) this.state.teamMembers = [];
+    if (typeof this.state.weekendContribution !== 'number') this.state.weekendContribution = 0;
+    if (typeof this.state.weekendOrderProgress !== 'number') this.state.weekendOrderProgress = 0;
+    if (typeof this.state.eventPoints !== 'number') this.state.eventPoints = 0;
+    if (typeof this.state.eventWeekOffset !== 'number') this.state.eventWeekOffset = 0;
+    if (!Array.isArray(this.state.votedShowcaseIds)) this.state.votedShowcaseIds = [];
+    if (!Array.isArray(this.state.eventHistory)) this.state.eventHistory = [];
+    const curWeekKey = getWeekInfo(Date.now(), this.state.eventWeekOffset ?? 0).weekKey;
+    if (this.state.weekendOrderWeekKey !== curWeekKey) {
+      this.state.weekendOrderWeekKey = curWeekKey;
+      this.state.weekendOrderProgress = 0;
+      this.state.votedShowcaseIds = [];
+    }
+    if (this.state.activeMiniEvent && Date.now() >= this.state.activeMiniEvent.endsAt) {
+      this.state.activeMiniEvent = null;
+    }
+    if (!this.state.nextMiniEventAt || this.state.nextMiniEventAt < Date.now() - 60000) {
+      // Schedule first surprise mini-event nicely between 45s and 2.5 minutes after login
+      this.state.nextMiniEventAt = Date.now() + (45 + Math.floor(Math.random() * 90)) * 1000;
     }
 
     this.syncOwnedToCollection();
@@ -1154,6 +1229,7 @@ export class GameStore {
     rewardXp: number;
     rewardGems: number;
     batchRefreshed?: boolean;
+    hasPremiumBonus?: boolean;
     reason?: string;
   } {
     const orders = this.state.dailyOrders ?? [];
@@ -1167,8 +1243,9 @@ export class GameStore {
       }
     }
 
-    // Deduct required items cleanly
+    // Deduct required items cleanly (detect if any Thượng Hạng product was delivered)
     let totalSoldUnits = 0;
+    let hasPremiumBonus = false;
     for (const req of order.items) {
       let remaining = req.quantity;
       totalSoldUnits += req.quantity;
@@ -1176,6 +1253,9 @@ export class GameStore {
         if (remaining <= 0) break;
         if (invItem.type === req.itemType && (invItem.itemId === req.itemId || invItem.name === req.name)) {
           const take = Math.min(invItem.quantity, remaining);
+          if (take > 0 && invItem.quality === 'premium') {
+            hasPremiumBonus = true;
+          }
           invItem.quantity -= take;
           remaining -= take;
         }
@@ -1183,13 +1263,18 @@ export class GameStore {
     }
     this.state.inventory = this.state.inventory.filter(i => i.quantity > 0);
 
-    // Reward Coins + XP + Gems bonus
+    // Reward Coins + XP + Gems bonus (+20% Gold & +20% XP when Thượng Hạng product included)
+    const eventBuffs = this.getActiveEventBuffs();
+    const qualityMult = hasPremiumBonus ? 1.2 : 1;
+    const rewardCoins = Math.round(order.rewardCoins * qualityMult);
+    const rewardXp = Math.round(order.rewardXp * qualityMult * eventBuffs.orderXpMult);
     const rewardGems = order.rewardGems ?? 0;
-    this.state.profile.coins += order.rewardCoins;
+    this.state.profile.coins += rewardCoins;
     if (rewardGems > 0) {
       this.state.profile.gems += rewardGems;
     }
-    this.addXp(order.rewardXp);
+    this.addXp(rewardXp);
+    this.state.eventPoints = (this.state.eventPoints ?? 0) + 10;
     this.updateMissionProgress('sell', totalSoldUnits);
     this.updateAchievementProgress('a1', this.state.profile.coins);
 
@@ -1210,10 +1295,11 @@ export class GameStore {
     return {
       ok: true,
       customerName: order.customerName,
-      rewardCoins: order.rewardCoins,
-      rewardXp: order.rewardXp,
+      rewardCoins,
+      rewardXp,
       rewardGems,
       batchRefreshed,
+      hasPremiumBonus,
     };
   }
 
@@ -1452,7 +1538,7 @@ export class GameStore {
     this.lastTickAt = now;
     if (dtSec <= 0) return;
 
-    let changed = false;
+    let changed = this.tickMiniEvents(now);
     const shouldRollEvents = now - this.lastEventRollAt >= 12000;
     if (shouldRollEvents) {
       this.lastEventRollAt = now;
@@ -1477,8 +1563,9 @@ export class GameStore {
       const effectiveTime = getEffectiveGrowthTime(crop.growthTime, plot.soilTier);
       const growthBoostPct = this.getPetSkillBonus('crop_growth_speed_pct');
       const petSpeedMult = growthBoostPct > 0 ? 1 / Math.max(0.5, 1 - growthBoostPct / 100) : 1;
+      const rainSpeedMult = this.state.activeMiniEvent?.type === 'lucky_rain' && now < this.state.activeMiniEvent.endsAt ? 1.3 : 1;
       // Growth rate slows to 20% while any care event is active
-      const speed = (plot.careEvent || !plot.watered ? 0.2 : 1) * petSpeedMult;
+      const speed = (plot.careEvent || !plot.watered ? 0.2 : 1) * petSpeedMult * rainSpeedMult;
       const prevElapsed = plot.growthElapsed ?? 0;
       const nextElapsed = Math.min(effectiveTime, prevElapsed + dtSec * speed);
       plot.growthElapsed = nextElapsed;
@@ -1726,7 +1813,18 @@ export class GameStore {
     const count = baseCount + tierCfg.yieldBonus; // Black soil grants +1 extra (+25%+)
     const baseXp = Math.round(cropConfig.xpReward * tierCfg.xpMultiplier);
     const xpPct = this.getPetSkillBonus('harvest_xp_pct');
-    const xpReward = Math.round(baseXp * (1 + xpPct / 100));
+    const eventBuffs = this.getActiveEventBuffs();
+    const harvestTheme = this.getWeeklyHarvestTheme();
+    const isThemeCrop =
+      isWeeklyEventActive('harvest_king', Date.now(), this.state.eventWeekOffset ?? 0) &&
+      harvestTheme.id === cropConfig.id;
+    const themeXpMult = isThemeCrop ? 1.25 : 1;
+    const xpReward = Math.round(baseXp * (1 + xpPct / 100) * eventBuffs.harvestXpMult * themeXpMult);
+    if (isThemeCrop) {
+      this.state.eventPoints = (this.state.eventPoints ?? 0) + count * 3;
+    } else {
+      this.state.eventPoints = (this.state.eventPoints ?? 0) + 1;
+    }
     const gemBonusPct = this.getPetSkillBonus('gem_drop_pct');
     if (gemBonusPct > 0 && Math.random() < (gemBonusPct / 100) * 0.22) {
       this.state.profile.gems += 1;
@@ -1827,7 +1925,15 @@ export class GameStore {
 
       const tierCfg = SOIL_TIERS_CONFIG[plot.soilTier ?? 'normal'];
       const count = Math.floor(Math.random() * 2) + 2 + tierCfg.yieldBonus;
-      const xpReward = Math.round(cropConfig.xpReward * tierCfg.xpMultiplier);
+      const eventBuffs = this.getActiveEventBuffs();
+      const harvestTheme = this.getWeeklyHarvestTheme();
+      const isThemeCrop =
+        isWeeklyEventActive('harvest_king', Date.now(), this.state.eventWeekOffset ?? 0) &&
+        harvestTheme.id === cropConfig.id;
+      const xpReward = Math.round(
+        cropConfig.xpReward * tierCfg.xpMultiplier * eventBuffs.harvestXpMult * (isThemeCrop ? 1.25 : 1)
+      );
+      this.state.eventPoints = (this.state.eventPoints ?? 0) + (isThemeCrop ? count * 3 : 1);
 
       const existing = this.state.inventory.find(i => i.type === 'crop' && i.itemId === cropConfig.id);
       if (existing) {
@@ -2085,7 +2191,8 @@ export class GameStore {
       });
     }
 
-    this.addXp(config.xpReward);
+    const eventBuffs = this.getActiveEventBuffs();
+    this.addXp(Math.round(config.xpReward * eventBuffs.animalXpMult));
 
     const maxHarvests = animal.maxHarvests ?? getAnimalMaxHarvests(animal.animalId);
     const nextHarvestCount = (animal.harvestCount ?? 0) + 1;
@@ -2234,7 +2341,9 @@ export class GameStore {
       const recipe = PROCESSING_RECIPES.find(r => r.id === item.itemId || r.name === item.name);
       if (prod) return prod.produceSellPrice;
       if (fish) return fish.sellPrice;
-      if (recipe) return recipe.sellPrice;
+      if (recipe) {
+        return item.quality === 'premium' ? Math.round(recipe.sellPrice * 1.2) : recipe.sellPrice;
+      }
     } else if (item.type === 'seed') {
       const seed = CROPS_CONFIG.find(c => c.id === item.itemId);
       if (seed) return Math.floor(seed.seedPrice / 2);
@@ -2247,7 +2356,8 @@ export class GameStore {
     if (!item || item.quantity < quantity || quantity <= 0) return 0;
 
     const unitPrice = this.getInventoryItemUnitPrice(item);
-    const goldMult = 1 + this.getPetSkillBonus('sell_gold_pct') / 100;
+    const eventBuffs = this.getActiveEventBuffs();
+    const goldMult = (1 + this.getPetSkillBonus('sell_gold_pct') / 100) * eventBuffs.sellGoldMult;
     const totalCoins = Math.round(unitPrice * quantity * goldMult);
     item.quantity -= quantity;
     if (item.quantity <= 0) {
@@ -2266,7 +2376,8 @@ export class GameStore {
     const targets = this.state.inventory.filter(i => i.type === type && i.quantity > 0);
     if (targets.length === 0) return { totalCoins: 0, totalUnits: 0, typesCount: 0 };
 
-    const goldMult = 1 + this.getPetSkillBonus('sell_gold_pct') / 100;
+    const eventBuffs = this.getActiveEventBuffs();
+    const goldMult = (1 + this.getPetSkillBonus('sell_gold_pct') / 100) * eventBuffs.sellGoldMult;
     let totalCoins = 0;
     let totalUnits = 0;
     for (const item of targets) {
@@ -2576,8 +2687,9 @@ export class GameStore {
 
     const now = Date.now();
     const roll = Math.random();
-    const rarePetPct = this.getPetSkillBonus('fishing_rare_pct');
-    const fishXpMult = 1 + this.getPetSkillBonus('fishing_xp_pct') / 100;
+    const eventBuffs = this.getActiveEventBuffs();
+    const rarePetPct = this.getPetSkillBonus('fishing_rare_pct') + eventBuffs.fishRareBoostPct;
+    const fishXpMult = (1 + this.getPetSkillBonus('fishing_xp_pct') / 100) * eventBuffs.fishXpMult;
     const gemPetBonus = this.getPetSkillBonus('gem_drop_pct') / 100;
     const unownedDecors = POND_DECOR_CONFIG.filter(d => !this.state.pondDecor.ownedIds.includes(d.id));
     const decorChance = unownedDecors.length > 0 ? (baitType === 'premium' ? (isCrit ? 0.18 : 0.1) : (isCrit ? 0.08 : 0.03)) + rarePetPct / 500 : 0;
@@ -2737,7 +2849,10 @@ export class GameStore {
       }
     }
 
-    const goldMult = 1 + this.getPetSkillBonus('sell_gold_pct') / 100;
+    const eventBuffs = this.getActiveEventBuffs();
+    const goldMult =
+      (1 + this.getPetSkillBonus('sell_gold_pct') / 100) *
+      (1 + eventBuffs.fishWeightBonusPct / 100);
     const fishSaleCoins = Math.round(cfg.sellPrice * goldMult);
 
     this.state.fishPond = this.state.fishPond.filter(f => f.id !== fishInstanceId);
@@ -2790,10 +2905,12 @@ export class GameStore {
     plot.careEvent = null;
     plot.watered = true;
 
-    const xp = 10;
-    const coins = 15;
+    const eventBuffs = this.getActiveEventBuffs();
+    const xp = Math.round(10 * eventBuffs.friendHelpXpMult);
+    const coins = Math.round(15 * eventBuffs.friendHelpCoinMult);
     this.addXp(xp);
     this.state.profile.coins += coins;
+    this.state.eventPoints = (this.state.eventPoints ?? 0) + 4;
     this.updateAchievementProgress('a1', this.state.profile.coins);
 
     const friend = this.state.friends.find(f => f.uid === friendUid);
@@ -3555,17 +3672,40 @@ export class GameStore {
     }
     let changed = false;
     this.state.factoryQueue.forEach(job => {
-      if (job.currentStep === 'prep_wait' && job.stepEndTime && now >= job.stepEndTime) {
-        job.currentStep = 'cook_game';
+      const recipe = PROCESSING_RECIPES.find(r => r.id === job.recipeId);
+      const totalSteps = recipe ? getRecipeSteps(recipe).length : 3;
+
+      if (job.isWaitingStep && job.stepEndTime && now >= job.stepEndTime) {
+        const nextIdx = (job.activeStepIndex ?? 0) + 1;
+        job.isWaitingStep = false;
+        job.stepEndTime = null;
+        if (nextIdx >= totalSteps) {
+          job.activeStepIndex = totalSteps;
+          job.currentStep = 'pack_ready';
+          job.readyToCollect = true;
+        } else {
+          job.activeStepIndex = nextIdx;
+          job.currentStep = nextIdx >= totalSteps - 1 ? 'cook_game' : 'prep_game';
+          job.readyToCollect = false;
+        }
+        changed = true;
+      } else if (job.currentStep === 'prep_wait' && job.stepEndTime && now >= job.stepEndTime) {
+        job.isWaitingStep = false;
+        job.activeStepIndex = Math.min(totalSteps - 1, (job.activeStepIndex ?? 0) + 1);
+        job.currentStep = job.activeStepIndex >= totalSteps - 1 ? 'cook_game' : 'prep_game';
         job.stepEndTime = null;
         job.readyToCollect = false;
         changed = true;
       } else if (job.currentStep === 'cook_wait' && job.stepEndTime && now >= job.stepEndTime) {
+        job.isWaitingStep = false;
+        job.activeStepIndex = totalSteps;
         job.currentStep = 'pack_ready';
         job.stepEndTime = null;
         job.readyToCollect = true;
         changed = true;
       } else if (!job.currentStep && !job.readyToCollect && now >= job.readyAt) {
+        job.isWaitingStep = false;
+        job.activeStepIndex = totalSteps;
         job.currentStep = 'pack_ready';
         job.stepEndTime = null;
         job.readyToCollect = true;
@@ -3625,7 +3765,10 @@ export class GameStore {
 
     const now = Date.now();
     const petMillSpeedPct = Math.min(30, this.getPetSkillBonus('mill_speed_pct'));
-    const totalSpeedPct = Math.min(60, factoryCfg.speedBonusPct + petMillSpeedPct);
+    const eventMillSpeedPct = this.getActiveEventBuffs().millSpeedBonusPct;
+    const totalSpeedPct = Math.min(60, factoryCfg.speedBonusPct + petMillSpeedPct + eventMillSpeedPct);
+    const steps = getRecipeSteps(recipe, totalSpeedPct);
+    const totalWaitSec = steps.reduce((sum, s) => sum + s.waitSeconds, 0);
     const { prepDurationSec, cookDurationSec } = getRecipeStageDurations(recipe, totalSpeedPct);
 
     const usedSlots = new Set(this.state.factoryQueue.map(j => j.slotIndex ?? 0));
@@ -3637,13 +3780,17 @@ export class GameStore {
       recipeId: recipe.id,
       slotIndex,
       startedAt: now,
-      readyAt: now + (prepDurationSec + cookDurationSec) * 1000,
+      readyAt: now + totalWaitSec * 1000,
       readyToCollect: false,
       currentStep: 'prep_game',
       stepEndTime: null,
-      prepDurationSec,
-      cookDurationSec,
+      prepDurationSec: steps[0]?.waitSeconds ?? prepDurationSec,
+      cookDurationSec: steps[steps.length - 1]?.waitSeconds ?? cookDurationSec,
       cookPerfect: false,
+      activeStepIndex: 0,
+      stepScores: [],
+      isWaitingStep: false,
+      isPremiumQuality: false,
     };
 
     this.state.factoryQueue = [...this.state.factoryQueue, job];
@@ -3652,18 +3799,82 @@ export class GameStore {
     return job;
   }
 
-  public completeFactoryPrep(jobId: string): { ok: boolean; waitSec: number } {
+  public completeFactoryStep(
+    jobId: string,
+    stepIndex: number,
+    stars: StepStarRating
+  ): {
+    ok: boolean;
+    waitSec: number;
+    bonusXp: number;
+    isFinalStep: boolean;
+    isPremiumQuality: boolean;
+    stepName?: string;
+  } {
     const job = (this.state.factoryQueue ?? []).find(j => j.id === jobId);
-    if (!job || job.currentStep !== 'prep_game') return { ok: false, waitSec: 0 };
+    if (!job || job.isWaitingStep || job.readyToCollect) {
+      return { ok: false, waitSec: 0, bonusXp: 0, isFinalStep: false, isPremiumQuality: false };
+    }
     const recipe = PROCESSING_RECIPES.find(r => r.id === job.recipeId);
-    const waitSec = job.prepDurationSec ?? (recipe ? Math.max(15, Math.min(30, Math.round(recipe.processTime * 0.35))) : 20);
+    if (!recipe) {
+      return { ok: false, waitSec: 0, bonusXp: 0, isFinalStep: false, isPremiumQuality: false };
+    }
+
+    const factoryCfg = getFactoryLevelConfig(this.state.factoryLevel ?? 1);
+    const petMillSpeedPct = Math.min(30, this.getPetSkillBonus('mill_speed_pct'));
+    const eventMillSpeedPct = this.getActiveEventBuffs().millSpeedBonusPct;
+    const totalSpeedPct = Math.min(60, factoryCfg.speedBonusPct + petMillSpeedPct + eventMillSpeedPct);
+    const steps = getRecipeSteps(recipe, totalSpeedPct);
+    const curIdx = job.activeStepIndex ?? 0;
+    if (stepIndex !== curIdx || curIdx >= steps.length) {
+      return { ok: false, waitSec: 0, bonusXp: 0, isFinalStep: false, isPremiumQuality: false };
+    }
+
+    const stepCfg = steps[curIdx];
+    const nextScores: StepStarRating[] = Array.isArray(job.stepScores) ? [...job.stepScores] : [];
+    nextScores[curIdx] = stars;
+    job.stepScores = nextScores;
+
+    const bonusXp = stars === 3 ? 12 : stars === 2 ? 6 : 2;
+    this.addXp(bonusXp);
+
     const now = Date.now();
-    job.currentStep = 'prep_wait';
+    const waitSec = stepCfg.waitSeconds;
+    const isFinalStep = curIdx >= steps.length - 1;
+    const perfectCount = nextScores.filter(s => s === 3).length;
+    const isPremiumQuality = isFinalStep ? perfectCount >= Math.ceil(steps.length / 2) : false;
+
+    job.isWaitingStep = true;
     job.stepEndTime = now + waitSec * 1000;
-    job.readyAt = now + (waitSec + (job.cookDurationSec ?? 45)) * 1000;
+    if (isFinalStep) {
+      job.isPremiumQuality = isPremiumQuality;
+      job.cookPerfect = isPremiumQuality;
+      job.currentStep = 'cook_wait';
+      job.readyAt = job.stepEndTime;
+    } else {
+      const remainingFutureWait = steps.slice(curIdx + 1).reduce((s, x) => s + x.waitSeconds, 0);
+      job.currentStep = 'prep_wait';
+      job.prepDurationSec = waitSec;
+      job.readyAt = now + (waitSec + remainingFutureWait) * 1000;
+    }
+
     this.state.processingJob = this.state.factoryQueue[0] ?? null;
     this.save(true);
-    return { ok: true, waitSec };
+    return {
+      ok: true,
+      waitSec,
+      bonusXp,
+      isFinalStep,
+      isPremiumQuality,
+      stepName: stepCfg.stepName,
+    };
+  }
+
+  public completeFactoryPrep(jobId: string): { ok: boolean; waitSec: number } {
+    const job = (this.state.factoryQueue ?? []).find(j => j.id === jobId);
+    if (!job) return { ok: false, waitSec: 0 };
+    const res = this.completeFactoryStep(jobId, job.activeStepIndex ?? 0, 2);
+    return { ok: res.ok, waitSec: res.waitSec };
   }
 
   public completeFactoryCook(
@@ -3671,19 +3882,9 @@ export class GameStore {
     perfect: boolean
   ): { ok: boolean; waitSec: number; bonusXp: number } {
     const job = (this.state.factoryQueue ?? []).find(j => j.id === jobId);
-    if (!job || job.currentStep !== 'cook_game') return { ok: false, waitSec: 0, bonusXp: 0 };
-    const recipe = PROCESSING_RECIPES.find(r => r.id === job.recipeId);
-    const waitSec = job.cookDurationSec ?? (recipe ? Math.max(30, Math.min(90, recipe.processTime)) : 45);
-    const now = Date.now();
-    job.currentStep = 'cook_wait';
-    job.cookPerfect = Boolean(perfect);
-    job.stepEndTime = now + waitSec * 1000;
-    job.readyAt = job.stepEndTime;
-    const bonusXp = perfect ? 10 : 0;
-    if (bonusXp > 0) this.addXp(bonusXp);
-    this.state.processingJob = this.state.factoryQueue[0] ?? null;
-    this.save(true);
-    return { ok: true, waitSec, bonusXp };
+    if (!job) return { ok: false, waitSec: 0, bonusXp: 0 };
+    const res = this.completeFactoryStep(jobId, job.activeStepIndex ?? 0, perfect ? 3 : 1);
+    return { ok: res.ok, waitSec: res.waitSec, bonusXp: res.bonusXp };
   }
 
   public collectProcessingJobById(
@@ -3703,7 +3904,11 @@ export class GameStore {
     const idx = queue.findIndex(j => j.id === jobId);
     if (idx === -1) return null;
     const job = queue[idx];
-    const ready = job.readyToCollect || job.currentStep === 'pack_ready' || (job.currentStep === 'cook_wait' && job.stepEndTime && Date.now() >= job.stepEndTime);
+    const ready =
+      job.readyToCollect ||
+      job.currentStep === 'pack_ready' ||
+      (job.isWaitingStep && job.stepEndTime && Date.now() >= job.stepEndTime && job.currentStep === 'cook_wait') ||
+      (job.currentStep === 'cook_wait' && job.stepEndTime && Date.now() >= job.stepEndTime);
     if (!ready) return null;
 
     const recipe = PROCESSING_RECIPES.find(r => r.id === job.recipeId);
@@ -3712,8 +3917,9 @@ export class GameStore {
     const factoryCfg = getFactoryLevelConfig(this.state.factoryLevel ?? 1);
     const isDouble = factoryCfg.doubleChancePct > 0 && Math.random() * 100 < factoryCfg.doubleChancePct;
     const count = isDouble ? 2 : 1;
-    const isPerfect = Boolean(job.cookPerfect);
-    const xpReward = Math.round(recipe.xpReward * (isPerfect ? 1.2 : 1)) * count;
+    const isPremium = Boolean(job.isPremiumQuality || job.cookPerfect);
+    const qualityMult = isPremium ? 1.2 : 1;
+    const xpReward = Math.round(recipe.xpReward * qualityMult) * count;
 
     this.state.factoryQueue = queue.filter((_, i) => i !== idx);
     this.state.processingJob = this.state.factoryQueue[0] ?? null;
@@ -3721,44 +3927,50 @@ export class GameStore {
 
     if (sellImmediately) {
       const goldMult = 1 + this.getPetSkillBonus('sell_gold_pct') / 100;
-      const qualityMult = isPerfect ? 1.1 : 1;
       const saleCoins = Math.round(recipe.sellPrice * count * goldMult * qualityMult);
       this.state.profile.coins += saleCoins;
       this.updateMissionProgress('sell', count);
       this.updateAchievementProgress('a1', this.state.profile.coins);
       this.save(true);
       return {
-        name: recipe.name,
+        name: isPremium ? `${recipe.name} (Thượng Hạng)` : recipe.name,
         icon: recipe.icon,
         count,
         isDouble,
-        isPerfect,
+        isPerfect: isPremium,
         xp: xpReward,
         coins: saleCoins,
         sold: true,
       };
     }
 
-    const existing = this.state.inventory.find(i => i.type === 'product' && i.itemId === recipe.id);
+    const targetQuality = isPremium ? 'premium' : 'normal';
+    const existing = this.state.inventory.find(
+      i =>
+        i.type === 'product' &&
+        i.itemId === recipe.id &&
+        (i.quality ?? 'normal') === targetQuality
+    );
     if (existing) {
       existing.quantity += count;
     } else {
       this.state.inventory.push({
-        id: `craft_${recipe.id}_${Date.now()}`,
+        id: `craft_${recipe.id}_${targetQuality}_${Date.now()}`,
         type: 'product',
         itemId: recipe.id,
-        name: recipe.name,
+        name: isPremium ? `${recipe.name} (Thượng Hạng)` : recipe.name,
         icon: recipe.icon,
         quantity: count,
+        quality: targetQuality,
       });
     }
     this.save(true);
     return {
-      name: recipe.name,
+      name: isPremium ? `${recipe.name} (Thượng Hạng)` : recipe.name,
       icon: recipe.icon,
       count,
       isDouble,
-      isPerfect,
+      isPerfect: isPremium,
       xp: xpReward,
       coins: 0,
       sold: false,
@@ -3867,32 +4079,114 @@ export class GameStore {
   }
 
   public getPendingRequestsCount(): number {
-    return (this.state.mailbox ?? []).filter(
-      m =>
-        (m.type === 'friend_request' || m.type === 'quest_invite') &&
-        m.status !== 'accepted' &&
-        m.status !== 'declined'
-    ).length;
+    return (this.state.mailbox ?? []).filter(m => {
+      const t = normalizeMailType(m.type);
+      const s = normalizeMailStatus(m.status);
+      return (t === 'friend_request' || t === 'quest_invite') && s !== 'accepted' && s !== 'declined';
+    }).length;
+  }
+
+  private processFriendAcceptedMails(): boolean {
+    const myIdKey = this.getCurrentUserId().trim().toLowerCase();
+    const mailbox = this.state.mailbox ?? [];
+    let added = false;
+    const nextFriends = [...(this.state.friends ?? [])];
+    const nextSent = [...(this.state.sentFriendRequestIds ?? [])];
+
+    for (const m of mailbox) {
+      if (normalizeMailType(m.type) !== 'friend_accepted') continue;
+      const fromId = String(m.fromId ?? '').trim();
+      const fromKey = fromId.toLowerCase();
+      if (!fromId || fromKey === myIdKey) continue;
+
+      const exists = nextFriends.some(
+        f => String(f.userId || f.uid || '').trim().toLowerCase() === fromKey
+      );
+      if (!exists) {
+        nextFriends.unshift({
+          uid: fromId,
+          userId: fromId,
+          name: m.fromName || fromId,
+          level: Number(m.fromLevel) || 1,
+          avatar: m.fromAvatar || '🧑‍🌾',
+          avatarConfig: m.fromAvatarConfig,
+          lastActive: 'Vừa kết bạn',
+          isOnline: true,
+          helpedToday: false,
+        });
+        this.addFarmLog('friend', '🤝', `${m.fromName || fromId} đã đồng ý kết bạn với bạn!`);
+        added = true;
+      }
+
+      const sentIdx = nextSent.findIndex(id => id.trim().toLowerCase() === fromKey);
+      if (sentIdx !== -1) {
+        nextSent.splice(sentIdx, 1);
+      }
+    }
+
+    if (added) {
+      this.state.friends = nextFriends;
+      this.state.sentFriendRequestIds = nextSent;
+    }
+    return added;
   }
 
   public async syncMailboxFromCloud(): Promise<void> {
     const myId = this.getCurrentUserId();
     const localIncoming = readLocalSharedMailbox(myId);
     const cloudList = this.isGuest ? null : await fetchMailboxFromCloud(myId);
-    const mergedMap = new Map((this.state.mailbox ?? []).map(m => [m.id, m]));
-    localIncoming.forEach(m => {
-      if (!mergedMap.has(m.id)) mergedMap.set(m.id, m);
-    });
+    const existingList = (this.state.mailbox ?? []).map(m => ({
+      ...m,
+      type: normalizeMailType(m.type),
+      status: normalizeMailStatus(m.status),
+    }));
+    const mergedMap = new Map<string, MailItem>(existingList.map(m => [m.id.trim(), m]));
+    let changed = false;
+
+    const mergeMail = (rawMail: MailItem) => {
+      const m: MailItem = {
+        ...rawMail,
+        id: rawMail.id.trim(),
+        fromId: String(rawMail.fromId ?? '').trim(),
+        toId: String(rawMail.toId ?? '').trim(),
+        type: normalizeMailType(rawMail.type),
+        status: normalizeMailStatus(rawMail.status),
+      };
+      const prev = mergedMap.get(m.id);
+      if (!prev) {
+        mergedMap.set(m.id, m);
+        changed = true;
+        return;
+      }
+      const prevDone = prev.status === 'accepted' || prev.status === 'declined';
+      const incomingDone = m.status === 'accepted' || m.status === 'declined';
+      if (!prevDone && incomingDone) {
+        mergedMap.set(m.id, { ...prev, status: m.status, type: m.type });
+        changed = true;
+      } else if (prev.type !== m.type) {
+        mergedMap.set(m.id, { ...prev, type: m.type });
+        changed = true;
+      }
+    };
+
+    localIncoming.forEach(mergeMail);
     if (cloudList) {
-      cloudList.forEach(m => {
-        if (!mergedMap.has(m.id)) mergedMap.set(m.id, m);
-      });
+      cloudList.forEach(mergeMail);
     }
+
     const next = Array.from(mergedMap.values())
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, 60);
-    if (next.length !== (this.state.mailbox ?? []).length || localIncoming.length > 0 || (cloudList && cloudList.length > 0)) {
+
+    if (changed || next.length !== existingList.length) {
       this.state.mailbox = next;
+    }
+
+    const friendsAdded = this.processFriendAcceptedMails();
+    if (friendsAdded) {
+      this.save(true);
+      void this.flushCloudSave(false);
+    } else if (changed || next.length !== existingList.length) {
       this.save(false);
     }
   }
@@ -3990,34 +4284,54 @@ export class GameStore {
   }
 
   public acceptFriendRequest(mailId: string): { ok: boolean; friendName?: string } {
-    const mail = this.state.mailbox.find(m => m.id === mailId && m.type === 'friend_request');
+    const targetId = mailId.trim();
+    const mail = (this.state.mailbox ?? []).find(
+      m => m.id.trim() === targetId && normalizeMailType(m.type) === 'friend_request'
+    );
     if (!mail) return { ok: false };
 
-    const myId = this.getCurrentUserId();
-    const exists = this.state.friends.some(
-      f => (f.userId || f.uid).toLowerCase() === mail.fromId.toLowerCase()
+    const myId = this.getCurrentUserId().trim();
+    const fromId = String(mail.fromId ?? '').trim();
+    const fromKey = fromId.toLowerCase();
+    const friendName = String(mail.fromName ?? '').trim() || fromId;
+    if (!fromId) return { ok: false };
+
+    const exists = (this.state.friends ?? []).some(
+      f => String(f.userId || f.uid || '').trim().toLowerCase() === fromKey
     );
     if (!exists) {
-      this.state.friends.unshift({
-        uid: mail.fromId,
-        userId: mail.fromId,
-        name: mail.fromName,
-        level: mail.fromLevel || 1,
-        avatar: mail.fromAvatar || '🧑‍🌾',
-        avatarConfig: mail.fromAvatarConfig,
-        lastActive: 'Vừa kết bạn',
-        isOnline: true,
-        helpedToday: false,
-      });
+      this.state.friends = [
+        {
+          uid: fromId,
+          userId: fromId,
+          name: friendName,
+          level: Number(mail.fromLevel) || 1,
+          avatar: mail.fromAvatar || '🧑‍🌾',
+          avatarConfig: mail.fromAvatarConfig,
+          lastActive: 'Vừa kết bạn',
+          isOnline: true,
+          helpedToday: false,
+        },
+        ...(this.state.friends ?? []),
+      ];
     }
 
-    mail.status = 'accepted';
+    this.state.sentFriendRequestIds = (this.state.sentFriendRequestIds ?? []).filter(
+      id => id.trim().toLowerCase() !== fromKey
+    );
+
+    this.state.mailbox = (this.state.mailbox ?? []).map(m =>
+      m.id.trim() === targetId
+        ? { ...m, type: 'friend_request' as const, status: 'accepted' as MailItemStatus }
+        : m
+    );
+
     updateLocalSharedMailStatus(myId, mail.id, 'accepted');
     if (!this.isGuest) {
       void updateMailStatusInCloud(mail.id, myId, 'accepted');
     }
 
-    // Notify sender with friendly confirmation mail
+    // Two-way sync: send friend_accepted mail back to sender so sender auto-adds recipient
     const confirmMail: MailItem = {
       id: `fack_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       fromId: myId,
@@ -4025,30 +4339,39 @@ export class GameStore {
       fromLevel: this.state.profile.level,
       fromAvatar: this.state.profile.avatar,
       fromAvatarConfig: this.state.avatarConfig,
-      toId: mail.fromId,
-      type: 'message',
+      toId: fromId,
+      type: 'friend_accepted',
       title: `${this.state.profile.name} đã đồng ý kết bạn!`,
       content: `Chúc mừng! Hai bạn đã trở thành bạn bè trong Nông Trại Ký Ức. Hãy ghé thăm vườn của nhau nhé!`,
       status: 'unread',
       createdAt: Date.now(),
     };
     this.dispatchMail(confirmMail);
-    this.addFarmLog('friend', '🤝', `Đã đồng ý kết bạn với ${mail.fromName} (${mail.fromId}).`);
-    this.save();
-    return { ok: true, friendName: mail.fromName };
+    this.addFarmLog('friend', '🤝', `Đã đồng ý kết bạn với ${friendName} (${fromId}).`);
+    this.save(true);
+    void this.flushCloudSave(false);
+    return { ok: true, friendName };
   }
 
   public declineFriendRequest(mailId: string): boolean {
-    const mail = this.state.mailbox.find(m => m.id === mailId && m.type === 'friend_request');
+    const targetId = mailId.trim();
+    const mail = (this.state.mailbox ?? []).find(
+      m => m.id.trim() === targetId && normalizeMailType(m.type) === 'friend_request'
+    );
     if (!mail) return false;
-    const myId = this.getCurrentUserId();
-    mail.status = 'declined';
+    const myId = this.getCurrentUserId().trim();
+    this.state.mailbox = (this.state.mailbox ?? []).map(m =>
+      m.id.trim() === targetId
+        ? { ...m, type: 'friend_request' as const, status: 'declined' as MailItemStatus }
+        : m
+    );
     updateLocalSharedMailStatus(myId, mail.id, 'declined');
     if (!this.isGuest) {
       void updateMailStatusInCloud(mail.id, myId, 'declined');
     }
     this.addFarmLog('friend', '✖️', `Đã từ chối lời mời kết bạn từ ${mail.fromName}.`);
-    this.save();
+    this.save(true);
+    void this.flushCloudSave(false);
     return true;
   }
 
@@ -4118,7 +4441,7 @@ export class GameStore {
     return { ok: true };
   }
 
-  public acceptQuestInvite(mailId: string): { ok: boolean; targetTab?: ActiveTab | 'orders'; bonusCoins?: number; bonusXp?: number } {
+  public acceptQuestInvite(mailId: string): { ok: boolean; targetTab?: ActiveTab | 'orders' | 'events'; bonusCoins?: number; bonusXp?: number; joinedTeamName?: string } {
     const mail = this.state.mailbox.find(m => m.id === mailId && m.type === 'quest_invite');
     if (!mail) return { ok: false };
     const myId = this.getCurrentUserId();
@@ -4128,6 +4451,13 @@ export class GameStore {
     if (!this.isGuest) {
       void updateMailStatusInCloud(mail.id, myId, 'accepted');
     }
+    let joinedTeamName: string | undefined;
+    if (mail.payload?.kind === 'team_invite' && mail.payload.teamId) {
+      const joinRes = this.joinWeekendTeam(mail.payload.teamId, mail.payload.teamName);
+      if (joinRes.ok) {
+        joinedTeamName = joinRes.teamName;
+      }
+    }
     const bonusCoins = alreadyDone ? 0 : 30;
     const bonusXp = alreadyDone ? 0 : 25;
     if (!alreadyDone) {
@@ -4136,7 +4466,7 @@ export class GameStore {
       this.addFarmLog('mail', '🤝', `Nhận lời mời "${mail.title}" từ ${mail.fromName} (+${bonusCoins} 🪙, +${bonusXp} XP).`);
     }
     this.save();
-    return { ok: true, targetTab: mail.payload?.targetTab, bonusCoins, bonusXp };
+    return { ok: true, targetTab: mail.payload?.targetTab, bonusCoins, bonusXp, joinedTeamName };
   }
 
   public markMailRead(mailId: string) {
@@ -4154,6 +4484,454 @@ export class GameStore {
   public deleteMail(mailId: string) {
     this.state.mailbox = (this.state.mailbox ?? []).filter(m => m.id !== mailId);
     this.save();
+  }
+
+  // --- Weekend Festival, Seeded Weekly Events & Random Mini-Events ---
+
+  public getWeekInfoData() {
+    return getWeekInfo(Date.now(), this.state.eventWeekOffset ?? 0);
+  }
+
+  public getActiveWeeklyEvents(): WeeklyEventConfig[] {
+    return getActiveWeeklyEvents(Date.now(), this.state.eventWeekOffset ?? 0);
+  }
+
+  public getWeeklyHarvestTheme() {
+    return getWeeklyHarvestTheme(Date.now(), this.state.eventWeekOffset ?? 0);
+  }
+
+  public getWeeklyCoopOrder(): WeekendOrderGoal {
+    const members = this.state.teamMembers ?? [];
+    const avgLevel =
+      members.length > 0
+        ? Math.max(1, Math.round(members.reduce((s, m) => s + (m.level || 1), 0) / members.length))
+        : Math.max(1, this.state.profile.level);
+    const curWeekKey = getWeekInfo(Date.now(), this.state.eventWeekOffset ?? 0).weekKey;
+    const progress = this.state.weekendOrderWeekKey === curWeekKey ? this.state.weekendOrderProgress ?? 0 : 0;
+    return getWeeklyCoopOrder(Date.now(), this.state.eventWeekOffset ?? 0, avgLevel, progress);
+  }
+
+  public getWeekendTeamLeaderboard(): WeekendTeamLeaderboardEntry[] {
+    const selfTeam = this.state.teamId
+      ? {
+          teamId: this.state.teamId,
+          teamName: this.state.teamName || 'Hợp Tác Xã',
+          score: (this.state.teamMembers ?? []).reduce((s, m) => s + (m.contribution || 0), 0),
+          memberCount: Math.max(1, (this.state.teamMembers ?? []).length),
+        }
+      : null;
+    return getSampleTeamLeaderboard(selfTeam);
+  }
+
+  public getShowcaseEntries(): ShowcaseEntry[] {
+    const voted = new Set(this.state.votedShowcaseIds ?? []);
+    return getSampleShowcaseEntries().map(entry => ({
+      ...entry,
+      votes: entry.votes + (voted.has(entry.id) ? 1 : 0),
+    }));
+  }
+
+  public getActiveEventBuffs(): ActiveEventBuffs {
+    const now = Date.now();
+    const offset = this.state.eventWeekOffset ?? 0;
+    const weekend = isWeekendTime(now);
+    const weekly = getActiveWeeklyEvents(now, offset);
+    const weeklyIds = new Set(weekly.map(e => e.id));
+    const mini = this.state.activeMiniEvent && now < this.state.activeMiniEvent.endsAt ? this.state.activeMiniEvent : null;
+
+    let friendHelpXpMult = weekend ? 1.5 : 1;
+    let friendHelpCoinMult = 1;
+    let sellGoldMult = 1;
+    let harvestXpMult = 1;
+    let animalXpMult = 1;
+    let fishXpMult = 1;
+    let fishRareBoostPct = weekend ? 35 : 0;
+    let fishWeightBonusPct = weekend ? 20 : 0;
+    let millSpeedBonusPct = 0;
+    let orderXpMult = 1;
+    let cropGrowthBonusPct = 0;
+    const labels: string[] = [];
+
+    if (weekend) {
+      labels.push('Cuối tuần: x1.5 XP giúp bạn · +35% cá hiếm');
+    }
+    if (weeklyIds.has('harvest_king')) {
+      labels.push(`Vua Thu Hoạch: ${getWeeklyHarvestTheme(now, offset).icon} +25% XP`);
+    }
+    if (weeklyIds.has('harbor_angler')) {
+      fishRareBoostPct += 35;
+      fishWeightBonusPct += 25;
+      labels.push('Cần Thủ: +35% cá hiếm & +25% giá trị cá');
+    }
+    if (weeklyIds.has('night_market')) {
+      sellGoldMult = Math.max(sellGoldMult, 1.5);
+      friendHelpXpMult = Math.max(friendHelpXpMult, 1.5);
+      friendHelpCoinMult = Math.max(friendHelpCoinMult, 1.5);
+      labels.push('Chợ Phiên: x1.5 Vàng bán & giúp bạn');
+    }
+    if (weeklyIds.has('mill_festival')) {
+      millSpeedBonusPct += 30;
+      orderXpMult = Math.max(orderXpMult, 1.25);
+      labels.push('Nhà Máy: -30% thời gian · +25% XP đơn hàng');
+    }
+    if (weeklyIds.has('coop_fair')) {
+      labels.push('Hội Chợ HTX: Mở đơn hàng nhóm 3–5 người');
+    }
+    if (weeklyIds.has('home_showcase')) {
+      labels.push('Khoe Nhà/Vườn: Bình chọn nhận Vàng & XP');
+    }
+
+    if (mini) {
+      if (mini.type === 'lucky_rain') {
+        cropGrowthBonusPct += 30;
+        labels.push('🌧️ Mưa Rào: Cây lớn nhanh +30%');
+      } else if (mini.type === 'butterfly_rainbow') {
+        harvestXpMult *= 1.3;
+        animalXpMult *= 1.3;
+        fishXpMult *= 1.3;
+        labels.push('🌈 Cầu Vồng: +30% XP');
+      } else if (mini.type === 'sacred_fish') {
+        fishRareBoostPct += 50;
+        labels.push('🐋 Cá Thần: +50% cá hiếm');
+      } else if (mini.type === 'mystery_merchant') {
+        labels.push(`🧳 Thương Lái: ${mini.merchantCropIcon ?? ''} x${mini.merchantMult ?? 1.5}`);
+      }
+    }
+
+    return {
+      isWeekend: weekend,
+      friendHelpXpMult,
+      friendHelpCoinMult,
+      sellGoldMult,
+      harvestXpMult,
+      animalXpMult,
+      fishXpMult,
+      fishRareBoostPct,
+      fishWeightBonusPct,
+      millSpeedBonusPct,
+      orderXpMult,
+      cropGrowthBonusPct,
+      labels,
+    };
+  }
+
+  public createWeekendTeam(teamName: string): { ok: boolean; teamId?: string; teamName?: string; reason?: string } {
+    const clean = teamName.trim().slice(0, 28);
+    if (clean.length < 2) {
+      return { ok: false, reason: 'Tên nhóm cần ít nhất 2 ký tự!' };
+    }
+    const teamId = generateTeamCode();
+    const myId = this.getCurrentUserId();
+    const selfEntry: TeamMemberEntry = {
+      uid: myId,
+      name: this.state.profile.name,
+      avatar: this.state.profile.avatar,
+      level: this.state.profile.level,
+      contribution: this.state.weekendContribution ?? 0,
+      isSelf: true,
+    };
+    this.state.teamId = teamId;
+    this.state.teamName = clean;
+    this.state.teamMembers = createSampleTeamMembers(selfEntry);
+    this.addFarmLog('event', '🎪', `Đã thành lập Hợp Tác Xã "${clean}" (Mã: ${teamId}).`);
+    this.save(true);
+    return { ok: true, teamId, teamName: clean };
+  }
+
+  public joinWeekendTeam(code: string, customName?: string): { ok: boolean; teamId?: string; teamName?: string; reason?: string } {
+    const cleanCode = code.trim().toUpperCase();
+    if (cleanCode.length < 4) {
+      return { ok: false, reason: 'Mã nhóm chưa hợp lệ (VD: HTX-SEN1)!' };
+    }
+    const myId = this.getCurrentUserId();
+    const leaderboardMatch = getSampleTeamLeaderboard(null).find(t => t.teamId === cleanCode);
+    const resolvedName = customName?.trim() || leaderboardMatch?.teamName || `Tổ Đội ${cleanCode.replace(/^HTX-/, '')}`;
+    const selfEntry: TeamMemberEntry = {
+      uid: myId,
+      name: this.state.profile.name,
+      avatar: this.state.profile.avatar,
+      level: this.state.profile.level,
+      contribution: this.state.weekendContribution ?? 0,
+      isSelf: true,
+    };
+    this.state.teamId = cleanCode;
+    this.state.teamName = resolvedName;
+    this.state.teamMembers = createSampleTeamMembers(selfEntry);
+    this.addFarmLog('event', '🤝', `Đã gia nhập Hợp Tác Xã "${resolvedName}" (${cleanCode}).`);
+    this.save(true);
+    return { ok: true, teamId: cleanCode, teamName: resolvedName };
+  }
+
+  public leaveWeekendTeam() {
+    if (!this.state.teamId) return;
+    const oldName = this.state.teamName || this.state.teamId;
+    this.state.teamId = null;
+    this.state.teamName = null;
+    this.state.teamMembers = [];
+    this.addFarmLog('event', '👋', `Đã rời nhóm "${oldName}".`);
+    this.save(true);
+  }
+
+  public contributeToWeekendOrder(qty: number = 1): {
+    ok: boolean;
+    coins: number;
+    xp: number;
+    addedQty: number;
+    completedOrder: boolean;
+    reason?: string;
+  } {
+    if (!this.state.teamId) {
+      return { ok: false, coins: 0, xp: 0, addedQty: 0, completedOrder: false, reason: 'Hãy tạo hoặc tham gia 1 nhóm trước khi đóng góp!' };
+    }
+    const order = this.getWeeklyCoopOrder();
+    if (order.currentQty >= order.targetQty) {
+      return { ok: false, coins: 0, xp: 0, addedQty: 0, completedOrder: true, reason: 'Nhóm đã hoàn thành đơn hàng tuần này rồi!' };
+    }
+    const available = this.getIngredientCount(order.itemType, order.itemId, order.itemName);
+    const donateQty = Math.min(Math.max(1, qty), available, order.targetQty - order.currentQty);
+    if (available <= 0 || donateQty <= 0) {
+      return { ok: false, coins: 0, xp: 0, addedQty: 0, completedOrder: false, reason: `Bạn chưa có ${order.itemName} trong Túi đồ để đóng góp!` };
+    }
+
+    this.consumeIngredient(order.itemType, order.itemId, order.itemName, donateQty);
+
+    const curWeekKey = this.getWeekInfoData().weekKey;
+    this.state.weekendOrderWeekKey = curWeekKey;
+    const nextProgress = Math.min(order.targetQty, (this.state.weekendOrderProgress ?? 0) + donateQty);
+    this.state.weekendOrderProgress = nextProgress;
+
+    const pointsAdded = donateQty * 10;
+    this.state.weekendContribution = (this.state.weekendContribution ?? 0) + pointsAdded;
+    this.state.eventPoints = (this.state.eventPoints ?? 0) + pointsAdded;
+
+    const myId = this.getCurrentUserId();
+    const members = [...(this.state.teamMembers ?? [])];
+    const selfIdx = members.findIndex(m => m.isSelf || m.uid === myId);
+    if (selfIdx >= 0) {
+      members[selfIdx] = {
+        ...members[selfIdx],
+        level: this.state.profile.level,
+        contribution: (members[selfIdx].contribution || 0) + pointsAdded,
+      };
+    } else {
+      members.unshift({
+        uid: myId,
+        name: this.state.profile.name,
+        avatar: this.state.profile.avatar,
+        level: this.state.profile.level,
+        contribution: pointsAdded,
+        isSelf: true,
+      });
+    }
+    this.state.teamMembers = members;
+
+    const coins = order.rewardCoinsPerUnit * donateQty;
+    const xp = order.rewardXpPerUnit * donateQty;
+    const completedOrder = nextProgress >= order.targetQty;
+    const bonusCoins = completedOrder ? 250 : 0;
+    const bonusXp = completedOrder ? 120 : 0;
+
+    this.state.profile.coins += coins + bonusCoins;
+    this.addXp(xp + bonusXp);
+    this.updateAchievementProgress('a1', this.state.profile.coins);
+
+    if (completedOrder) {
+      this.state.eventHistory = [
+        {
+          id: `eh_${Date.now()}`,
+          weekKey: curWeekKey,
+          eventTitle: `Hoàn thành đơn ${order.itemName}`,
+          icon: order.itemIcon,
+          points: pointsAdded + 50,
+          completedAt: Date.now(),
+        },
+        ...(this.state.eventHistory ?? []).slice(0, 19),
+      ];
+      this.addFarmLog('event', '🏆', `Nhóm "${this.state.teamName}" hoàn tất đơn ${order.itemName}! Thưởng +${bonusCoins} 🪙, +${bonusXp} XP.`);
+    } else {
+      this.addFarmLog('event', order.itemIcon, `Đóng góp x${donateQty} ${order.itemName} cho nhóm (+${coins} 🪙, +${xp} XP).`);
+    }
+
+    this.save(true);
+    return {
+      ok: true,
+      coins: coins + bonusCoins,
+      xp: xp + bonusXp,
+      addedQty: donateQty,
+      completedOrder,
+    };
+  }
+
+  public voteShowcaseEntry(entryId: string): { ok: boolean; coins: number; xp: number; reason?: string } {
+    if (!this.state.votedShowcaseIds) this.state.votedShowcaseIds = [];
+    if (this.state.votedShowcaseIds.includes(entryId)) {
+      return { ok: false, coins: 0, xp: 0, reason: 'Bạn đã bình chọn tác phẩm này rồi!' };
+    }
+    this.state.votedShowcaseIds.push(entryId);
+    const coins = 20;
+    const xp = 20;
+    this.state.profile.coins += coins;
+    this.addXp(xp);
+    this.state.eventPoints = (this.state.eventPoints ?? 0) + 5;
+    this.addFarmLog('event', '💖', `Đã bình chọn Nhà/Vườn đẹp (+${coins} 🪙, +${xp} XP).`);
+    this.save();
+    return { ok: true, coins, xp };
+  }
+
+  public adminCycleWeeklyEvent(): WeeklyEventConfig[] {
+    this.state.eventWeekOffset = ((this.state.eventWeekOffset ?? 0) + 1) % 6;
+    const nextEvents = this.getActiveWeeklyEvents();
+    const curWeekKey = this.getWeekInfoData().weekKey;
+    this.state.weekendOrderWeekKey = curWeekKey;
+    this.state.weekendOrderProgress = 0;
+    this.state.votedShowcaseIds = [];
+    this.addFarmLog(
+      'event',
+      '🔄',
+      `Đã đổi sự kiện tuần thử: ${nextEvents.map(e => e.shortTitle).join(' & ')}.`
+    );
+    this.save();
+    return nextEvents;
+  }
+
+  public triggerMiniEvent(forcedType?: MiniEventType): ActiveMiniEvent {
+    const now = Date.now();
+    const mev = rollRandomMiniEvent(now, forcedType, this.state.profile.level);
+    this.state.activeMiniEvent = mev;
+    // Schedule next mini-event 4-6 minutes after this one ends
+    this.state.nextMiniEventAt = mev.endsAt + (180 + Math.floor(Math.random() * 120)) * 1000;
+
+    if (mev.type === 'lucky_rain') {
+      let wateredCount = 0;
+      this.state.plots.forEach(p => {
+        if (p.isUnlocked && p.cropId && p.growthStage < 3) {
+          p.watered = true;
+          if (p.careEvent === 'dry') p.careEvent = null;
+          if (p.growthStage < 2) p.growthStage = 2;
+          wateredCount++;
+        }
+      });
+      if (wateredCount > 0) {
+        mev.buffText = `Đã tưới ${wateredCount} ô đất · Cây lớn nhanh +30%`;
+      }
+    }
+
+    this.addFarmLog('event', mev.icon, `Sự kiện bất ngờ: ${mev.title} — ${mev.buffText}.`);
+    this.save();
+    return mev;
+  }
+
+  public tickMiniEvents(now: number = Date.now()): boolean {
+    let changed = false;
+    if (this.state.activeMiniEvent && now >= this.state.activeMiniEvent.endsAt) {
+      this.state.activeMiniEvent = null;
+      this.state.nextMiniEventAt = now + (180 + Math.floor(Math.random() * 120)) * 1000;
+      changed = true;
+    } else if (!this.state.activeMiniEvent && this.state.nextMiniEventAt && now >= this.state.nextMiniEventAt) {
+      this.triggerMiniEvent();
+      changed = true;
+    }
+    return changed;
+  }
+
+  public claimMiniEventGiftBox(): {
+    ok: boolean;
+    coins: number;
+    feedName?: string;
+    feedQty?: number;
+    seedName?: string;
+    seedIcon?: string;
+    seedQty?: number;
+    xp: number;
+  } {
+    const mev = this.state.activeMiniEvent;
+    if (!mev || mev.type !== 'gift_box' || mev.giftClaimed || Date.now() >= mev.endsAt) {
+      return { ok: false, coins: 0, xp: 0 };
+    }
+    mev.giftClaimed = true;
+    const coins = 120 + Math.floor(Math.random() * 120);
+    const xp = 35;
+    this.state.profile.coins += coins;
+    this.addXp(xp);
+    this.state.eventPoints = (this.state.eventPoints ?? 0) + 15;
+
+    // Bonus animal feed
+    const feedPick = FEEDS_CONFIG[Math.floor(Math.random() * FEEDS_CONFIG.length)];
+    if (!this.state.feedInventory) this.state.feedInventory = { ...DEFAULT_FEED_INVENTORY };
+    const feedQty = 2;
+    this.state.feedInventory[feedPick.id] = (this.state.feedInventory[feedPick.id] ?? 0) + feedQty;
+
+    // Bonus rare/unlocked seed
+    const pool = CROPS_CONFIG.filter(c => c.requiredLevel <= Math.max(2, this.state.profile.level + 1));
+    const seedPick = pool[Math.floor(Math.random() * pool.length)] ?? CROPS_CONFIG[0];
+    const seedQty = 2;
+    const existingSeed = this.state.inventory.find(i => i.type === 'seed' && i.itemId === seedPick.id);
+    if (existingSeed) {
+      existingSeed.quantity += seedQty;
+    } else {
+      this.state.inventory.push({
+        id: `seed_gift_${seedPick.id}_${Date.now()}`,
+        type: 'seed',
+        itemId: seedPick.id,
+        name: `Hạt ${seedPick.name}`,
+        icon: seedPick.icon,
+        quantity: seedQty,
+      });
+    }
+
+    this.state.activeMiniEvent = null;
+    this.state.nextMiniEventAt = Date.now() + (180 + Math.floor(Math.random() * 120)) * 1000;
+    this.addFarmLog(
+      'event',
+      '🎁',
+      `Nhặt hộp quà rơi: +${coins} 🪙, +${feedQty} ${feedPick.name}, +${seedQty} Hạt ${seedPick.name}!`
+    );
+    this.save(true);
+    return {
+      ok: true,
+      coins,
+      feedName: feedPick.name,
+      feedQty,
+      seedName: seedPick.name,
+      seedIcon: seedPick.icon,
+      seedQty,
+      xp,
+    };
+  }
+
+  public sellToMysteryMerchant(qty: number): {
+    ok: boolean;
+    coins: number;
+    soldQty: number;
+    cropName?: string;
+    mult?: number;
+    reason?: string;
+  } {
+    const mev = this.state.activeMiniEvent;
+    if (!mev || mev.type !== 'mystery_merchant' || !mev.merchantCropId || Date.now() >= mev.endsAt) {
+      return { ok: false, coins: 0, soldQty: 0, reason: 'Thương lái đã rời đi rồi!' };
+    }
+    const crop = CROPS_CONFIG.find(c => c.id === mev.merchantCropId);
+    if (!crop) return { ok: false, coins: 0, soldQty: 0, reason: 'Nông sản không hợp lệ!' };
+    const invItem = this.state.inventory.find(i => i.type === 'crop' && i.itemId === crop.id);
+    if (!invItem || invItem.quantity <= 0) {
+      return { ok: false, coins: 0, soldQty: 0, reason: `Bạn chưa có ${crop.name} trong Túi đồ!` };
+    }
+    const sellCount = Math.min(invItem.quantity, Math.max(1, qty));
+    const mult = mev.merchantMult ?? 1.5;
+    const coins = Math.round(crop.sellPrice * mult * sellCount);
+
+    invItem.quantity -= sellCount;
+    if (invItem.quantity <= 0) {
+      this.state.inventory = this.state.inventory.filter(i => i !== invItem);
+    }
+    this.state.profile.coins += coins;
+    this.state.eventPoints = (this.state.eventPoints ?? 0) + sellCount * 3;
+    this.updateMissionProgress('sell', sellCount);
+    this.updateAchievementProgress('a1', this.state.profile.coins);
+    this.addFarmLog('event', '🧳', `Bán x${sellCount} ${crop.name} cho Thương Lái Bí Ẩn (x${mult}): +${coins.toLocaleString()} 🪙!`);
+    this.save(true);
+    return { ok: true, coins, soldQty: sellCount, cropName: crop.name, mult };
   }
 
   // Admin actions

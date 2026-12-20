@@ -16,6 +16,7 @@ interface OrderBoardModalProps {
     rewardXp: number;
     rewardGems?: number;
     batchRefreshed?: boolean;
+    hasPremiumBonus?: boolean;
     reason?: string;
   };
   onRefreshFree: () => boolean;
@@ -248,9 +249,10 @@ export const OrderBoardModal: React.FC<OrderBoardModalProps> = ({
                         soundService.playLevelUp();
                         onCelebrate();
                         const gemPart = (res.rewardGems ?? 0) > 0 ? `, +${res.rewardGems} 💎` : '';
+                        const premiumPart = res.hasPremiumBonus ? ' · 👑 Thượng Hạng +20% Vàng & XP!' : '';
                         const batchPart = res.batchRefreshed ? ' (Đã mở đợt đơn mới!)' : '';
                         onShowToast(
-                          `Giao cho ${res.customerName ?? 'khách'}: +${res.rewardCoins.toLocaleString()} Vàng, +${res.rewardXp} XP${gemPart}${batchPart}`,
+                          `Giao cho ${res.customerName ?? 'khách'}: +${res.rewardCoins.toLocaleString()} Vàng, +${res.rewardXp} XP${gemPart}${premiumPart}${batchPart}`,
                           'success'
                         );
                       } else {

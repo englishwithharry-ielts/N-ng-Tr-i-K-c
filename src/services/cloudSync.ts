@@ -20,7 +20,9 @@ import {
   AvatarConfig,
   EquippedOutfitState,
   MailItem,
+  MailItemType,
   MailItemStatus,
+  MailItemPayload,
   FarmLogEntry,
   PetProgressEntry,
 } from '../types/game';
@@ -306,15 +308,90 @@ export async function lookupPlayerById(friendId: string): Promise<PlayerLookupRe
   }
 }
 
+export function normalizeMailType(raw?: unknown): MailItemType {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'friend_request') return 'friend_request';
+  if (val === 'friend_accepted') return 'friend_accepted';
+  if (val === 'quest_invite') return 'quest_invite';
+  if (val === 'system') return 'system';
+  return 'message';
+}
+
+export function normalizeMailStatus(raw?: unknown): MailItemStatus {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'accepted') return 'accepted';
+  if (val === 'declined' || val === 'rejected') return 'declined';
+  if (val === 'read') return 'read';
+  return 'unread';
+}
+
+function parseMaybeJson<T>(raw: unknown): T | undefined {
+  if (!raw) return undefined;
+  if (typeof raw === 'object') return raw as T;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    try {
+      return JSON.parse(trimmed) as T;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function normalizeCloudMailItem(raw: unknown): MailItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const id = String(r.id ?? r.mailId ?? '').trim();
+  if (!id) return null;
+
+  const fromId = String(r.fromId ?? r.fromID ?? r.from_id ?? r.senderId ?? '').trim();
+  const toId = String(r.toId ?? r.toID ?? r.to_id ?? r.recipientId ?? '').trim();
+  const fromName = String(r.fromName ?? r.senderName ?? fromId).trim() || fromId || 'Người chơi';
+  const rawLevel = Number(r.fromLevel ?? r.level ?? 1);
+  const fromLevel = Number.isFinite(rawLevel) && rawLevel > 0 ? Math.floor(rawLevel) : 1;
+
+  const rawCreated = r.createdAt ?? r.timestamp;
+  let createdAt = Date.now();
+  if (typeof rawCreated === 'number' && Number.isFinite(rawCreated)) {
+    createdAt = rawCreated;
+  } else if (typeof rawCreated === 'string' && rawCreated.trim()) {
+    const asNum = Number(rawCreated);
+    if (Number.isFinite(asNum) && asNum > 0) {
+      createdAt = asNum;
+    } else {
+      const parsedDate = Date.parse(rawCreated);
+      if (Number.isFinite(parsedDate)) createdAt = parsedDate;
+    }
+  }
+
+  return {
+    id,
+    fromId,
+    fromName,
+    fromLevel,
+    fromAvatar: typeof r.fromAvatar === 'string' && r.fromAvatar.trim() ? r.fromAvatar : undefined,
+    fromAvatarConfig: parseMaybeJson<AvatarConfig>(r.fromAvatarConfig),
+    toId,
+    type: normalizeMailType(r.type),
+    title: String(r.title ?? '').trim() || 'Thư mới',
+    content: String(r.content ?? '').trim(),
+    payload: parseMaybeJson<MailItemPayload>(r.payload),
+    status: normalizeMailStatus(r.status),
+    createdAt,
+  };
+}
+
 /**
  * Fetches mailbox items for a student from Google Sheets (`Mailbox` tab via Apps Script).
  */
 export async function fetchMailboxFromCloud(userId: string): Promise<MailItem[] | null> {
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 4500);
+    const timer = window.setTimeout(() => controller.abort(), 5000);
     const res = await fetch(
-      `${API_URL}?action=getMailbox&userId=${encodeURIComponent(userId)}`,
+      `${API_URL}?action=getMailbox&userId=${encodeURIComponent(userId.trim())}`,
       {
         method: 'GET',
         cache: 'no-store',
@@ -330,12 +407,18 @@ export async function fetchMailboxFromCloud(userId: string): Promise<MailItem[] 
       ? raw.mailbox
       : raw && typeof raw === 'object' && Array.isArray(raw.mails)
       ? raw.mails
+      : raw && typeof raw === 'object' && Array.isArray(raw.items)
+      ? raw.items
+      : raw && typeof raw === 'object' && Array.isArray(raw.data)
+      ? raw.data
       : null;
     if (!list) return null;
-    return list.filter(
-      (item): item is MailItem =>
-        Boolean(item) && typeof item === 'object' && typeof (item as MailItem).id === 'string'
-    );
+    const normalized: MailItem[] = [];
+    for (const item of list) {
+      const m = normalizeCloudMailItem(item);
+      if (m) normalized.push(m);
+    }
+    return normalized;
   } catch {
     return null;
   }
@@ -354,7 +437,16 @@ export async function sendMailToCloud(mail: MailItem): Promise<boolean> {
         mail,
       }),
     });
-    return res.ok;
+    if (!res.ok) return false;
+    try {
+      const data = await res.json();
+      if (data && typeof data === 'object' && 'ok' in data) {
+        return Boolean(data.ok);
+      }
+    } catch {
+      // Apps Script may respond with plain text or empty body on success
+    }
+    return true;
   } catch {
     return false;
   }
@@ -374,12 +466,21 @@ export async function updateMailStatusInCloud(
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'updateMailStatus',
-        mailId,
-        toId,
+        mailId: mailId.trim(),
+        toId: toId.trim(),
         status,
       }),
     });
-    return res.ok;
+    if (!res.ok) return false;
+    try {
+      const data = await res.json();
+      if (data && typeof data === 'object' && 'ok' in data) {
+        return Boolean(data.ok);
+      }
+    } catch {
+      // Apps Script may respond with plain text or empty body on success
+    }
+    return true;
   } catch {
     return false;
   }

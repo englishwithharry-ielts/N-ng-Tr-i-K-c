@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose } from '../types/game';
+import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose, ActiveMiniEvent } from '../types/game';
 import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, CARE_ALL_COOLDOWN_SEC } from '../data/gameConfig';
 import { DEFAULT_AVATAR_CONFIG } from '../data/avatarConfig';
 import { soundService } from '../services/sound';
@@ -23,7 +23,7 @@ import {
   WorldZoneConfig,
   detectCurrentZone,
 } from '../data/openWorldConfig';
-import { Sparkles, Clock, Lock, Home, Wheat, Droplets, ArrowUpCircle, Gem, Coins, Sun, Sunset, Moon, SunMoon, Palette, Gift, BookOpen, Sprout, ClipboardList } from 'lucide-react';
+import { Sparkles, Clock, Lock, Home, Wheat, Droplets, ArrowUpCircle, Gem, Coins, Sun, Sunset, Moon, SunMoon, Palette, Gift, BookOpen, Sprout, ClipboardList, CalendarHeart } from 'lucide-react';
 import { CareResult, StealResult } from '../services/gameStore';
 
 type TimeMode = 'auto' | 'day' | 'sunset' | 'night';
@@ -131,6 +131,11 @@ interface CozyFarmViewProps {
     cropQty?: number;
     alreadyClaimed?: boolean;
   };
+  onOpenEvents?: () => void;
+  isWeekend?: boolean;
+  activeMiniEvent?: ActiveMiniEvent | null;
+  onOpenMerchant?: () => void;
+  onClaimGiftBox?: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -1428,6 +1433,11 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   onOpenLeaderboard,
   claimedForageIds = [],
   onClaimForage,
+  onOpenEvents,
+  isWeekend = false,
+  activeMiniEvent = null,
+  onOpenMerchant,
+  onClaimGiftBox,
   onShowToast,
 }) => {
   const isVisiting = Boolean(visitingFriend);
@@ -2410,6 +2420,54 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         </div>
       )}
 
+      {/* Random Mini-Event: Lucky Rain overlay */}
+      {activeMiniEvent?.type === 'lucky_rain' && Date.now() < activeMiniEvent.endsAt && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden z-20 bg-sky-500/10">
+          {SNOWFLAKES.map((drop, idx) => (
+            <span
+              key={`rain-${idx}`}
+              className="absolute top-0 bg-sky-200/80 rounded-full animate-snow-fall"
+              style={{
+                left: drop.left,
+                width: '2px',
+                height: `${14 + (idx % 3) * 6}px`,
+                transform: 'rotate(14deg)',
+                animationDuration: `${0.75 + (idx % 5) * 0.14}s`,
+                animationDelay: drop.delay,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Random Mini-Event: Butterfly & Rainbow overlay */}
+      {activeMiniEvent?.type === 'butterfly_rainbow' && Date.now() < activeMiniEvent.endsAt && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
+          <div
+            className="absolute left-1/2 -translate-x-1/2 -top-24 w-[76vw] max-w-[680px] h-[340px] rounded-full opacity-45"
+            style={{
+              border: '22px solid transparent',
+              boxShadow:
+                'inset 0 0 0 6px #f43f5e, inset 0 0 0 12px #fb923c, inset 0 0 0 18px #facc15, inset 0 0 0 24px #4ade80, inset 0 0 0 30px #38bdf8, inset 0 0 0 36px #a78bfa',
+            }}
+          />
+          {['🦋', '✨', '🦋', '🌼', '🦋', '✨'].map((sym, i) => (
+            <span
+              key={`bfly-${i}`}
+              className="absolute text-xl animate-bounce"
+              style={{
+                left: `${12 + i * 15}%`,
+                top: `${18 + (i % 3) * 14}%`,
+                animationDuration: `${2.2 + (i % 3) * 0.6}s`,
+                animationDelay: `${i * 0.25}s`,
+              }}
+            >
+              {sym}
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Friend Farm Visit Banner */}
       {isVisiting && visitingFriend && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 bg-amber-50/95 backdrop-blur-sm border-3 border-amber-700 rounded-full pl-2.5 pr-2 py-1.5 shadow-[0_4px_0_#78350f] animate-slide-in whitespace-nowrap">
@@ -2640,6 +2698,29 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                   <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[8px] font-black border border-white flex items-center justify-center shadow animate-bounce">
                     {claimableCollectionCount}
                   </span>
+                )}
+              </button>
+            )}
+
+            {/* Weekend Festival & Random Events Button */}
+            {onOpenEvents && (
+              <button
+                type="button"
+                title="Lễ Hội Hợp Tác Xã Cuối Tuần & Sự Kiện"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundService.playClick();
+                  onOpenEvents();
+                }}
+                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
+                  isWeekend || activeMiniEvent
+                    ? 'bg-gradient-to-b from-amber-300 via-orange-400 to-rose-500 border-amber-950 text-white shadow-[0_2px_0_#7c2d12] animate-pulse'
+                    : 'bg-gradient-to-b from-amber-50 to-orange-100 border-amber-800/70 text-orange-800 shadow-[0_2px_0_#78350f]'
+                }`}
+              >
+                <CalendarHeart className="w-4 h-4" strokeWidth={2.5} />
+                {(isWeekend || activeMiniEvent) && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-yellow-300 border border-rose-900" />
                 )}
               </button>
             )}
@@ -3079,6 +3160,80 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               }
             }}
           />
+
+          {/* Interactive Random Mini-Event: Mystery Merchant at Farm Gate */}
+          {!isVisiting && activeMiniEvent?.type === 'mystery_merchant' && Date.now() < activeMiniEvent.endsAt && (
+            <g
+              transform="translate(1030, 1005)"
+              className="iso-prop-group cursor-pointer"
+              role="button"
+              aria-label="Gặp Thương Lái Bí Ẩn"
+              onClick={e => {
+                e.stopPropagation();
+                soundService.playClick();
+                moveFarmerWorldTo(1030, 1035, 'wave', '🧳', () => onOpenMerchant?.());
+              }}
+            >
+              <ellipse cx="0" cy="8" rx="22" ry="8" fill="rgba(45,25,65,0.28)" />
+              <rect x="-15" y="-22" width="30" height="28" rx="9" fill="#7c3aed" stroke="#3b0764" strokeWidth="2" />
+              <circle cx="0" cy="-32" r="11" fill="#fde68a" stroke="#78350f" strokeWidth="1.8" />
+              <polygon points="-14,-38 14,-38 7,-52 -7,-52" fill="#9333ea" stroke="#3b0764" strokeWidth="1.8" />
+              <circle cx="-4" cy="-33" r="1.5" fill="#1e1b4b" />
+              <circle cx="4" cy="-33" r="1.5" fill="#1e1b4b" />
+              <path d="M-3,-28 Q0,-25 3,-28" stroke="#78350f" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+              <g transform="translate(0, -68)" pointerEvents="none">
+                <rect x="-42" y="-12" width="84" height="21" rx="10" fill="#fef08a" stroke="#6b21a8" strokeWidth="2" />
+                <text x="0" y="2" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#4c1d95">
+                  {activeMiniEvent.merchantCropIcon} x{activeMiniEvent.merchantMult ?? 1.5} 🪙
+                </text>
+              </g>
+            </g>
+          )}
+
+          {/* Interactive Random Mini-Event: Sparkling Gift Box on Meadow/Forest */}
+          {!isVisiting &&
+            activeMiniEvent?.type === 'gift_box' &&
+            !activeMiniEvent.giftClaimed &&
+            Date.now() < activeMiniEvent.endsAt && (
+              <g
+                transform={`translate(${activeMiniEvent.giftX ?? 1095}, ${activeMiniEvent.giftY ?? 1015})`}
+                className="iso-prop-group cursor-pointer"
+                role="button"
+                aria-label="Nhặt Hộp Quà Rơi"
+                onClick={e => {
+                  e.stopPropagation();
+                  soundService.playCoin();
+                  moveFarmerWorldTo(
+                    activeMiniEvent.giftX ?? 1095,
+                    (activeMiniEvent.giftY ?? 1015) + 20,
+                    'harvest',
+                    '🎁',
+                    () => onClaimGiftBox?.()
+                  );
+                }}
+              >
+                <ellipse cx="0" cy="8" rx="22" ry="8" fill="rgba(180,83,9,0.28)" />
+                <circle cx="0" cy="-12" r="24" fill="rgba(253,224,71,0.32)" />
+                <rect x="-15" y="-22" width="30" height="26" rx="5" fill="#f43f5e" stroke="#881337" strokeWidth="2" />
+                <rect x="-4" y="-22" width="8" height="26" fill="#fde047" />
+                <rect x="-17" y="-28" width="34" height="9" rx="3" fill="#fb7185" stroke="#881337" strokeWidth="1.8" />
+                <rect x="-4" y="-28" width="8" height="9" fill="#fde047" />
+                <text x="0" y="-36" textAnchor="middle" fontSize="14">
+                  ✨
+                </text>
+              </g>
+            )}
+
+          {/* Visual cue at Fish Pond when Sacred Fish event is active */}
+          {!isVisiting && activeMiniEvent?.type === 'sacred_fish' && Date.now() < activeMiniEvent.endsAt && (
+            <g transform="translate(800, 910)" pointerEvents="none">
+              <ellipse cx="0" cy="0" rx="58" ry="24" fill="none" stroke="#fde047" strokeWidth="3" strokeDasharray="8 6" opacity="0.9" />
+              <rect x="-52" y="-36" width="104" height="20" rx="10" fill="rgba(2,132,199,0.94)" stroke="#fde047" strokeWidth="1.8" />
+              <text x="0" y="-23" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fef08a">
+                🐋 Cá Thần +50% hiếm!
+              </text>
+            </g>
+          )}
 
           {/* === CENTRAL FARM ZONE (all 20 soil plots, House, Pet House, Livestock, Fish Pond) === */}
           <g transform={`translate(${FARM_OX}, ${FARM_OY})`}>

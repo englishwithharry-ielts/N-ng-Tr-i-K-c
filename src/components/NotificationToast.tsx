@@ -27,7 +27,7 @@ export const NotificationToast: React.FC<NotificationToastProps> = ({ toasts }) 
   return (
     <div
       key={toast.id}
-      className={`fixed top-[86px] left-1/2 z-50 pointer-events-none ${bg} px-3.5 py-1.5 rounded-full shadow-[0_3px_0_rgba(0,0,0,0.28)] border-2 flex items-center gap-1.5 whitespace-nowrap animate-toast-pill`}
+      className={`fixed top-[86px] left-1/2 z-[1100] pointer-events-none ${bg} px-3.5 py-1.5 rounded-full shadow-[0_3px_0_rgba(0,0,0,0.28)] border-2 flex items-center gap-1.5 whitespace-nowrap animate-toast-pill`}
     >
       {toast.type === 'error' ? (
         <AlertCircle size={14} className="shrink-0" />
