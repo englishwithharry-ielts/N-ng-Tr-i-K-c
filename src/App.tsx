@@ -135,12 +135,21 @@ export default function App() {
       gameStore.tick();
     }, 1000);
 
+    // Poll mailbox periodically so sender automatically receives friend_accepted notifications & updates friend list
+    const mailPoll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void gameStore.syncMailboxFromCloud();
+      }
+    }, 25000);
+
     const handleBeforeUnload = () => {
       void gameStore.flushCloudSave(true);
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         void gameStore.flushCloudSave(true);
+      } else {
+        void gameStore.syncMailboxFromCloud();
       }
     };
     const unlockAudio = () => {
@@ -156,6 +165,7 @@ export default function App() {
     return () => {
       unsubscribe();
       window.clearInterval(timer);
+      window.clearInterval(mailPoll);
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
       window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -189,7 +199,7 @@ export default function App() {
     m => collectionStats.percent >= m.percent && !(state.claimedCollectionMilestones ?? []).includes(m.percent)
   ).length;
   const seedInventory = state.inventory.filter(i => i.type === 'seed');
-  const visitingFriend = visitingFriendUid ? state.friendFarms[visitingFriendUid] ?? null : null;
+  const visitingFriend = visitingFriendUid ? gameStore.getFriendFarm(visitingFriendUid) : null;
 
   if (needsLogin || !authReady) {
     return (
@@ -564,14 +574,11 @@ export default function App() {
             gameStore.adminGiveCoins(20);
           }}
           onVisitFriend={friendUid => {
-            const target = state.friendFarms[friendUid];
-            if (target) {
-              setVisitingFriendUid(friendUid);
-              setActiveTab('farm');
-              showToast(`Đang ghé thăm nông trại của ${target.name}!`, 'info');
-            } else {
-              showToast('Bạn bè này chưa mở công khai bản đồ nông trại.', 'info');
-            }
+            const immediate = gameStore.ensureFriendFarm(friendUid);
+            setVisitingFriendUid(immediate.uid);
+            setActiveTab('farm');
+            showToast(`Đang ghé thăm nông trại của ${immediate.name}!`, 'info');
+            void gameStore.loadFriendFarmFromCloud(immediate.uid);
           }}
           onSendFriendRequest={target => gameStore.sendFriendRequest(target)}
           onRemoveFriend={uid => gameStore.removeFriend(uid)}

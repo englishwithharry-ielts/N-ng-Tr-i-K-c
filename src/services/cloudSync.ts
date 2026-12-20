@@ -385,56 +385,91 @@ function normalizeCloudMailItem(raw: unknown): MailItem | null {
 
 /**
  * Fetches mailbox items for a student from Google Sheets (`Mailbox` tab via Apps Script).
+ * Checks both lowercase and original casing so mixed-case student IDs always match.
  */
 export async function fetchMailboxFromCloud(userId: string): Promise<MailItem[] | null> {
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(
-      `${API_URL}?action=getMailbox&userId=${encodeURIComponent(userId.trim())}`,
-      {
-        method: 'GET',
-        cache: 'no-store',
-        signal: controller.signal,
+  const cleanId = userId.trim();
+  const lowerId = cleanId.toLowerCase();
+  const idsToTry = lowerId !== cleanId ? [lowerId, cleanId] : [cleanId];
+
+  const fetchOne = async (targetId: string): Promise<MailItem[] | null> => {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(
+        `${API_URL}?action=getMailbox&userId=${encodeURIComponent(targetId)}`,
+        {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        }
+      );
+      window.clearTimeout(timer);
+      if (!res.ok) return null;
+      const raw = await res.json();
+      const list: unknown[] | null = Array.isArray(raw)
+        ? raw
+        : raw && typeof raw === 'object' && Array.isArray(raw.mailbox)
+        ? raw.mailbox
+        : raw && typeof raw === 'object' && Array.isArray(raw.mails)
+        ? raw.mails
+        : raw && typeof raw === 'object' && Array.isArray(raw.items)
+        ? raw.items
+        : raw && typeof raw === 'object' && Array.isArray(raw.data)
+        ? raw.data
+        : null;
+      if (!list) return null;
+      const normalized: MailItem[] = [];
+      for (const item of list) {
+        const m = normalizeCloudMailItem(item);
+        if (m) normalized.push(m);
       }
-    );
-    window.clearTimeout(timer);
-    if (!res.ok) return null;
-    const raw = await res.json();
-    const list: unknown[] | null = Array.isArray(raw)
-      ? raw
-      : raw && typeof raw === 'object' && Array.isArray(raw.mailbox)
-      ? raw.mailbox
-      : raw && typeof raw === 'object' && Array.isArray(raw.mails)
-      ? raw.mails
-      : raw && typeof raw === 'object' && Array.isArray(raw.items)
-      ? raw.items
-      : raw && typeof raw === 'object' && Array.isArray(raw.data)
-      ? raw.data
-      : null;
-    if (!list) return null;
-    const normalized: MailItem[] = [];
-    for (const item of list) {
-      const m = normalizeCloudMailItem(item);
-      if (m) normalized.push(m);
+      return normalized;
+    } catch {
+      return null;
     }
-    return normalized;
-  } catch {
-    return null;
+  };
+
+  let gotAny = false;
+  const byId = new Map<string, MailItem>();
+  for (const id of idsToTry) {
+    const part = await fetchOne(id);
+    if (part) {
+      gotAny = true;
+      for (const m of part) {
+        if (!byId.has(m.id)) byId.set(m.id, m);
+      }
+    }
   }
+  return gotAny ? Array.from(byId.values()) : null;
 }
 
 /**
  * Sends a MailItem to Google Sheets `Mailbox` tab via POST (`text/plain` avoids CORS preflight).
+ * Always trims and lowercases `toId` and keeps the payload compact so Apps Script writes cleanly.
  */
 export async function sendMailToCloud(mail: MailItem): Promise<boolean> {
   try {
+    const compactMail = {
+      id: mail.id,
+      fromId: mail.fromId.trim(),
+      fromName: mail.fromName,
+      fromLevel: mail.fromLevel,
+      fromAvatar: mail.fromAvatar || '🧑‍🌾',
+      toId: mail.toId.trim().toLowerCase(),
+      type: mail.type,
+      title: mail.title,
+      content: mail.content,
+      ...(mail.payload ? { payload: mail.payload } : {}),
+      status: mail.status,
+      createdAt: mail.createdAt,
+    };
     const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'sendMail',
-        mail,
+        mail: compactMail,
       }),
     });
     if (!res.ok) return false;
@@ -467,7 +502,7 @@ export async function updateMailStatusInCloud(
       body: JSON.stringify({
         action: 'updateMailStatus',
         mailId: mailId.trim(),
-        toId: toId.trim(),
+        toId: toId.trim().toLowerCase(),
         status,
       }),
     });

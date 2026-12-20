@@ -38,7 +38,7 @@ import {
   getPetGrowthStage,
   getPetSkillMultiplier,
 } from '../data/petsConfig';
-import { createInitialFriendFarms } from '../data/friendFarms';
+import { createInitialFriendFarms, createFallbackFriendFarmSnapshot, buildFriendFarmSnapshotFromCloud } from '../data/friendFarms';
 import {
   createDefaultSampleMailbox,
   createDefaultFarmLogs,
@@ -49,6 +49,7 @@ import {
 import {
   CloudLoadResponse,
   SerializedGameState,
+  loadFromGoogleSheets,
   saveToGoogleSheets,
   fetchMailboxFromCloud,
   sendMailToCloud,
@@ -2893,8 +2894,81 @@ export class GameStore {
 
   // --- Friend Farm Visit Actions ---
 
+  public getFriendFarmKey(friendUid: string): string | null {
+    const clean = friendUid.trim();
+    if (!clean) return null;
+    if (this.state.friendFarms[clean]) return clean;
+    const lower = clean.toLowerCase();
+    const matchedKey = Object.keys(this.state.friendFarms).find(k => k.trim().toLowerCase() === lower);
+    return matchedKey ?? null;
+  }
+
+  public getFriendFarm(friendUid: string): FriendFarmSnapshot | null {
+    const key = this.getFriendFarmKey(friendUid);
+    return key ? this.state.friendFarms[key] ?? null : null;
+  }
+
+  public ensureFriendFarm(friendUid: string): FriendFarmSnapshot {
+    const existing = this.getFriendFarm(friendUid);
+    if (existing) return existing;
+    const lower = friendUid.trim().toLowerCase();
+    const friend = (this.state.friends ?? []).find(
+      f => String(f.userId || f.uid || '').trim().toLowerCase() === lower
+    );
+    const snapshot = createFallbackFriendFarmSnapshot({
+      uid: friend?.uid || friendUid,
+      name: friend?.name || friendUid,
+      level: friend?.level || 1,
+      avatar: friend?.avatar,
+    });
+    this.state.friendFarms[snapshot.uid] = snapshot;
+    this.save(false);
+    return snapshot;
+  }
+
+  public async loadFriendFarmFromCloud(friendUid: string): Promise<FriendFarmSnapshot> {
+    const clean = friendUid.trim();
+    const lower = clean.toLowerCase();
+    const friend = (this.state.friends ?? []).find(
+      f => String(f.userId || f.uid || '').trim().toLowerCase() === lower
+    );
+    const fallbackMeta = {
+      name: friend?.name || clean,
+      level: friend?.level || 1,
+      avatar: friend?.avatar,
+    };
+    const immediate = this.ensureFriendFarm(clean);
+    if (this.isGuest || /^f_\d+$/.test(clean)) {
+      return immediate;
+    }
+    try {
+      const cloud = await loadFromGoogleSheets(clean);
+      if (cloud.found && cloud.gameState) {
+        const parsed =
+          typeof cloud.gameState === 'string'
+            ? (JSON.parse(cloud.gameState) as Record<string, unknown>)
+            : cloud.gameState;
+        const realSnapshot = buildFriendFarmSnapshotFromCloud(
+          immediate.uid,
+          {
+            name: cloud.name,
+            level: cloud.level,
+            gameState: parsed as Parameters<typeof buildFriendFarmSnapshotFromCloud>[1]['gameState'],
+          },
+          fallbackMeta
+        );
+        this.state.friendFarms[immediate.uid] = realSnapshot;
+        this.save(false);
+        return realSnapshot;
+      }
+    } catch {
+      // Keep playable fallback snapshot when offline or friend hasn't saved yet
+    }
+    return immediate;
+  }
+
   public helpFriendPlot(friendUid: string, plotId: number): { event: CareEventType; xp: number; coins: number; label: string } | null {
-    const farm = this.state.friendFarms[friendUid];
+    const farm = this.getFriendFarm(friendUid);
     if (!farm) return null;
     const plot = farm.plots.find(p => p.id === plotId);
     if (!plot || !plot.isUnlocked || !plot.cropId || plot.growthStage >= 3) return null;
@@ -2913,7 +2987,10 @@ export class GameStore {
     this.state.eventPoints = (this.state.eventPoints ?? 0) + 4;
     this.updateAchievementProgress('a1', this.state.profile.coins);
 
-    const friend = this.state.friends.find(f => f.uid === friendUid);
+    const lower = friendUid.trim().toLowerCase();
+    const friend = this.state.friends.find(
+      f => String(f.userId || f.uid || '').trim().toLowerCase() === lower
+    );
     if (friend) {
       friend.helpedToday = true;
     }
@@ -2928,7 +3005,7 @@ export class GameStore {
   }
 
   public stealFriendPlot(friendUid: string, plotId: number): StealResult {
-    const farm = this.state.friendFarms[friendUid];
+    const farm = this.getFriendFarm(friendUid);
     if (!farm) return null;
     const plot = farm.plots.find(p => p.id === plotId);
     if (!plot || !plot.isUnlocked || !plot.cropId || plot.growthStage !== 3 || plot.stolenByMe) return null;
@@ -4114,6 +4191,14 @@ export class GameStore {
           isOnline: true,
           helpedToday: false,
         });
+        if (!this.getFriendFarm(fromId)) {
+          this.state.friendFarms[fromId] = createFallbackFriendFarmSnapshot({
+            uid: fromId,
+            name: m.fromName || fromId,
+            level: Number(m.fromLevel) || 1,
+            avatar: m.fromAvatar || '🧑‍🌾',
+          });
+        }
         this.addFarmLog('friend', '🤝', `${m.fromName || fromId} đã đồng ý kết bạn với bạn!`);
         added = true;
       }
@@ -4316,6 +4401,17 @@ export class GameStore {
       ];
     }
 
+    // Ensure sender's farm is immediately visitable (and refresh from cloud in background)
+    if (!this.getFriendFarm(fromId)) {
+      this.state.friendFarms[fromId] = createFallbackFriendFarmSnapshot({
+        uid: fromId,
+        name: friendName,
+        level: Number(mail.fromLevel) || 1,
+        avatar: mail.fromAvatar || '🧑‍🌾',
+      });
+    }
+    void this.loadFriendFarmFromCloud(fromId);
+
     this.state.sentFriendRequestIds = (this.state.sentFriendRequestIds ?? []).filter(
       id => id.trim().toLowerCase() !== fromKey
     );
@@ -4327,11 +4423,8 @@ export class GameStore {
     );
 
     updateLocalSharedMailStatus(myId, mail.id, 'accepted');
-    if (!this.isGuest) {
-      void updateMailStatusInCloud(mail.id, myId, 'accepted');
-    }
 
-    // Two-way sync: send friend_accepted mail back to sender so sender auto-adds recipient
+    // Two-way sync: always send friend_accepted mail back to sender with lowercased toId
     const confirmMail: MailItem = {
       id: `fack_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       fromId: myId,
@@ -4339,14 +4432,23 @@ export class GameStore {
       fromLevel: this.state.profile.level,
       fromAvatar: this.state.profile.avatar,
       fromAvatarConfig: this.state.avatarConfig,
-      toId: fromId,
+      toId: fromKey,
       type: 'friend_accepted',
-      title: `${this.state.profile.name} đã đồng ý kết bạn!`,
-      content: `Chúc mừng! Hai bạn đã trở thành bạn bè trong Nông Trại Ký Ức. Hãy ghé thăm vườn của nhau nhé!`,
+      title: 'Đã chấp nhận kết bạn',
+      content: `${this.state.profile.name} đã đồng ý lời mời kết bạn của bạn!`,
       status: 'unread',
       createdAt: Date.now(),
     };
-    this.dispatchMail(confirmMail);
+    pushToLocalSharedMailbox(confirmMail);
+
+    // Run Google Sheets POSTs strictly sequentially so Apps Script doesn't drop one write
+    if (!this.isGuest) {
+      void (async () => {
+        await updateMailStatusInCloud(mail.id, myId, 'accepted');
+        await sendMailToCloud(confirmMail);
+      })();
+    }
+
     this.addFarmLog('friend', '🤝', `Đã đồng ý kết bạn với ${friendName} (${fromId}).`);
     this.save(true);
     void this.flushCloudSave(false);
