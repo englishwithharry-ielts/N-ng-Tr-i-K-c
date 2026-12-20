@@ -1,0 +1,561 @@
+export type Rarity = 'common' | 'rare' | 'special';
+
+export interface CropConfig {
+  id: string;
+  name: string;
+  icon: string;
+  imgUrl?: string;
+  rarity?: Rarity;
+  seedPrice: number;
+  sellPrice: number;
+  growthTime: number; // in seconds
+  xpReward: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export interface AnimalConfig {
+  id: string;
+  name: string;
+  icon: string;
+  rarity?: Rarity;
+  buyPrice: number;
+  produceName: string;
+  produceIcon: string;
+  produceSellPrice: number;
+  productionTime: number; // in seconds
+  xpReward: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export type CareEventType = 'dry' | 'weeds' | 'pests';
+export type SoilTier = 'normal' | 'red' | 'black';
+
+export interface SoilPlot {
+  id: number;
+  isUnlocked: boolean;
+  unlockCost: number;
+  requiredLevel?: number;
+  cropId: string | null;
+  plantedAt: number | null; // timestamp ms
+  watered: boolean;
+  growthStage: number; // 0: empty, 1: seed, 2: growing, 3: mature
+  careEvent?: CareEventType | null;
+  growthElapsed?: number; // accumulated growth time in seconds
+  stolenByMe?: boolean; // used when visiting friends' farms
+  soilTier?: SoilTier;
+}
+
+export interface FarmAnimal {
+  id: string;
+  animalId: string;
+  name: string;
+  fed: boolean;
+  fedAt: number | null;
+  readyToCollect: boolean;
+  readyAt: number | null;
+}
+
+export interface InventoryItem {
+  id: string;
+  type: 'seed' | 'crop' | 'product' | 'decoration' | 'tool' | 'pet_item';
+  itemId: string;
+  name: string;
+  icon: string;
+  quantity: number;
+}
+
+export interface Friend {
+  uid: string;
+  name: string;
+  level: number;
+  avatar: string;
+  lastActive: string;
+  isOnline: boolean;
+  helpedToday: boolean;
+}
+
+export interface FriendRequest {
+  id: string;
+  fromUid: string;
+  fromName: string;
+  avatar: string;
+  createdAt: number;
+}
+
+export interface MarketListing {
+  id: string;
+  sellerUid: string;
+  sellerName: string;
+  itemId: string;
+  itemType: 'crop' | 'product' | 'seed';
+  itemName: string;
+  itemIcon: string;
+  quantity: number;
+  pricePerUnit: number;
+  createdAt: number;
+}
+
+export interface Mission {
+  id: string;
+  title: string;
+  description: string;
+  type: 'harvest' | 'plant' | 'feed' | 'sell' | 'visit';
+  target: number;
+  progress: number;
+  rewardCoins: number;
+  rewardXp: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  target: number;
+  progress: number;
+  rewardGems: number;
+  claimed: boolean;
+}
+
+export interface UserProfile {
+  uid: string;
+  name: string;
+  email: string;
+  avatar: string;
+  level: number;
+  xp: number;
+  coins: number;
+  gems: number;
+  isAdmin: boolean;
+  createdAt: number;
+}
+
+export interface FishConfig {
+  id: string;
+  name: string;
+  icon: string;
+  rarity?: Rarity;
+  bodyColor: string;
+  finColor: string;
+  buyPrice: number;
+  sellPrice: number;
+  growTime: number; // in seconds
+  xpReward: number;
+  gemReward?: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export interface PondFish {
+  id: string;
+  fishId: string;
+  name: string;
+  releasedAt: number;
+  readyAt: number;
+  readyToCollect: boolean;
+}
+
+export interface DogBreedConfig {
+  id: string;
+  name: string;
+  icon: string;
+  species?: 'dog' | 'cat' | 'wolf' | 'rabbit';
+  furColor: string;
+  bellyColor: string;
+  earColor: string;
+  collarColor: string;
+  biteChance: number; // 0..1 chance to stop a thief
+  upgradeCost: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export interface PetItemConfig {
+  id: string;
+  name: string;
+  icon: string;
+  kind: 'food' | 'accessory';
+  rarity: Rarity;
+  buyPrice: number;
+  guardHours?: number;
+  xpBonus?: number;
+  biteChanceBonus?: number;
+  friendlinessBonus?: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export interface GuardDogState {
+  breedId: string;
+  name: string;
+  foodLevel: number; // 0..100
+  isGuarding: boolean;
+  lastFedAt: number;
+  guardUntil?: number | null;
+  friendliness?: number; // 0..100
+  ownedAccessoryIds?: string[];
+  equippedAccessoryIds?: string[];
+}
+
+export interface RecipeIngredient {
+  itemType: 'crop' | 'product';
+  itemId: string;
+  name: string;
+  icon: string;
+  quantity: number;
+}
+
+export type ProcessingMachineCategory = 'bakery' | 'juice' | 'craft';
+
+export interface ProcessingRecipe {
+  id: string;
+  name: string;
+  icon: string;
+  machine?: ProcessingMachineCategory;
+  ingredients: RecipeIngredient[];
+  processTime: number; // seconds
+  sellPrice: number;
+  xpReward: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export interface ActiveProcessingJob {
+  id: string;
+  recipeId: string;
+  startedAt: number;
+  readyAt: number;
+  readyToCollect: boolean;
+}
+
+export interface FriendFarmSnapshot {
+  uid: string;
+  name: string;
+  level: number;
+  avatar: string;
+  plots: SoilPlot[];
+  animals: FarmAnimal[];
+  fish: PondFish[];
+  guardDog?: GuardDogState;
+  guardDogChance?: number; // 0.3..0.4 default when friend's dog guards
+}
+
+export type ActiveTab = 'farm' | 'shop' | 'inventory' | 'animals' | 'pond' | 'dog' | 'mill' | 'friends' | 'market' | 'missions' | 'admin';
+
+export type BarnZoneId = 'poultry' | 'rabbit' | 'pig' | 'livestock';
+
+export type FeedTypeId =
+  | 'poultry_feed'
+  | 'grass_carrot'
+  | 'pig_feed'
+  | 'fish_pellet'
+  | 'pet_bone'
+  | 'pet_chicken_leg'
+  | 'pet_salmon_pate';
+
+export interface FeedItemConfig {
+  id: FeedTypeId;
+  name: string;
+  shortName: string;
+  icon: string;
+  rarity: Rarity;
+  category: 'animal' | 'fish' | 'pet';
+  targetLabel: string;
+  priceCoins: number;
+  packSize: number;
+  priceGems: number;
+  gemPackSize: number;
+  guardHours?: number;
+  xpBonus?: number;
+  description: string;
+}
+
+export interface CollectionMilestoneConfig {
+  percent: 25 | 50 | 75 | 100;
+  rewardGems: number;
+  label: string;
+}
+
+export interface OrderItemRequirement {
+  itemType: 'crop' | 'product';
+  itemId: string;
+  name: string;
+  icon: string;
+  quantity: number;
+  unitSellPrice: number;
+  unitXp: number;
+}
+
+export interface DailyOrder {
+  id: string;
+  customerName: string;
+  customerEmoji: string;
+  items: OrderItemRequirement[];
+  rewardCoins: number;
+  rewardXp: number;
+  rewardGems?: number;
+  expiresAt?: number;
+  isFactoryOrder?: boolean;
+  createdAt: number;
+}
+
+export interface LuckyWheelPrize {
+  id: string;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  color: string;
+  textColor: string;
+  type: 'coins' | 'gems' | 'feed' | 'rare_seed';
+  amount: number;
+  feedId?: FeedTypeId;
+}
+
+export type PetDecorSlot = 'bed' | 'plant' | 'furniture' | 'rug' | 'wall' | 'lighting' | 'window';
+
+export interface PetDecorItemConfig {
+  id: string;
+  name: string;
+  icon: string;
+  slot: PetDecorSlot;
+  slotLabel: string;
+  rarity: Rarity;
+  buyPrice: number;
+  requiredLevel: number;
+  friendlinessBonus?: number;
+  description: string;
+}
+
+export interface PetRoomDecorState {
+  ownedIds: string[];
+  equippedBySlot: Partial<Record<PetDecorSlot, string>>;
+}
+
+export type PetMiniGameId = 'petting' | 'bath' | 'nail_trim';
+
+// --- Multi-Room Adorable Home System ---
+export type HouseRoomId = 'living' | 'kitchen' | 'bedroom' | 'bathroom' | 'balcony';
+
+export type WallPatternId = 'solid' | 'stripes' | 'plaid' | 'floral' | 'brick';
+
+export type HouseFloorId =
+  | 'light_oak'
+  | 'walnut'
+  | 'vintage_tile'
+  | 'fluffy_carpet'
+  | 'terracotta'
+  | 'deck_wood';
+
+export type HouseItemAnimation = 'spin' | 'clock' | 'glow' | 'breeze' | 'fish' | 'sway';
+
+export interface HouseItemStyleOption {
+  id: string;
+  label: string;
+  color: string;
+  accent: string;
+  priceMultiplier?: number;
+}
+
+export interface HouseFurnitureConfig {
+  id: string;
+  roomId: HouseRoomId;
+  name: string;
+  icon: string;
+  category: string;
+  /** SVG anchor zone (x, y) in 1000x580 room viewBox */
+  x: number;
+  y: number;
+  scale?: number;
+  layer?: 'wall' | 'back' | 'floor' | 'mid' | 'front' | 'ceiling';
+  requiredLevel: number;
+  basePrice: number;
+  rarity: Rarity;
+  friendlinessBonus?: number;
+  animation?: HouseItemAnimation;
+  /** Visual shape key used by HouseRoomScene SVG renderer */
+  shape: string;
+  styles: HouseItemStyleOption[];
+  description: string;
+}
+
+export interface HouseRoomConfig {
+  id: HouseRoomId;
+  name: string;
+  shortName: string;
+  icon: string;
+  requiredLevel: number;
+  defaultWallColor: string;
+  defaultWallPattern: WallPatternId;
+  defaultFloorId: HouseFloorId;
+  description: string;
+}
+
+export interface RoomDecorState {
+  wallColor: string;
+  wallPattern: WallPatternId;
+  floorId: HouseFloorId;
+  /** Maps furniture itemId -> active equipped styleId */
+  placedItems: Record<string, string>;
+}
+
+export interface HouseDecorState {
+  /** Maps furniture itemId -> owned styleIds[] */
+  ownedItems: Record<string, string[]>;
+  rooms: Record<HouseRoomId, RoomDecorState>;
+}
+
+export interface HouseItemLayoutEntry {
+  id: string;
+  x: number;
+  y: number;
+  scale: number;
+  flipX: boolean;
+  zLayer: number;
+}
+
+export type HouseLayoutState = Partial<
+  Record<HouseRoomId, Record<string, HouseItemLayoutEntry>>
+>;
+
+// --- Pokémon-Style Layered Modular Farmer Avatar ---
+export type AvatarSkinId = 'fair' | 'ivory' | 'peach' | 'warm' | 'tan' | 'bronze';
+export type AvatarEyeId =
+  | 'sparkle'
+  | 'happy'
+  | 'monolid'
+  | 'cool'
+  | 'gentle'
+  | 'wink'
+  | 'star'
+  | 'sleepy';
+export type AvatarEyeColorId =
+  | 'dark_brown'
+  | 'black'
+  | 'amber'
+  | 'hazel'
+  | 'ocean'
+  | 'emerald'
+  | 'violet'
+  | 'rose';
+export type AvatarNoseId = 'dot' | 'soft' | 'button' | 'line' | 'tiny_v' | 'round';
+export type AvatarMouthId =
+  | 'smile'
+  | 'soft_smile'
+  | 'grin'
+  | 'pout'
+  | 'cat'
+  | 'calm'
+  | 'oh'
+  | 'smirk';
+export type AvatarHairStyleId =
+  | 'short'
+  | 'side_bangs'
+  | 'curly'
+  | 'layered'
+  | 'long'
+  | 'ponytail'
+  | 'bun'
+  | 'spiky'
+  | 'bob'
+  | 'twintails';
+export type AvatarHairColorId =
+  | 'black'
+  | 'blue_black'
+  | 'espresso'
+  | 'chestnut'
+  | 'auburn'
+  | 'honey'
+  | 'caramel'
+  | 'ash_grey'
+  | 'sakura'
+  | 'lavender'
+  | 'sky'
+  | 'mint';
+export type AvatarOutfitId =
+  | 'tee_overalls'
+  | 'striped_tee'
+  | 'plaid_shirt'
+  | 'hoodie_farm'
+  | 'dress_apron';
+export type AvatarHatId = 'none' | 'straw' | 'cap' | 'sunhat';
+export type AvatarScarfId = 'none' | 'red' | 'gold' | 'mint';
+export type AvatarBagId = 'none' | 'satchel' | 'basket';
+
+export type FarmerActionPose = 'idle' | 'walk' | 'plant' | 'water' | 'harvest' | 'care' | 'wave';
+
+export interface AvatarConfig {
+  skin: AvatarSkinId;
+  eyes: AvatarEyeId;
+  eyeColor?: AvatarEyeColorId;
+  nose?: AvatarNoseId;
+  mouth: AvatarMouthId;
+  blush?: boolean;
+  freckles?: boolean;
+  hairStyle: AvatarHairStyleId;
+  hairColor: AvatarHairColorId;
+  outfit: AvatarOutfitId;
+  shirtColor: string;
+  hat: AvatarHatId;
+  scarf: AvatarScarfId;
+  bag: AvatarBagId;
+}
+
+// --- Fashion Shop & Wardrobe System (8 categories x 30 items = 240 items) ---
+export type FashionCategory =
+  | 'hat'
+  | 'tshirt'
+  | 'shirt'
+  | 'jacket'
+  | 'pants'
+  | 'socks'
+  | 'shoes'
+  | 'accessory';
+
+export type FashionRarity = 'common' | 'rare' | 'special';
+
+export type FashionPattern =
+  | 'solid'
+  | 'stripe'
+  | 'plaid'
+  | 'dots'
+  | 'floral'
+  | 'tie_dye'
+  | 'raglan'
+  | 'sport'
+  | 'cow'
+  | 'strawberry'
+  | 'watermelon'
+  | 'cat'
+  | 'chicken'
+  | 'carrot'
+  | 'leaf'
+  | 'heart'
+  | 'star'
+  | 'fishnet'
+  | 'knit'
+  | 'denim'
+  | 'hawaii'
+  | 'check';
+
+export interface FashionItemConfig {
+  id: string;
+  name: string;
+  category: FashionCategory;
+  style: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  pattern: FashionPattern;
+  rarity: FashionRarity;
+  priceCoins: number;
+  priceGems?: number;
+  requiredLevel: number;
+  isStarter?: boolean;
+  description: string;
+}
+
+export type EquippedOutfitState = Record<FashionCategory, string | null>;

@@ -1,0 +1,869 @@
+@import "tailwindcss";
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cloudDrift {
+  0% { transform: translateX(-14vw); }
+  100% { transform: translateX(114vw); }
+}
+
+@keyframes swayCrop {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@keyframes cropBounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-5px) scale(1.04); }
+}
+
+@keyframes waterBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes floatUpFade {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.85); }
+  18% { opacity: 1; transform: translate(-50%, -8px) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); }
+}
+
+@keyframes toastPill {
+  0% { opacity: 0; transform: translate(-50%, -10px) scale(0.92); }
+  14% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -8px) scale(0.95); }
+}
+
+.animate-spin-slow {
+  animation: spinSlow 12s linear infinite;
+}
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-slide-in {
+  animation: slideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-cloud-slow {
+  animation: cloudDrift 70s linear infinite;
+}
+
+.animate-cloud-med {
+  animation: cloudDrift 50s linear infinite;
+}
+
+.animate-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: swayCrop 3.2s ease-in-out infinite;
+}
+
+.animate-crop-bounce {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: cropBounce 1.25s ease-in-out infinite;
+}
+
+.animate-water-bob {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: waterBob 1.3s ease-in-out infinite;
+}
+
+.animate-float-up {
+  animation: floatUpFade 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-toast-pill {
+  animation: toastPill 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.iso-plot-group {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.iso-plot-group:hover {
+  transform: translateY(-5px);
+}
+
+.iso-plot-hover-glow {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.iso-plot-group:hover .iso-plot-hover-glow {
+  opacity: 1;
+}
+
+.iso-plot-empty-cue {
+  opacity: 0.35;
+  transition: opacity 0.16s ease;
+}
+
+.iso-plot-group:hover .iso-plot-empty-cue {
+  opacity: 1;
+}
+
+@keyframes animalIdle {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(4px, -2px); }
+  50% { transform: translate(0px, -3.5px); }
+  75% { transform: translate(-4px, -1px); }
+}
+
+.animate-animal-idle {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: animalIdle 4.2s ease-in-out infinite;
+}
+
+.iso-pen-group {
+  cursor: pointer;
+  transition: filter 0.16s ease;
+}
+
+.iso-pen-group:hover {
+  filter: brightness(1.07) drop-shadow(0 0 6px rgba(253, 224, 71, 0.55));
+}
+
+.iso-pen-hover-glow {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.iso-pen-group:hover .iso-pen-hover-glow {
+  opacity: 1;
+}
+
+@keyframes pestCrawl {
+  0%, 100% { transform: translate(-8px, 0px) scaleX(1); }
+  48% { transform: translate(8px, -1px) scaleX(1); }
+  50% { transform: translate(8px, -1px) scaleX(-1); }
+  98% { transform: translate(-8px, 0px) scaleX(-1); }
+}
+
+@keyframes carePop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.24) translateY(-6px); }
+  65% { transform: scale(0.94) translateY(0px); }
+  100% { transform: scale(1); }
+}
+
+.animate-pest-crawl {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: pestCrawl 3.4s ease-in-out infinite;
+}
+
+.animate-care-pop {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: carePop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes waterRipple {
+  0% { transform: scale(0.35); opacity: 0.72; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
+@keyframes fishSwim {
+  0% { transform: translate(-18px, 2px) scaleX(1); }
+  25% { transform: translate(0px, -3px) scaleX(1); }
+  48% { transform: translate(18px, 1px) scaleX(1); }
+  50% { transform: translate(18px, 1px) scaleX(-1); }
+  75% { transform: translate(0px, 4px) scaleX(-1); }
+  98% { transform: translate(-18px, 2px) scaleX(-1); }
+  100% { transform: translate(-18px, 2px) scaleX(1); }
+}
+
+.animate-water-ripple {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: waterRipple 3.2s ease-out infinite;
+}
+
+.animate-fish-swim {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: fishSwim 5.6s ease-in-out infinite;
+}
+
+.iso-pond-group {
+  cursor: pointer;
+}
+
+.iso-pond-inner {
+  transform-origin: center center;
+  transform-box: fill-box;
+  transition: filter 0.16s ease;
+}
+
+.iso-pond-group:hover .iso-pond-inner {
+  filter: brightness(1.09) drop-shadow(0 0 6px rgba(186, 230, 253, 0.7));
+}
+
+.iso-pond-hover-glow {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.iso-pond-group:hover .iso-pond-hover-glow {
+  opacity: 1;
+}
+
+@keyframes tailWag {
+  0%, 100% { transform: rotate(-16deg); }
+  50% { transform: rotate(22deg); }
+}
+
+@keyframes dogHeadBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.8px); }
+}
+
+@keyframes screenShake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-7px, 2px); }
+  30% { transform: translate(7px, -2px); }
+  45% { transform: translate(-6px, -1px); }
+  60% { transform: translate(5px, 2px); }
+  75% { transform: translate(-3px, -1px); }
+  90% { transform: translate(2px, 1px); }
+}
+
+.animate-tail-wag {
+  transform-box: fill-box;
+  transform-origin: 15% 85%;
+  animation: tailWag 0.65s ease-in-out infinite;
+}
+
+.animate-dog-bob {
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
+  animation: dogHeadBob 2.2s ease-in-out infinite;
+}
+
+.animate-screen-shake {
+  animation: screenShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.iso-prop-group {
+  cursor: pointer;
+}
+
+.iso-prop-inner {
+  transform-origin: center center;
+  transform-box: fill-box;
+  transition: filter 0.16s ease;
+}
+
+.iso-prop-group:hover .iso-prop-inner {
+  filter: brightness(1.09) drop-shadow(0 0 6px rgba(253, 224, 71, 0.65));
+}
+
+.iso-prop-hover-glow {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.iso-prop-group:hover .iso-prop-hover-glow {
+  opacity: 1;
+}
+
+@keyframes snowFall {
+  0% {
+    transform: translate3d(0, -12px, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.92;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(36px, 105vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes petalFall {
+  0% {
+    transform: translate3d(0, -16px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(28px, 50vh, 0) rotate(190deg);
+  }
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-18px, 105vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+@keyframes starTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes bulbBlink {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes lanternSway {
+  0%, 100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+
+.animate-snow-fall {
+  will-change: transform, opacity;
+  animation: snowFall linear infinite;
+}
+
+.animate-petal-fall {
+  will-change: transform, opacity;
+  animation: petalFall linear infinite;
+}
+
+.animate-star-twinkle {
+  will-change: transform, opacity;
+  animation: starTwinkle ease-in-out infinite;
+}
+
+.animate-bulb-blink {
+  animation: bulbBlink 1.3s ease-in-out infinite;
+}
+
+.animate-lantern-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: lanternSway 3.1s ease-in-out infinite;
+}
+
+@keyframes stripeMove {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 28px 0;
+  }
+}
+
+.progress-striped {
+  background-image: linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.28) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.28) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 28px 28px;
+  animation: stripeMove 1.1s linear infinite;
+}
+
+.glossy-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.glossy-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 52% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.04) 100%);
+  pointer-events: none;
+}
+
+/* === Full-screen Zone Scene Animations === */
+@keyframes zoneAnimalRoamA {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(16px, -6px); }
+  50% { transform: translate(28px, 2px); }
+  75% { transform: translate(10px, 6px); }
+}
+
+@keyframes zoneAnimalRoamB {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(-18px, 5px); }
+  50% { transform: translate(-26px, -5px); }
+  75% { transform: translate(-8px, -2px); }
+}
+
+@keyframes zoneAnimalBob {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50% { transform: translateY(-6px) scaleY(1.03); }
+}
+
+@keyframes zoneWingFlap {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-14deg); }
+}
+
+@keyframes zoneFishGlideLR {
+  0% { transform: translate(-36px, 0px) scaleX(1); }
+  25% { transform: translate(12px, -18px) scaleX(1); }
+  48% { transform: translate(62px, 4px) scaleX(1); }
+  50% { transform: translate(62px, 4px) scaleX(-1); }
+  75% { transform: translate(10px, 20px) scaleX(-1); }
+  98% { transform: translate(-36px, 0px) scaleX(-1); }
+  100% { transform: translate(-36px, 0px) scaleX(1); }
+}
+
+@keyframes zoneFishGlideRL {
+  0% { transform: translate(42px, 4px) scaleX(-1); }
+  25% { transform: translate(-8px, 18px) scaleX(-1); }
+  48% { transform: translate(-54px, -6px) scaleX(-1); }
+  50% { transform: translate(-54px, -6px) scaleX(1); }
+  75% { transform: translate(0px, -20px) scaleX(1); }
+  98% { transform: translate(42px, 4px) scaleX(1); }
+  100% { transform: translate(42px, 4px) scaleX(-1); }
+}
+
+@keyframes zonePetBreathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.025, 0.985); }
+}
+
+@keyframes zonePetTailFast {
+  0%, 100% { transform: rotate(-18deg); }
+  50% { transform: rotate(24deg); }
+}
+
+@keyframes zonePetHappyJump {
+  0%, 100% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-22px) scale(1.05, 0.96); }
+  55% { transform: translateY(0) scale(0.96, 1.04); }
+  75% { transform: translateY(-8px) scale(1.02, 0.99); }
+}
+
+@keyframes zoneHeartBurst {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.4) rotate(-8deg); }
+  20% { opacity: 1; transform: translate(-50%, -22px) scale(1.15) rotate(8deg); }
+  100% { opacity: 0; transform: translate(-50%, -115px) scale(0.85) rotate(-6deg); }
+}
+
+@keyframes zoneWaterCaustic {
+  0%, 100% { opacity: 0.16; transform: scale(1) translate(0, 0); }
+  50% { opacity: 0.34; transform: scale(1.08) translate(10px, -6px); }
+}
+
+@keyframes zoneRippleBig {
+  0% { transform: scale(0.25); opacity: 0.85; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+.animate-zone-roam-a {
+  animation: zoneAnimalRoamA 9s ease-in-out infinite;
+}
+
+.animate-zone-roam-b {
+  animation: zoneAnimalRoamB 10.5s ease-in-out infinite;
+}
+
+.animate-zone-bob {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: zoneAnimalBob 2.4s ease-in-out infinite;
+}
+
+.animate-zone-wing {
+  transform-box: fill-box;
+  transform-origin: 80% 45%;
+  animation: zoneWingFlap 1.2s ease-in-out infinite;
+}
+
+.animate-zone-fish-lr {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: zoneFishGlideLR 11s ease-in-out infinite;
+}
+
+.animate-zone-fish-rl {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: zoneFishGlideRL 12.5s ease-in-out infinite;
+}
+
+.animate-zone-pet-breathe {
+  transform-box: fill-box;
+  transform-origin: 50% 95%;
+  animation: zonePetBreathe 2.8s ease-in-out infinite;
+}
+
+.animate-zone-pet-tail {
+  transform-box: view-box;
+  transform-origin: 130px 136px;
+  animation: tailWag 0.65s ease-in-out infinite;
+}
+
+.animate-zone-pet-jump {
+  transform-box: fill-box;
+  transform-origin: 50% 95%;
+  animation: zonePetHappyJump 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-zone-heart {
+  animation: zoneHeartBurst 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-zone-caustic {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: zoneWaterCaustic 5.5s ease-in-out infinite;
+}
+
+.animate-zone-ripple-big {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: zoneRippleBig 1.8s ease-out forwards;
+}
+
+/* === Adorable Home Pet Room Animations === */
+@keyframes petEyeBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95%, 97% { transform: scaleY(0.12); }
+}
+
+@keyframes petTailSwishSlow {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(14deg); }
+}
+
+@keyframes petStartle {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-12px) scale(0.95, 1.07) rotate(-4deg); }
+  55% { transform: translateY(0) scale(1.04, 0.96) rotate(3deg); }
+  100% { transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+@keyframes curtainBreeze {
+  0%, 100% { transform: skewX(0deg) translateX(0px); }
+  45% { transform: skewX(3.5deg) translateX(3px); }
+  75% { transform: skewX(-1.5deg) translateX(-1px); }
+}
+
+@keyframes fairyGlow {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+@keyframes bubbleFloat {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-5px) scale(1.05); }
+}
+
+@keyframes sparklePop {
+  0%, 100% { transform: scale(0.6) rotate(0deg); opacity: 0.35; }
+  50% { transform: scale(1.2) rotate(18deg); opacity: 1; }
+}
+
+.animate-pet-blink {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: petEyeBlink 4.6s ease-in-out infinite;
+}
+
+.animate-pet-tail-swish {
+  transform-box: view-box;
+  transform-origin: 129px 146px;
+  animation: petTailSwishSlow 2.6s ease-in-out infinite;
+}
+
+.animate-pet-startle {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: petStartle 0.55s ease-out forwards;
+}
+
+.animate-curtain-breeze {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: curtainBreeze 6.2s ease-in-out infinite;
+}
+
+.animate-fairy-glow {
+  animation: fairyGlow 2.4s ease-in-out infinite;
+}
+
+.animate-bubble-float {
+  animation: bubbleFloat 2.8s ease-in-out infinite;
+}
+
+.animate-sparkle-pop {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: sparklePop 1.6s ease-in-out infinite;
+}
+
+/* === Multi-Room Adorable Home Item Animations === */
+@keyframes houseFanSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes houseClockTick {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes houseWarmFlicker {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  25% { opacity: 1; transform: scale(1.06); }
+  50% { opacity: 0.84; transform: scale(0.98); }
+  75% { opacity: 0.96; transform: scale(1.04); }
+}
+
+@keyframes houseChimeSway {
+  0%, 100% { transform: rotate(-5.5deg); }
+  50% { transform: rotate(5.5deg); }
+}
+
+@keyframes houseMiniFish {
+  0%, 100% { transform: translateX(-10px) scaleX(1); }
+  45% { transform: translateX(10px) scaleX(1); }
+  50% { transform: translateX(10px) scaleX(-1); }
+  95% { transform: translateX(-10px) scaleX(-1); }
+}
+
+.animate-fan-spin {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: houseFanSpin 2.6s linear infinite;
+}
+
+.animate-fan-spin-slow {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: houseFanSpin 4.8s linear infinite;
+}
+
+.animate-clock-minute {
+  transform-box: view-box;
+  animation: houseClockTick 24s linear infinite;
+}
+
+.animate-clock-second {
+  transform-box: view-box;
+  animation: houseClockTick 6s linear infinite;
+}
+
+.animate-warm-flicker {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: houseWarmFlicker 2.1s ease-in-out infinite;
+}
+
+.animate-chime-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 4%;
+  animation: houseChimeSway 3.4s ease-in-out infinite;
+}
+
+.animate-mini-fish {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: houseMiniFish 5.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fan-spin,
+  .animate-fan-spin-slow,
+  .animate-clock-minute,
+  .animate-clock-second,
+  .animate-warm-flicker,
+  .animate-chime-sway,
+  .animate-mini-fish,
+  .animate-curtain-breeze,
+  .animate-fairy-glow,
+  .animate-farmer-idle,
+  .animate-farmer-walk,
+  .animate-farmer-leg-l,
+  .animate-farmer-leg-r,
+  .animate-farmer-plant,
+  .animate-farmer-water,
+  .animate-farmer-harvest,
+  .animate-farmer-wave,
+  .animate-farmer-arm-wave,
+  .animate-farmer-tool,
+  .animate-farmer-drops {
+    animation: none !important;
+  }
+}
+
+/* === Pokémon-Style Farmer Character Animations === */
+@keyframes farmerIdle {
+  0%, 100% { transform: translateY(0px) scale(1, 1); }
+  50% { transform: translateY(-2.2px) scale(1.01, 0.99); }
+}
+
+@keyframes farmerWalkBob {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  25% { transform: translateY(-5.5px) rotate(0deg); }
+  50% { transform: translateY(0px) rotate(1.5deg); }
+  75% { transform: translateY(-5.5px) rotate(0deg); }
+}
+
+@keyframes farmerLegSwingL {
+  0%, 100% { transform: rotate(-16deg); }
+  50% { transform: rotate(16deg); }
+}
+
+@keyframes farmerLegSwingR {
+  0%, 100% { transform: rotate(16deg); }
+  50% { transform: rotate(-16deg); }
+}
+
+@keyframes farmerPlantDip {
+  0%, 100% { transform: translateY(0px) scale(1, 1); }
+  35% { transform: translateY(6px) scale(1.05, 0.92); }
+  70% { transform: translateY(-3px) scale(0.98, 1.03); }
+}
+
+@keyframes farmerWaterTilt {
+  0%, 100% { transform: rotate(0deg); }
+  45% { transform: rotate(8deg) translateY(2px); }
+}
+
+@keyframes farmerHarvestSwing {
+  0%, 100% { transform: rotate(-4deg) translateY(0px); }
+  40% { transform: rotate(10deg) translateY(-4px); }
+  75% { transform: rotate(-6deg) translateY(1px); }
+}
+
+@keyframes farmerWaveHop {
+  0%, 100% { transform: translateY(0px); }
+  40% { transform: translateY(-6px); }
+  70% { transform: translateY(-2px); }
+}
+
+@keyframes farmerArmWave {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(18deg); }
+}
+
+@keyframes farmerDropsPulse {
+  0%, 100% { opacity: 0.35; transform: translateY(0px) scale(0.9); }
+  50% { opacity: 1; transform: translateY(-4px) scale(1.12); }
+}
+
+.animate-farmer-idle {
+  transform-box: view-box;
+  transform-origin: 50px 116px;
+  animation: farmerIdle 2.6s ease-in-out infinite;
+}
+
+.animate-farmer-walk {
+  transform-box: view-box;
+  transform-origin: 50px 116px;
+  animation: farmerWalkBob 0.36s ease-in-out infinite;
+}
+
+.animate-farmer-leg-l {
+  transform-box: view-box;
+  transform-origin: 41px 96px;
+  animation: farmerLegSwingL 0.36s ease-in-out infinite;
+}
+
+.animate-farmer-leg-r {
+  transform-box: view-box;
+  transform-origin: 59px 96px;
+  animation: farmerLegSwingR 0.36s ease-in-out infinite;
+}
+
+.animate-farmer-plant {
+  transform-box: view-box;
+  transform-origin: 50px 116px;
+  animation: farmerPlantDip 0.45s ease-in-out infinite;
+}
+
+.animate-farmer-water {
+  transform-box: view-box;
+  transform-origin: 50px 116px;
+  animation: farmerWaterTilt 0.6s ease-in-out infinite;
+}
+
+.animate-farmer-harvest {
+  transform-box: view-box;
+  transform-origin: 50px 116px;
+  animation: farmerHarvestSwing 0.48s ease-in-out infinite;
+}
+
+.animate-farmer-wave {
+  transform-box: view-box;
+  transform-origin: 50px 116px;
+  animation: farmerWaveHop 0.72s ease-in-out infinite;
+}
+
+.animate-farmer-arm-wave {
+  transform-box: view-box;
+  transform-origin: 67px 74px;
+  animation: farmerArmWave 0.38s ease-in-out infinite;
+}
+
+.animate-farmer-tool {
+  transform-box: fill-box;
+  transform-origin: 15% 50%;
+  animation: farmerWaterTilt 0.55s ease-in-out infinite;
+}
+
+.animate-farmer-drops {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: farmerDropsPulse 0.65s ease-in-out infinite;
+}
+
+.animate-farmer-ponytail {
+  transform-box: view-box;
+  transform-origin: 67px 40px;
+  animation: farmerLegSwingL 0.36s ease-in-out infinite;
+}

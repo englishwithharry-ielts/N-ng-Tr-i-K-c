@@ -1,0 +1,595 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from 'react';
+import { GameState, gameStore } from './services/gameStore';
+import { ActiveTab, SoilPlot } from './types/game';
+import { CROPS_CONFIG, COLLECTION_MILESTONES } from './data/gameConfig';
+import { soundService } from './services/sound';
+import { ambientMusic } from './services/ambientMusic';
+import { getUrlStudentParams, loadFromGoogleSheets } from './services/cloudSync';
+import { StudentLoginModal } from './components/StudentLoginModal';
+import { NavbarHUD } from './components/NavbarHUD';
+import { BottomNav } from './components/BottomNav';
+import { CozyFarmView } from './components/CozyFarmView';
+import { ShopModal, ShopTab } from './components/ShopModal';
+import { InventoryModal } from './components/InventoryModal';
+import { AnimalsModal } from './components/AnimalsModal';
+import { FishPondModal } from './components/FishPondModal';
+import { GuardDogModal } from './components/GuardDogModal';
+import { ProcessingMillModal } from './components/ProcessingMillModal';
+import { FriendsModal } from './components/FriendsModal';
+import { MarketModal } from './components/MarketModal';
+import { MissionsModal } from './components/MissionsModal';
+import { AdminModal } from './components/AdminModal';
+import { DailyCheckInModal } from './components/DailyCheckInModal';
+import { OrderBoardModal } from './components/OrderBoardModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { CollectionBookModal } from './components/CollectionBookModal';
+import { AvatarCreatorModal } from './components/AvatarCreatorModal';
+import { WardrobeModal } from './components/WardrobeModal';
+import { NotificationToast, ToastMessage } from './components/NotificationToast';
+import confetti from 'canvas-confetti';
+import { Sparkles, Clock } from 'lucide-react';
+
+export default function App() {
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [needsLogin, setNeedsLogin] = useState<boolean>(false);
+  const [isLoadingCloud, setIsLoadingCloud] = useState<boolean>(false);
+  const [state, setState] = useState<GameState>(gameStore.getState());
+  const [activeTab, setActiveTab] = useState<ActiveTab>('farm');
+  const [muted, setMuted] = useState<boolean>(false);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [showAdmin, setShowAdmin] = useState<boolean>(false);
+  const [showCheckIn, setShowCheckIn] = useState<boolean>(false);
+  const [showOrders, setShowOrders] = useState<boolean>(false);
+  const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
+  const [showCollection, setShowCollection] = useState<boolean>(false);
+  const [showAvatarCreator, setShowAvatarCreator] = useState<boolean>(false);
+  const [showWardrobe, setShowWardrobe] = useState<boolean>(false);
+  const [shopInitialTab, setShopInitialTab] = useState<ShopTab>('seeds');
+  const [plantingPlot, setPlantingPlot] = useState<SoilPlot | null>(null);
+  const [visitingFriendUid, setVisitingFriendUid] = useState<string | null>(null);
+
+  const showToast = (msg: string, type: 'success' | 'info' | 'error' = 'success') => {
+    const id = `toast_${Date.now()}_${Math.random()}`;
+    setToasts([{ id, msg, type }]);
+    setTimeout(() => {
+      setToasts(prev => prev.filter(t => t.id !== id));
+    }, 2200);
+  };
+
+  const loginStudent = async (userId: string, displayName: string, enterImmediately = false) => {
+    setIsLoadingCloud(true);
+    if (enterImmediately) {
+      gameStore.setUser(userId, displayName, { isGuest: false, cloudData: null });
+      setNeedsLogin(false);
+      setAuthReady(true);
+    }
+
+    try {
+      const cloudData = await loadFromGoogleSheets(userId);
+      const resolvedName = displayName || cloudData.name || userId;
+      gameStore.setUser(userId, resolvedName, {
+        isGuest: false,
+        cloudData,
+      });
+      setNeedsLogin(false);
+      setAuthReady(true);
+      if (cloudData.found) {
+        showToast(`Đã tải nông trại của ${resolvedName}!`, 'success');
+      } else {
+        showToast(`Chào mừng ${resolvedName} đến với Nông Trại Ký Ức!`, 'info');
+      }
+    } catch {
+      gameStore.setUser(userId, displayName || userId, { isGuest: false, cloudData: null });
+      setNeedsLogin(false);
+      setAuthReady(true);
+      showToast('Không kết nối được Google Sheets, đang dùng bản lưu dự phòng.', 'error');
+    } finally {
+      setIsLoadingCloud(false);
+    }
+  };
+
+  useEffect(() => {
+    const unsubscribe = gameStore.subscribe(newState => {
+      setState({ ...newState });
+    });
+
+    const { userId, name } = getUrlStudentParams();
+    if (userId) {
+      void loginStudent(userId, name || '', true);
+    } else {
+      setNeedsLogin(true);
+    }
+
+    const timer = window.setInterval(() => {
+      gameStore.tick();
+    }, 1000);
+
+    const handleBeforeUnload = () => {
+      void gameStore.flushCloudSave(true);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void gameStore.flushCloudSave(true);
+      }
+    };
+    const unlockAudio = () => {
+      ambientMusic.unlock();
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(timer);
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
+  const triggerConfetti = () => {
+    confetti({
+      particleCount: 60,
+      spread: 70,
+      origin: { y: 0.7 },
+      colors: ['#10b981', '#f59e0b', '#3b82f6', '#ec4899', '#8b5cf6'],
+    });
+  };
+
+  const handleToggleMute = () => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    soundService.setMuted(nextMuted);
+  };
+
+  const pendingMissionsCount = state.missions.filter(m => m.progress >= m.target && !m.claimed).length;
+  const claimableAchievementsCount = state.achievements.filter(a => a.progress >= a.target && !a.claimed).length;
+  const canCheckInToday = gameStore.canCheckInToday();
+  const canSpinWheelToday = gameStore.canSpinWheelToday();
+  const readyOrdersCount = gameStore.getFulfillableOrdersCount();
+  const collectionStats = gameStore.getCollectionStats();
+  const claimableCollectionCount = COLLECTION_MILESTONES.filter(
+    m => collectionStats.percent >= m.percent && !(state.claimedCollectionMilestones ?? []).includes(m.percent)
+  ).length;
+  const seedInventory = state.inventory.filter(i => i.type === 'seed');
+  const visitingFriend = visitingFriendUid ? state.friendFarms[visitingFriendUid] ?? null : null;
+
+  if (needsLogin || !authReady) {
+    return (
+      <StudentLoginModal
+        muted={muted}
+        isLoading={isLoadingCloud}
+        onToggleMute={handleToggleMute}
+        onLogin={(uid, studentName) => {
+          void loginStudent(uid, studentName, false);
+        }}
+        onPlayGuest={() => {
+          gameStore.setUser('guest_local', 'Khách Thử Nghiệm', { isGuest: true });
+          setNeedsLogin(false);
+          setAuthReady(true);
+          showToast('Đang chơi thử (lưu trên trình duyệt máy này).', 'info');
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="h-screen w-screen overflow-hidden flex flex-col font-sans select-none bg-sky-300">
+      {/* Top HUD */}
+      <NavbarHUD
+        profile={state.profile}
+        avatarConfig={state.avatarConfig}
+        equippedOutfit={state.equippedOutfit}
+        muted={muted}
+        claimableAchievements={claimableAchievementsCount}
+        onToggleMute={handleToggleMute}
+        onOpenAvatarEditor={() => setShowAvatarCreator(true)}
+        onOpenWardrobe={() => setShowWardrobe(true)}
+        onOpenLeaderboard={() => setShowLeaderboard(true)}
+        onOpenAdmin={() => setShowAdmin(true)}
+      />
+
+      {/* Main Game Content Area - full viewport edge-to-edge, no scroll */}
+      <main className="flex-1 min-h-0 w-full relative overflow-hidden">
+        {(activeTab === 'farm' || activeTab === 'pond' || activeTab === 'dog' || activeTab === 'mill') && (
+          <CozyFarmView
+            plots={state.plots}
+            animals={state.animals}
+            fishPond={state.fishPond}
+            guardDog={state.guardDog}
+            processingJob={state.processingJob}
+            inventory={state.inventory}
+            playerLevel={state.profile.level}
+            playerCoins={state.profile.coins}
+            playerGems={state.profile.gems}
+            visitingFriend={visitingFriend}
+            onLeaveFriend={() => {
+              setVisitingFriendUid(null);
+              showToast('Đã trở về nông trại của bạn!', 'info');
+            }}
+            onHelpFriendPlot={plotId =>
+              visitingFriendUid ? gameStore.helpFriendPlot(visitingFriendUid, plotId) : null
+            }
+            onStealFriendPlot={plotId =>
+              visitingFriendUid ? gameStore.stealFriendPlot(visitingFriendUid, plotId) : null
+            }
+            onPlant={(plotId, cropId) => gameStore.plantCrop(plotId, cropId)}
+            onWater={plotId => gameStore.waterPlot(plotId)}
+            onCarePlot={plotId => gameStore.resolveCareEvent(plotId)}
+            onHarvest={plotId => {
+              const res = gameStore.harvestCrop(plotId);
+              if (res) {
+                triggerConfetti();
+              }
+              return res;
+            }}
+            onUnlockPlot={plotId => gameStore.unlockPlot(plotId)}
+            onUpgradeSoil={(plotId, payWith) => gameStore.upgradePlotSoil(plotId, payWith)}
+            onHarvestAll={() => {
+              const res = gameStore.harvestAllMature();
+              if (res.plotsCount > 0) {
+                triggerConfetti();
+              }
+              return res;
+            }}
+            onPlantAll={cropId => gameStore.plantAllEmptyPlots(cropId)}
+            onCareAll={() => gameStore.careAllPlots()}
+            onOpenAnimals={() => setActiveTab('animals')}
+            onOpenPond={() => setActiveTab('pond')}
+            onOpenDog={() => setActiveTab('dog')}
+            onOpenMill={() => setActiveTab('mill')}
+            canCheckIn={canCheckInToday}
+            canSpinWheel={canSpinWheelToday}
+            onOpenCheckIn={() => setShowCheckIn(true)}
+            readyOrdersCount={readyOrdersCount}
+            onOpenOrders={() => setShowOrders(true)}
+            claimableCollectionCount={claimableCollectionCount}
+            onOpenCollection={() => setShowCollection(true)}
+            avatarConfig={state.avatarConfig}
+            equippedOutfit={state.equippedOutfit}
+            onOpenAvatarEditor={() => setShowAvatarCreator(true)}
+            onShowToast={showToast}
+          />
+        )}
+      </main>
+
+      {/* Planting Seed Selection Modal */}
+      {plantingPlot && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border-4 border-emerald-600 animate-fade-in">
+            <div className="flex items-center justify-between mb-4 border-b pb-3">
+              <h3 className="text-lg font-black text-emerald-800 flex items-center gap-2">
+                <Sparkles className="text-amber-500" /> Chọn hạt giống cho ô #{plantingPlot.id}
+              </h3>
+              <button
+                onClick={() => setPlantingPlot(null)}
+                className="text-gray-400 hover:text-gray-700 font-black text-lg"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto pr-1">
+              {seedInventory.map(seed => {
+                const cropConfig = CROPS_CONFIG.find(c => c.id === seed.itemId);
+                return (
+                  <button
+                    key={seed.id}
+                    onClick={() => {
+                      const success = gameStore.plantCrop(plantingPlot.id, seed.itemId);
+                      if (success) {
+                        soundService.playPlant();
+                        showToast(`Đã trồng ${seed.name}!`, 'success');
+                      } else {
+                        showToast('Không thể trồng hạt giống này!', 'error');
+                      }
+                      setPlantingPlot(null);
+                    }}
+                    className="bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-200 rounded-2xl p-3 flex flex-col items-center transition transform hover:scale-105"
+                  >
+                    <span className="text-3xl mb-1">{seed.icon}</span>
+                    <span className="font-bold text-sm text-emerald-900">{seed.name}</span>
+                    <span className="text-xs text-gray-600 mt-1">Còn lại: {seed.quantity}</span>
+                    {cropConfig && (
+                      <span className="text-[10px] text-amber-700 mt-1 flex items-center gap-0.5">
+                        <Clock size={10} /> {cropConfig.growthTime}s
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modals */}
+      {activeTab === 'shop' && (
+        <ShopModal
+          playerCoins={state.profile.coins}
+          playerGems={state.profile.gems}
+          playerLevel={state.profile.level}
+          pondFishCount={state.fishPond.length}
+          ownedPetAccessoryIds={state.guardDog.ownedAccessoryIds ?? []}
+          petRoomDecor={state.petRoomDecor}
+          feedInventory={state.feedInventory ?? {}}
+          avatarConfig={state.avatarConfig}
+          ownedOutfits={state.ownedOutfits}
+          equippedOutfit={state.equippedOutfit}
+          initialTab={shopInitialTab}
+          onBuySeed={(cropId, qty) => gameStore.buySeed(cropId, qty)}
+          onBuyAnimal={animalId => gameStore.buyAnimal(animalId)}
+          onBuyFish={fishId => gameStore.buyAndReleaseFish(fishId)}
+          onBuyPetItem={itemId => gameStore.buyPetItem(itemId)}
+          onBuyDecor={decorId => gameStore.buyPetDecor(decorId)}
+          onToggleDecor={decorId => gameStore.togglePetDecor(decorId)}
+          onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
+          onBuyFashion={(itemId, payWith) => gameStore.buyFashionItem(itemId, payWith)}
+          onEquipFashion={itemId => gameStore.equipFashionItem(itemId)}
+          onOpenWardrobe={() => {
+            setActiveTab('farm');
+            setShowWardrobe(true);
+          }}
+          onShowToast={showToast}
+          onClose={() => {
+            setShopInitialTab('seeds');
+            setActiveTab('farm');
+          }}
+        />
+      )}
+
+      {activeTab === 'inventory' && (
+        <InventoryModal
+          inventory={state.inventory}
+          feedInventory={state.feedInventory ?? {}}
+          getUnitPrice={item => gameStore.getInventoryItemUnitPrice(item)}
+          onSellItem={(itemId, qty) => gameStore.sellInventoryItem(itemId, qty)}
+          onSellAllByType={type => gameStore.sellAllInventoryByType(type)}
+          onListMarket={(itemId, qty, price) => gameStore.addMarketListing(itemId, qty, price)}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {activeTab === 'animals' && (
+        <AnimalsModal
+          animals={state.animals}
+          playerCoins={state.profile.coins}
+          playerGems={state.profile.gems}
+          playerLevel={state.profile.level}
+          feedInventory={state.feedInventory ?? {}}
+          onFeedAnimal={id => gameStore.feedAnimal(id)}
+          onCollectAnimal={id => gameStore.collectAnimal(id)}
+          onBuyAnimal={animalId => gameStore.buyAnimal(animalId)}
+          onSellAnimal={id => gameStore.sellAnimal(id)}
+          onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {activeTab === 'pond' && (
+        <FishPondModal
+          fishPond={state.fishPond}
+          playerLevel={state.profile.level}
+          playerCoins={state.profile.coins}
+          playerGems={state.profile.gems}
+          feedInventory={state.feedInventory ?? {}}
+          onBuyFish={fishId => gameStore.buyAndReleaseFish(fishId)}
+          onCollectFish={fishInstanceId => gameStore.collectFish(fishInstanceId)}
+          onFeedPond={() => gameStore.feedPondFish()}
+          onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {activeTab === 'dog' && (
+        <GuardDogModal
+          guardDog={state.guardDog}
+          petRoomDecor={state.petRoomDecor}
+          houseDecor={state.houseDecor}
+          houseLayout={state.houseLayout}
+          playerCoins={state.profile.coins}
+          playerGems={state.profile.gems}
+          playerLevel={state.profile.level}
+          feedInventory={state.feedInventory ?? {}}
+          effectiveBiteChance={gameStore.getEffectivePetBiteChance()}
+          petMiniGameRemaining={gameStore.getAllPetMiniGameRemaining()}
+          onFeedDog={() => gameStore.feedGuardDog()}
+          onFeedPetFromStock={foodId => gameStore.feedPetFromStock(foodId)}
+          onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
+          onBuyPetItem={itemId => gameStore.buyPetItem(itemId)}
+          onToggleAccessory={itemId => gameStore.togglePetAccessory(itemId)}
+          onBuyDecor={decorId => gameStore.buyPetDecor(decorId)}
+          onToggleDecor={decorId => gameStore.togglePetDecor(decorId)}
+          onSetRoomWall={(roomId, wallColor, wallPattern) => gameStore.setRoomWallStyle(roomId, wallColor, wallPattern)}
+          onSetRoomFloor={(roomId, floorId) => gameStore.setRoomFloorStyle(roomId, floorId)}
+          onBuyHouseFurniture={(itemId, styleId) => gameStore.buyHouseFurniture(itemId, styleId)}
+          onToggleHouseFurniture={(itemId, styleId) => gameStore.toggleHouseFurniture(itemId, styleId)}
+          onSaveRoomLayout={(roomId, layout) => gameStore.saveRoomLayout(roomId, layout)}
+          onCompleteMiniGame={gameId => gameStore.completePetMiniGame(gameId)}
+          onUpgradeDog={breedId => gameStore.upgradeGuardDog(breedId)}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {activeTab === 'mill' && (
+        <ProcessingMillModal
+          job={state.processingJob}
+          inventory={state.inventory}
+          playerLevel={state.profile.level}
+          getIngredientCount={(itemType, itemId, name) => gameStore.getIngredientCount(itemType, itemId, name)}
+          onStartProcessing={recipeId => gameStore.startProcessing(recipeId)}
+          onCollectJob={sellImmediately => gameStore.collectProcessingJob(sellImmediately)}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {activeTab === 'friends' && (
+        <FriendsModal
+          friends={state.friends}
+          onHelpFriend={() => {
+            gameStore.adminGiveCoins(20);
+          }}
+          onVisitFriend={friendUid => {
+            const target = state.friendFarms[friendUid];
+            if (target) {
+              setVisitingFriendUid(friendUid);
+              setActiveTab('farm');
+              showToast(`Đang ghé thăm nông trại của ${target.name}!`, 'info');
+            }
+          }}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {activeTab === 'market' && (
+        <MarketModal
+          marketListings={state.marketListings}
+          playerCoins={state.profile.coins}
+          onBuyListing={listingId => gameStore.buyMarketListing(listingId)}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {activeTab === 'missions' && (
+        <MissionsModal
+          missions={state.missions}
+          achievements={state.achievements}
+          onClaimMission={id => gameStore.claimMissionReward(id)}
+          onClaimAchievement={id => gameStore.claimAchievementReward(id)}
+          onShowToast={showToast}
+          onClose={() => setActiveTab('farm')}
+        />
+      )}
+
+      {showAdmin && (
+        <AdminModal
+          onAddCoins={amount => gameStore.adminGiveCoins(amount)}
+          onAddGems={amount => gameStore.adminGiveGems(amount)}
+          onAddLevel={() => gameStore.adminAddLevel()}
+          onShowToast={showToast}
+          onClose={() => setShowAdmin(false)}
+        />
+      )}
+
+      {showOrders && (
+        <OrderBoardModal
+          orders={state.dailyOrders ?? []}
+          batchExpiresAt={state.orderBatchExpiresAt}
+          canRefreshFree={gameStore.canRefreshOrdersToday()}
+          getItemCount={req => gameStore.getOrderInventoryCount(req)}
+          onDeliver={orderId => gameStore.deliverDailyOrder(orderId)}
+          onRefreshFree={() => gameStore.refreshDailyOrdersFree()}
+          onShowToast={showToast}
+          onCelebrate={triggerConfetti}
+          onClose={() => setShowOrders(false)}
+        />
+      )}
+
+      {showCheckIn && (
+        <DailyCheckInModal
+          checkInStreak={state.checkInStreak ?? 0}
+          canCheckIn={canCheckInToday}
+          canSpinWheel={canSpinWheelToday}
+          onClaim={() => gameStore.claimDailyCheckIn()}
+          onSpinWheel={() => gameStore.spinLuckyWheel()}
+          onShowToast={showToast}
+          onCelebrate={triggerConfetti}
+          onClose={() => setShowCheckIn(false)}
+        />
+      )}
+
+      {showLeaderboard && (
+        <LeaderboardModal
+          profile={state.profile}
+          achievements={state.achievements}
+          onClaimAchievement={id => gameStore.claimAchievementReward(id)}
+          onShowToast={showToast}
+          onCelebrate={triggerConfetti}
+          onClose={() => setShowLeaderboard(false)}
+        />
+      )}
+
+      {showCollection && (
+        <CollectionBookModal
+          collectedItems={state.collectedItems ?? {}}
+          claimedMilestones={state.claimedCollectionMilestones ?? []}
+          playerLevel={state.profile.level}
+          onClaimMilestone={percent => gameStore.claimCollectionMilestone(percent)}
+          onShowToast={showToast}
+          onCelebrate={triggerConfetti}
+          onClose={() => setShowCollection(false)}
+        />
+      )}
+
+      {(showAvatarCreator || (!state.avatarCreated && authReady && !isLoadingCloud)) && (
+        <AvatarCreatorModal
+          initialConfig={state.avatarConfig}
+          equippedOutfit={state.equippedOutfit}
+          playerName={state.profile.name}
+          isFirstTime={!state.avatarCreated}
+          onSave={config => {
+            gameStore.updateAvatarConfig(config);
+            setShowAvatarCreator(false);
+            showToast('Đã lưu nhân vật nông dân của bạn!', 'success');
+          }}
+          onClose={() => setShowAvatarCreator(false)}
+        />
+      )}
+
+      {showWardrobe && (
+        <WardrobeModal
+          avatarConfig={state.avatarConfig}
+          ownedOutfits={state.ownedOutfits}
+          equippedOutfit={state.equippedOutfit}
+          playerName={state.profile.name}
+          onEquipItem={itemId => gameStore.equipFashionItem(itemId)}
+          onUnequipSlot={cat => gameStore.unequipFashionSlot(cat)}
+          onOpenFashionShop={() => {
+            setShowWardrobe(false);
+            setShopInitialTab('fashion');
+            setActiveTab('shop');
+          }}
+          onShowToast={showToast}
+          onClose={() => setShowWardrobe(false)}
+        />
+      )}
+
+      {/* Brief sync guard while loading initial cloud save on URL auto-login */}
+      {isLoadingCloud && (
+        <div className="fixed inset-0 z-50 bg-black/20 flex items-center justify-center">
+          <div className="bg-amber-50 border-3 border-amber-800 rounded-full px-5 py-2.5 shadow-[0_4px_0_#451a03] flex items-center gap-2.5 text-sm font-black text-amber-950">
+            <Sparkles size={16} className="text-emerald-600 animate-spin" />
+            Đang tải dữ liệu nông trại...
+          </div>
+        </div>
+      )}
+
+      {/* Floating Notifications */}
+      <NotificationToast toasts={toasts} />
+
+      {/* Bottom Navigation */}
+      <BottomNav
+        activeTab={activeTab}
+        onTabChange={tab => setActiveTab(tab)}
+        pendingMissionsCount={pendingMissionsCount}
+      />
+    </div>
+  );
+}

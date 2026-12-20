@@ -1,0 +1,2816 @@
+import React, { useState, useEffect } from 'react';
+import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose } from '../types/game';
+import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, CARE_ALL_COOLDOWN_SEC } from '../data/gameConfig';
+import { DEFAULT_AVATAR_CONFIG } from '../data/avatarConfig';
+import { soundService } from '../services/sound';
+import { ambientMusic } from '../services/ambientMusic';
+import { LivestockPen } from './LivestockPen';
+import { FishPond } from './FishPond';
+import { GuardDogHouse } from './GuardDogHouse';
+import { ProcessingMill } from './ProcessingMill';
+import { OrderBoardProp } from './OrderBoardProp';
+import { FarmerAvatarSvg } from './FarmerAvatarSvg';
+import { Sparkles, Clock, Lock, Home, Wheat, Droplets, ArrowUpCircle, Gem, Coins, Sun, Sunset, Moon, SunMoon, Palette, Gift, BookOpen, Sprout, ClipboardList } from 'lucide-react';
+import { CareResult, StealResult } from '../services/gameStore';
+
+type TimeMode = 'auto' | 'day' | 'sunset' | 'night';
+type ResolvedTime = 'day' | 'sunset' | 'night';
+type SeasonTheme = 'default' | 'winter' | 'spring';
+
+const TIME_MODE_KEY = 'ntku_time_mode';
+const SEASON_THEME_KEY = 'ntku_season_theme';
+
+function getAutoTimeOfDay(): ResolvedTime {
+  const now = new Date();
+  const h = now.getHours() + now.getMinutes() / 60;
+  if (h >= 6 && h < 16.5) return 'day';
+  if (h >= 16.5 && h < 18.5) return 'sunset';
+  return 'night';
+}
+
+const STARS: Array<{ left: string; top: string; size: number; delay: string; dur: string }> = [
+  { left: '6%', top: '14%', size: 2.5, delay: '0s', dur: '2.8s' },
+  { left: '13%', top: '24%', size: 2, delay: '0.7s', dur: '3.4s' },
+  { left: '21%', top: '9%', size: 3, delay: '1.2s', dur: '2.5s' },
+  { left: '29%', top: '20%', size: 2, delay: '0.4s', dur: '3.2s' },
+  { left: '37%', top: '12%', size: 2.8, delay: '1.6s', dur: '2.9s' },
+  { left: '46%', top: '26%', size: 1.8, delay: '0.9s', dur: '3.7s' },
+  { left: '53%', top: '8%', size: 3.2, delay: '0.2s', dur: '2.6s' },
+  { left: '61%', top: '19%', size: 2.2, delay: '1.4s', dur: '3.1s' },
+  { left: '68%', top: '11%', size: 2.6, delay: '0.6s', dur: '3.5s' },
+  { left: '74%', top: '27%', size: 2, delay: '1.9s', dur: '2.7s' },
+  { left: '81%', top: '13%', size: 3, delay: '0.3s', dur: '3.3s' },
+  { left: '88%', top: '22%', size: 2.2, delay: '1.1s', dur: '2.8s' },
+  { left: '94%', top: '10%', size: 2.5, delay: '1.8s', dur: '3.6s' },
+  { left: '18%', top: '31%', size: 2, delay: '1.5s', dur: '3.0s' },
+  { left: '42%', top: '17%', size: 2, delay: '0.1s', dur: '2.4s' },
+  { left: '77%', top: '6%', size: 2.8, delay: '0.8s', dur: '3.1s' },
+];
+
+const SNOWFLAKES = Array.from({ length: 24 }, (_, i) => ({
+  left: `${((i * 19 + 4) % 96) + 1}%`,
+  size: 3.5 + (i % 4) * 1.3,
+  dur: `${6.8 + (i % 5) * 1.35}s`,
+  delay: `${-((i * 1.1) % 9).toFixed(1)}s`,
+  opacity: 0.65 + (i % 3) * 0.12,
+}));
+
+const BLOSSOM_PETALS = Array.from({ length: 18 }, (_, i) => ({
+  left: `${((i * 23 + 3) % 95) + 2}%`,
+  size: 6 + (i % 3) * 2.2,
+  dur: `${7.5 + (i % 5) * 1.4}s`,
+  delay: `${-((i * 1.3) % 10).toFixed(1)}s`,
+  color: i % 2 === 0 ? '#fda4af' : '#fde047',
+  border: i % 2 === 0 ? '#fb7185' : '#facc15',
+}));
+
+interface CozyFarmViewProps {
+  plots: SoilPlot[];
+  animals: FarmAnimal[];
+  fishPond: PondFish[];
+  guardDog: GuardDogState;
+  processingJob: ActiveProcessingJob | null;
+  inventory: InventoryItem[];
+  playerLevel: number;
+  playerCoins: number;
+  playerGems: number;
+  visitingFriend?: FriendFarmSnapshot | null;
+  onLeaveFriend?: () => void;
+  onHelpFriendPlot?: (plotId: number) => { event: CareEventType; xp: number; coins: number; label: string } | null;
+  onStealFriendPlot?: (plotId: number) => StealResult;
+  onPlant: (plotId: number, cropId: string) => boolean;
+  onWater: (plotId: number) => boolean;
+  onCarePlot: (plotId: number) => CareResult | null;
+  onHarvest: (plotId: number) => { cropName: string; count: number; xp: number; coins: number } | null;
+  onUnlockPlot: (plotId: number) => boolean;
+  onUpgradeSoil: (plotId: number, payWith: 'coins' | 'gems') => { ok: boolean; newTier?: SoilTier; reason?: string };
+  onHarvestAll: () => { plotsCount: number; totalYield: number; totalXp: number; totalCoins: number };
+  onCareAll: () => { plotsCount: number; totalXp: number; plotIds: number[] };
+  onPlantAll?: (cropId: string) => { plantedCount: number; cropName: string };
+  onOpenAnimals: () => void;
+  onOpenPond: () => void;
+  onOpenDog: () => void;
+  onOpenMill: () => void;
+  canCheckIn?: boolean;
+  canSpinWheel?: boolean;
+  onOpenCheckIn?: () => void;
+  readyOrdersCount?: number;
+  onOpenOrders?: () => void;
+  onOpenCollection?: () => void;
+  claimableCollectionCount?: number;
+  avatarConfig?: AvatarConfig;
+  equippedOutfit?: EquippedOutfitState;
+  onOpenAvatarEditor?: () => void;
+  onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+interface FloatingText {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  color: string;
+}
+
+/**
+ * Optional custom PNG sprite overrides.
+ * Paste any PNG URL here to replace the built-in cartoon SVG art automatically.
+ */
+export const PLOT_IMG_URLS: Partial<Record<'dry' | 'wet' | 'locked', string>> = {
+  // dry: 'https://example.com/soil-dry.png',
+  // wet: 'https://example.com/soil-wet.png',
+  // locked: 'https://example.com/soil-locked.png',
+};
+
+// Isometric 2:1 projection constants for the 4x5 (20 plots) grid
+const COLS = 5;
+const ROWS = 4;
+const TW = 52; // diamond half-width
+const TH = 26; // diamond half-height (2:1 ratio)
+const STEP_X = 56; // crisp grass seams between raised soil beds
+const STEP_Y = 28;
+const EXTRUDE = 15; // 3D soil side thickness
+const ORIGIN_X = 368; // positions 20 plots left-of-center beside Livestock Pen
+const ORIGIN_Y = 166; // fits sky/barn/trees above and stepping stones below
+
+function iso(c: number, r: number): { x: number; y: number } {
+  return {
+    x: ORIGIN_X + (c - r) * STEP_X,
+    y: ORIGIN_Y + (c + r) * STEP_Y,
+  };
+}
+
+function diamondPoints(cx: number, cy: number, hw: number, hh: number): string {
+  return `${cx},${cy - hh} ${cx + hw},${cy} ${cx},${cy + hh} ${cx - hw},${cy}`;
+}
+
+// Reusable Cartoon Crop SVG (supports crop.imgUrl override seamlessly)
+const CropArtwork: React.FC<{ cropId: string; stage: number; imgUrl?: string; isReady: boolean }> = ({
+  cropId,
+  stage,
+  imgUrl,
+  isReady,
+}) => {
+  if (imgUrl && stage === 3) {
+    return (
+      <image
+        href={imgUrl}
+        x={-28}
+        y={-52}
+        width={56}
+        height={56}
+        preserveAspectRatio="xMidYMax meet"
+      />
+    );
+  }
+
+  // Stage 1: Cute sprout
+  if (stage === 1) {
+    return (
+      <g>
+        <path d="M0 0 Q-2 -12 -1 -19" stroke="#3f6212" strokeWidth="3.5" strokeLinecap="round" fill="none" />
+        <path
+          d="M-1 -16 C-12 -24 -20 -16 -14 -8 C-9 -4 -2 -9 -1 -16 Z"
+          fill="#65d43b"
+          stroke="#2f5a16"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M-1 -18 C8 -27 18 -20 13 -11 C9 -6 1 -10 -1 -18 Z"
+          fill="#84e84c"
+          stroke="#2f5a16"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <ellipse cx="-8" cy="-16" rx="3" ry="1.6" fill="#d9f99d" opacity="0.8" transform="rotate(-20 -8 -16)" />
+        <ellipse cx="6" cy="-18" rx="3" ry="1.5" fill="#ecfccb" opacity="0.85" transform="rotate(20 6 -18)" />
+      </g>
+    );
+  }
+
+  // Stage 2: Leafy growing bush
+  if (stage === 2) {
+    return (
+      <g>
+        <path
+          d="M-18 -8 C-24 -22 -10 -34 0 -24 C10 -34 24 -22 18 -8 C12 0 -12 0 -18 -8 Z"
+          fill="#3eb838"
+          stroke="#234f12"
+          strokeWidth="2.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M-10 -22 C-12 -32 0 -38 8 -28 C12 -22 4 -14 -4 -16 Z"
+          fill="#78e346"
+          stroke="#234f12"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <ellipse cx="-6" cy="-26" rx="4.5" ry="2.2" fill="#d9f99d" opacity="0.75" transform="rotate(-18 -6 -26)" />
+        <circle cx="8" cy="-14" r="2.2" fill="#bbf7d0" opacity="0.8" />
+        <circle cx="-11" cy="-11" r="1.8" fill="#86efac" opacity="0.7" />
+      </g>
+    );
+  }
+
+  // Stage 3: Plump mature cartoon illustrations for all 10 crops
+  switch (cropId) {
+    case 'carrot':
+      return (
+        <g>
+          {/* Leafy tops */}
+          <path d="M-2 -24 C-12 -38 -20 -34 -12 -22 Z" fill="#4cd137" stroke="#245312" strokeWidth="2.3" strokeLinejoin="round" />
+          <path d="M0 -24 C-4 -42 6 -42 3 -24 Z" fill="#6ee84f" stroke="#245312" strokeWidth="2.3" strokeLinejoin="round" />
+          <path d="M2 -24 C12 -38 20 -32 11 -21 Z" fill="#44bd32" stroke="#245312" strokeWidth="2.3" strokeLinejoin="round" />
+          {/* Two plump carrots peeking from soil */}
+          <g transform="translate(-8, 0) rotate(-14)">
+            <path d="M-8 -22 C-8 -26 8 -26 8 -22 L2 -2 C0 2 -2 2 -3 -2 Z" fill="#fb8c00" stroke="#5c2808" strokeWidth="2.6" strokeLinejoin="round" />
+            <path d="M-4 -18 C-4 -14 -3 -10 -2 -7" stroke="#ffd180" strokeWidth="2.2" strokeLinecap="round" opacity="0.85" />
+          </g>
+          <g transform="translate(8, 2) rotate(12)">
+            <path d="M-7 -20 C-7 -24 7 -24 7 -20 L2 -2 C0 2 -2 2 -3 -2 Z" fill="#f97316" stroke="#5c2808" strokeWidth="2.6" strokeLinejoin="round" />
+            <path d="M-3 -16 L-1 -7" stroke="#fed7aa" strokeWidth="2" strokeLinecap="round" opacity="0.85" />
+          </g>
+        </g>
+      );
+    case 'potato':
+      return (
+        <g>
+          <path d="M-12 -18 C-18 -30 -4 -36 2 -26 C8 -34 18 -26 12 -14 Z" fill="#4ade80" stroke="#235316" strokeWidth="2.4" strokeLinejoin="round" />
+          <ellipse cx="-8" cy="-8" rx="11" ry="8.5" fill="#d4a359" stroke="#5c3a14" strokeWidth="2.6" />
+          <ellipse cx="9" cy="-6" rx="12" ry="9" fill="#c68f45" stroke="#5c3a14" strokeWidth="2.6" />
+          <ellipse cx="-11" cy="-11" rx="3.5" ry="2" fill="#f5deb3" opacity="0.7" transform="rotate(-15 -11 -11)" />
+          <ellipse cx="5" cy="-9" rx="4" ry="2" fill="#f3d5a5" opacity="0.65" transform="rotate(-10 5 -9)" />
+          <circle cx="11" cy="-4" r="1.2" fill="#6b441b" />
+          <circle cx="-4" cy="-6" r="1.2" fill="#6b441b" />
+        </g>
+      );
+    case 'corn':
+      return (
+        <g>
+          <path d="M-4 -4 C-20 -16 -22 -30 -12 -36 C-8 -28 -6 -16 -2 -4 Z" fill="#47b834" stroke="#1f4d11" strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M4 -4 C20 -16 22 -30 12 -36 C8 -28 6 -16 2 -4 Z" fill="#5cd643" stroke="#1f4d11" strokeWidth="2.4" strokeLinejoin="round" />
+          <ellipse cx="0" cy="-23" rx="9.5" ry="18" fill="#facc15" stroke="#713f12" strokeWidth="2.6" />
+          <path d="M-5 -32 H5 M-7 -25 H7 M-7 -18 H7 M-5 -11 H5" stroke="#eab308" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M0 -39 V-7" stroke="#ca8a04" strokeWidth="1.2" opacity="0.45" />
+          <ellipse cx="-3.5" cy="-27" rx="2.5" ry="6" fill="#fef08a" opacity="0.7" />
+        </g>
+      );
+    case 'tomato':
+      return (
+        <g>
+          <path d="M-16 -14 C-22 -30 -6 -38 0 -28 C6 -38 22 -30 16 -14 Z" fill="#3fa32e" stroke="#1f4d11" strokeWidth="2.5" strokeLinejoin="round" />
+          <circle cx="-8" cy="-12" r="10.5" fill="#ef4444" stroke="#681414" strokeWidth="2.6" />
+          <circle cx="9" cy="-10" r="10" fill="#dc2626" stroke="#681414" strokeWidth="2.6" />
+          <ellipse cx="-11" cy="-15.5" rx="3.4" ry="2" fill="#fca5a5" opacity="0.85" transform="rotate(-25 -11 -15.5)" />
+          <ellipse cx="6" cy="-13.5" rx="3" ry="1.8" fill="#fca5a5" opacity="0.8" transform="rotate(-20 6 -13.5)" />
+          <path d="M-10 -21 L-8 -18 L-5 -21" stroke="#166534" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        </g>
+      );
+    case 'strawberry':
+      return (
+        <g>
+          <path d="M-18 -12 C-22 -28 -6 -36 0 -26 C8 -36 22 -26 18 -12 Z" fill="#44bd32" stroke="#1e4d12" strokeWidth="2.5" strokeLinejoin="round" />
+          <g transform="translate(-8, -1)">
+            <path d="M0 -18 C9 -18 11 -8 0 0 C-11 -8 -9 -18 0 -18 Z" fill="#f43f5e" stroke="#6d1223" strokeWidth="2.5" />
+            <circle cx="-3" cy="-10" r="1" fill="#fde047" />
+            <circle cx="3" cy="-9" r="1" fill="#fde047" />
+            <circle cx="0" cy="-5" r="1" fill="#fde047" />
+            <ellipse cx="-3" cy="-13.5" rx="2.4" ry="1.4" fill="#fecdd3" opacity="0.85" />
+          </g>
+          <g transform="translate(8, 1)">
+            <path d="M0 -16 C8 -16 10 -7 0 0 C-10 -7 -8 -16 0 -16 Z" fill="#e11d48" stroke="#6d1223" strokeWidth="2.5" />
+            <circle cx="-2.5" cy="-9" r="0.95" fill="#fde047" />
+            <circle cx="2.5" cy="-8" r="0.95" fill="#fde047" />
+            <ellipse cx="-2.5" cy="-12" rx="2.2" ry="1.2" fill="#fecdd3" opacity="0.8" />
+          </g>
+        </g>
+      );
+    case 'watermelon':
+      return (
+        <g>
+          <path d="M-20 -6 C-26 -20 -12 -28 -2 -18 C10 -30 26 -20 18 -4 Z" fill="#4ade80" stroke="#1c4d14" strokeWidth="2.3" strokeLinejoin="round" />
+          <ellipse cx="0" cy="-13" rx="18" ry="14" fill="#22a54b" stroke="#12451f" strokeWidth="2.8" />
+          <path d="M-11 -24 Q-14 -13 -11 -2 M-3 -26 Q-5 -13 -3 0 M5 -26 Q7 -13 5 0 M12 -23 Q15 -13 12 -3" stroke="#14532d" strokeWidth="2.8" fill="none" strokeLinecap="round" />
+          <ellipse cx="-6" cy="-20" rx="5" ry="2.2" fill="#bbf7d0" opacity="0.7" transform="rotate(-18 -6 -20)" />
+        </g>
+      );
+    case 'pumpkin':
+      return (
+        <g>
+          <path d="M-1 -28 C-1 -36 7 -36 6 -28" stroke="#3f6212" strokeWidth="4" fill="none" strokeLinecap="round" />
+          <ellipse cx="-9" cy="-13" rx="10" ry="13" fill="#ea580c" stroke="#5c2105" strokeWidth="2.6" />
+          <ellipse cx="9" cy="-13" rx="10" ry="13" fill="#ea580c" stroke="#5c2105" strokeWidth="2.6" />
+          <ellipse cx="0" cy="-13" rx="10.5" ry="14" fill="#fb923c" stroke="#5c2105" strokeWidth="2.6" />
+          <ellipse cx="-3.5" cy="-19" rx="3.4" ry="5.5" fill="#fed7aa" opacity="0.7" transform="rotate(-10 -3.5 -19)" />
+        </g>
+      );
+    case 'sunflower':
+      return (
+        <g>
+          <path d="M0 0 V-28" stroke="#2d7a22" strokeWidth="4.2" strokeLinecap="round" />
+          <path d="M0 -13 C-10 -18 -16 -10 -10 -5 Z" fill="#4cd137" stroke="#1f4d11" strokeWidth="2.2" />
+          <path d="M0 -16 C10 -21 16 -13 10 -8 Z" fill="#4cd137" stroke="#1f4d11" strokeWidth="2.2" />
+          <g transform="translate(0, -30)">
+            {[0, 45, 90, 135, 180, 225, 270, 315].map(deg => (
+              <ellipse
+                key={deg}
+                cx="0"
+                cy="-12"
+                rx="4.6"
+                ry="8"
+                fill="#facc15"
+                stroke="#854d0e"
+                strokeWidth="2"
+                transform={`rotate(${deg})`}
+              />
+            ))}
+            <circle cx="0" cy="0" r="8.5" fill="#6b3e19" stroke="#3c200b" strokeWidth="2.4" />
+            <circle cx="-2.5" cy="-2.5" r="2" fill="#a16207" opacity="0.75" />
+          </g>
+        </g>
+      );
+    case 'cabbage':
+      return (
+        <g>
+          <ellipse cx="0" cy="-14" rx="18" ry="14" fill="#4ade80" stroke="#1d521a" strokeWidth="2.8" />
+          <path d="M-15 -16 C-8 -28 8 -28 15 -16 C8 -6 -8 -6 -15 -16 Z" fill="#86efac" stroke="#1d521a" strokeWidth="2.2" />
+          <path d="M-8 -18 C-4 -24 4 -24 8 -18 C4 -11 -4 -11 -8 -18 Z" fill="#bbf7d0" stroke="#22863a" strokeWidth="1.8" />
+          <ellipse cx="-5" cy="-21" rx="4" ry="1.8" fill="#f0fdf4" opacity="0.85" transform="rotate(-15 -5 -21)" />
+        </g>
+      );
+    case 'rice':
+      return (
+        <g>
+          {[-10, -3, 4, 11].map((ox, i) => (
+            <path
+              key={i}
+              d={`M${ox * 0.4} 0 Q${ox * 0.9} -20 ${ox * 1.45} -${28 + (i % 2) * 5}`}
+              stroke={i % 2 === 0 ? '#eab308' : '#ca8a04'}
+              strokeWidth="3.2"
+              strokeLinecap="round"
+              fill="none"
+            />
+          ))}
+          {[-14, -6, 6, 15].map((ox, i) => (
+            <ellipse
+              key={i}
+              cx={ox}
+              cy={-26 - (i % 2) * 4}
+              rx="4.5"
+              ry="7.5"
+              fill="#facc15"
+              stroke="#713f12"
+              strokeWidth="2"
+              transform={`rotate(${ox > 0 ? 35 : -35} ${ox} ${-26 - (i % 2) * 4})`}
+            />
+          ))}
+        </g>
+      );
+    case 'cucumber':
+      return (
+        <g>
+          <path d="M-16 -12 C-22 -26 -8 -34 2 -24 C10 -32 22 -24 16 -10 Z" fill="#4ade80" stroke="#1f4d11" strokeWidth="2.3" strokeLinejoin="round" />
+          <g transform="translate(-7, -14) rotate(-28)">
+            <rect x="-5" y="-14" width="10" height="26" rx="5" fill="#22c55e" stroke="#14532d" strokeWidth="2.4" />
+            <ellipse cx="-1.5" cy="-6" rx="1.6" ry="5" fill="#bbf7d0" opacity="0.7" />
+          </g>
+          <g transform="translate(8, -11) rotate(24)">
+            <rect x="-4.8" y="-13" width="9.6" height="24" rx="4.8" fill="#16a34a" stroke="#14532d" strokeWidth="2.4" />
+            <ellipse cx="-1.4" cy="-5" rx="1.4" ry="4.5" fill="#86efac" opacity="0.7" />
+          </g>
+        </g>
+      );
+    case 'broccoli':
+      return (
+        <g>
+          <rect x="-5" y="-16" width="10" height="16" rx="4" fill="#86efac" stroke="#166534" strokeWidth="2.4" />
+          <circle cx="-11" cy="-21" r="9.5" fill="#16a34a" stroke="#14532d" strokeWidth="2.4" />
+          <circle cx="11" cy="-21" r="9.5" fill="#15803d" stroke="#14532d" strokeWidth="2.4" />
+          <circle cx="0" cy="-26" r="11.5" fill="#22c55e" stroke="#14532d" strokeWidth="2.5" />
+          <circle cx="-4" cy="-29" r="3.5" fill="#86efac" opacity="0.6" />
+          <circle cx="6" cy="-24" r="2.8" fill="#4ade80" opacity="0.6" />
+        </g>
+      );
+    case 'grape':
+      return (
+        <g>
+          <path d="M0 -34 Q2 -40 8 -38" stroke="#3f6212" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+          <path d="M-12 -30 C-18 -38 -4 -42 2 -32 C8 -42 20 -36 12 -28 Z" fill="#4ade80" stroke="#1f4d11" strokeWidth="2.2" />
+          {[
+            { x: -7, y: -23 }, { x: 0, y: -23 }, { x: 7, y: -23 },
+            { x: -4.5, y: -16 }, { x: 4.5, y: -16 },
+            { x: 0, y: -9 },
+          ].map((g, i) => (
+            <g key={i}>
+              <circle cx={g.x} cy={g.y} r="6.2" fill={i % 2 === 0 ? '#7c3aed' : '#9333ea'} stroke="#3b0764" strokeWidth="2.1" />
+              <circle cx={g.x - 1.8} cy={g.y - 2} r="1.6" fill="#e9d5ff" opacity="0.75" />
+            </g>
+          ))}
+        </g>
+      );
+    case 'blue_rose':
+      return (
+        <g>
+          <path d="M0 0 V-26" stroke="#15803d" strokeWidth="3.8" strokeLinecap="round" />
+          <path d="M0 -11 C-10 -16 -15 -8 -9 -4 Z" fill="#22c55e" stroke="#14532d" strokeWidth="2" />
+          <path d="M0 -14 C10 -19 15 -11 9 -7 Z" fill="#22c55e" stroke="#14532d" strokeWidth="2" />
+          <g transform="translate(0, -29)">
+            <circle cx="-6" cy="2" r="7.5" fill="#2563eb" stroke="#1e3a8a" strokeWidth="2.1" />
+            <circle cx="6" cy="2" r="7.5" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="2.1" />
+            <circle cx="0" cy="-4" r="8.2" fill="#38bdf8" stroke="#1e3a8a" strokeWidth="2.2" />
+            <path d="M-4 -4 C-4 -8 4 -8 4 -4 C4 0 -2 0 -2 -3" stroke="#e0f2fe" strokeWidth="2" fill="none" strokeLinecap="round" />
+          </g>
+        </g>
+      );
+    case 'melon':
+      return (
+        <g>
+          <path d="M-2 -28 C-2 -36 6 -36 6 -28" stroke="#3f6212" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+          <circle cx="0" cy="-14" r="15.5" fill="#bef264" stroke="#365314" strokeWidth="2.6" />
+          <path d="M-11 -22 L11 -6 M-13 -12 L9 -24 M-8 -2 L10 -16 M-12 -14 L12 -14" stroke="#65a30d" strokeWidth="1.6" opacity="0.65" />
+          <ellipse cx="-5" cy="-21" rx="4.5" ry="2.2" fill="#f7fee7" opacity="0.75" transform="rotate(-18 -5 -21)" />
+        </g>
+      );
+    case 'ginseng':
+      return (
+        <g>
+          <path d="M-12 -28 C-18 -38 -6 -44 0 -33 C6 -44 18 -38 12 -28 Z" fill="#22c55e" stroke="#14532d" strokeWidth="2.3" />
+          <circle cx="-4" cy="-35" r="2.6" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.2" />
+          <circle cx="4" cy="-35" r="2.6" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.2" />
+          <path d="M-6 -26 C-12 -22 -14 -8 -7 0 M6 -26 C12 -22 14 -8 7 0" stroke="#a16207" strokeWidth="3" fill="none" strokeLinecap="round" />
+          <ellipse cx="0" cy="-16" rx="8.5" ry="12" fill="#f5deb3" stroke="#78350f" strokeWidth="2.4" />
+          <path d="M-4 -20 H4 M-5 -14 H5 M-3 -8 H3" stroke="#b45309" strokeWidth="1.4" opacity="0.6" />
+        </g>
+      );
+    case 'magic_bean':
+      return (
+        <g>
+          <path d="M-4 0 C-10 -14 10 -24 2 -38" stroke="#15803d" strokeWidth="4.2" fill="none" strokeLinecap="round" />
+          <path d="M2 -28 C-12 -32 -14 -20 -2 -18 Z" fill="#4ade80" stroke="#14532d" strokeWidth="2" />
+          <path d="M2 -34 C14 -40 16 -28 4 -24 Z" fill="#86efac" stroke="#14532d" strokeWidth="2" />
+          <circle cx="-8" cy="-12" r="6" fill="#facc15" stroke="#854d0e" strokeWidth="2" />
+          <circle cx="9" cy="-16" r="5.5" fill="#c084fc" stroke="#581c87" strokeWidth="2" />
+          <circle cx="0" cy="-36" r="4.5" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.8" />
+          <circle cx="-10" cy="-24" r="2.2" fill="#fef08a" />
+          <circle cx="11" cy="-28" r="2" fill="#fef08a" />
+        </g>
+      );
+    default:
+      return (
+        <g>
+          <circle cx="0" cy="-16" r="13" fill={isReady ? '#f59e0b' : '#22c55e'} stroke="#3b220c" strokeWidth="2.6" />
+        </g>
+      );
+  }
+};
+
+// Isometric Wooden Post-and-Rail Fence segment connecting two grid coordinates
+const FenceSegment: React.FC<{ c1: number; r1: number; c2: number; r2: number; isWinter?: boolean }> = ({ c1, r1, c2, r2, isWinter = false }) => {
+  const p1 = iso(c1, r1);
+  const p2 = iso(c2, r2);
+  const rail1 = `M ${p1.x} ${p1.y - 24} L ${p2.x} ${p2.y - 24}`;
+  const rail2 = `M ${p1.x} ${p1.y - 12} L ${p2.x} ${p2.y - 12}`;
+  const snowRail = `M ${p1.x} ${p1.y - 26.8} L ${p2.x} ${p2.y - 26.8}`;
+  return (
+    <g>
+      {/* Ground shadow */}
+      <line x1={p1.x + 2} y1={p1.y + 2} x2={p2.x + 2} y2={p2.y + 2} stroke="rgba(0,0,0,0.22)" strokeWidth="7" strokeLinecap="round" />
+      {/* Double horizontal rails (outline + warm wood fill + highlight) */}
+      <path d={rail1} stroke="#4a2810" strokeWidth="9" strokeLinecap="round" />
+      <path d={rail1} stroke="#b9783e" strokeWidth="5.5" strokeLinecap="round" />
+      {isWinter && <path d={snowRail} stroke="#f8fafc" strokeWidth="3.2" strokeLinecap="round" opacity="0.93" />}
+      <path d={rail2} stroke="#4a2810" strokeWidth="9" strokeLinecap="round" />
+      <path d={rail2} stroke="#a66732" strokeWidth="5.5" strokeLinecap="round" />
+    </g>
+  );
+};
+
+const FencePost: React.FC<{ c: number; r: number; isWinter?: boolean }> = ({ c, r, isWinter = false }) => {
+  const { x, y } = iso(c, r);
+  return (
+    <g>
+      <ellipse cx={x} cy={y + 1} rx="8" ry="4" fill="rgba(0,0,0,0.25)" />
+      <rect x={x - 5.5} y={y - 34} width="11" height="35" rx="2.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.4" />
+      <rect x={x - 3.5} y={y - 32} width="3" height="29" rx="1" fill="#c98b51" opacity="0.7" />
+      <polygon points={`${x - 6.5},${y - 33} ${x},${y - 37} ${x + 6.5},${y - 33}`} fill="#d19358" stroke="#4a2810" strokeWidth="2" strokeLinejoin="round" />
+      {isWinter && (
+        <path d={`M ${x - 6.2} ${y - 33.2} Q ${x} ${y - 39} ${x + 6.2} ${y - 33.2}`} fill="#f8fafc" stroke="#cbd5e1" strokeWidth="0.9" strokeLinejoin="round" />
+      )}
+    </g>
+  );
+};
+
+// Grounded Cartoon Shade Tree
+const ShadeTree: React.FC<{ x: number; y: number; scale?: number; tint?: 'bright' | 'warm'; isWinter?: boolean; isSpring?: boolean }> = ({
+  x,
+  y,
+  scale = 1,
+  tint = 'bright',
+  isWinter = false,
+  isSpring = false,
+}) => {
+  const baseGreen = tint === 'warm' ? '#42ad36' : '#35a646';
+  const midGreen = tint === 'warm' ? '#63d141' : '#53c94a';
+  const lightGreen = tint === 'warm' ? '#a6f05b' : '#8ce85c';
+
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${scale})`}>
+      {/* Soft oval ground shadow directly beneath trunk */}
+      <ellipse cx="4" cy="4" rx="38" ry="15" fill="rgba(0,0,0,0.25)" />
+      {/* Trunk */}
+      <path
+        d="M-9 2 C-8 -18 -11 -32 -14 -40 L14 -40 C10 -30 8 -16 10 2 C4 6 -4 6 -9 2 Z"
+        fill="#8c5427"
+        stroke="#46240c"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      <path d="M-3 -34 C-2 -20 -3 -8 -4 1" stroke="#b37542" strokeWidth="3" strokeLinecap="round" opacity="0.65" />
+      {/* Fluffy layered canopy */}
+      <circle cx="-22" cy="-54" r="24" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
+      <circle cx="22" cy="-52" r="23" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
+      <circle cx="0" cy="-76" r="29" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
+      {/* Inner foliage fill to remove inner seams cleanly */}
+      <circle cx="-20" cy="-56" r="21" fill={baseGreen} />
+      <circle cx="20" cy="-54" r="20" fill={baseGreen} />
+      <circle cx="0" cy="-74" r="26" fill={midGreen} />
+      <circle cx="-13" cy="-63" r="16" fill={midGreen} />
+      <circle cx="14" cy="-62" r="14" fill={midGreen} />
+      {/* Sunlit highlight blobs */}
+      <ellipse cx="-10" cy="-84" rx="13" ry="8" fill={lightGreen} opacity="0.85" transform="rotate(-18 -10 -84)" />
+      <ellipse cx="-24" cy="-63" rx="7" ry="4.5" fill={lightGreen} opacity="0.7" transform="rotate(-22 -24 -63)" />
+      {/* Snow dusting on Winter theme */}
+      {isWinter && (
+        <g pointerEvents="none" fill="#f8fafc" opacity="0.9">
+          <ellipse cx="-2" cy="-93" rx="18" ry="7" />
+          <ellipse cx="-23" cy="-69" rx="12" ry="5" transform="rotate(-14 -23 -69)" />
+          <ellipse cx="22" cy="-67" rx="11" ry="4.8" transform="rotate(14 22 -67)" />
+        </g>
+      )}
+      {/* Tiny peach & apricot blossom buds in Spring/Tet theme */}
+      {isSpring && (
+        <g pointerEvents="none">
+          <circle cx="-16" cy="-76" r="3.4" fill="#fda4af" />
+          <circle cx="8" cy="-86" r="3.2" fill="#fde047" />
+          <circle cx="18" cy="-64" r="3.5" fill="#fda4af" />
+          <circle cx="-26" cy="-58" r="2.8" fill="#fde047" />
+          <circle cx="-2" cy="-62" r="3" fill="#fda4af" />
+          <circle cx="6" cy="-50" r="2.6" fill="#fde047" />
+        </g>
+      )}
+    </g>
+  );
+};
+
+// Grounded Red-Roofed Cartoon Barn
+const CartoonBarn: React.FC<{ x: number; y: number; isNight?: boolean; isWinter?: boolean }> = ({ x, y, isNight = false, isWinter = false }) => (
+  <g transform={`translate(${x}, ${y})`}>
+    {/* Soft oval shadow beneath barn foundation */}
+    <ellipse cx="4" cy="14" rx="78" ry="28" fill="rgba(0,0,0,0.25)" />
+    {/* Right wall (darker shaded red) */}
+    <polygon points="10,20 64,-4 64,-54 10,-32" fill="#b42318" stroke="#4d120c" strokeWidth="3" strokeLinejoin="round" />
+    {/* Left front wall (brighter warm red) */}
+    <polygon points="-58,-4 10,20 10,-32 -58,-56" fill="#dc3528" stroke="#4d120c" strokeWidth="3" strokeLinejoin="round" />
+    {/* Gable triangle */}
+    <polygon points="-58,-56 10,-32 -24,-88" fill="#dc3528" stroke="#4d120c" strokeWidth="3" strokeLinejoin="round" />
+    {/* Cream roof overhang (right slope) */}
+    <polygon points="-24,-93 48,-66 72,-46 10,-26 -24,-88" fill="#9e1b14" stroke="#4d120c" strokeWidth="3" strokeLinejoin="round" />
+    <polygon points="-22,-90 48,-64 68,-47 10,-29" fill="#f04438" stroke="#4d120c" strokeWidth="2.5" strokeLinejoin="round" />
+    {/* Shingle highlight lines */}
+    <path d="M-12,-76 L46,-54 M-2,-60 L56,-39 M4,-46 L62,-28" stroke="#fda29b" strokeWidth="1.5" opacity="0.45" />
+    {/* Crisp snow cap on roof in Winter theme */}
+    {isWinter && (
+      <g pointerEvents="none">
+        <polygon points="-22,-91 48,-65 70,-47 58,-47 36,-58 -14,-78" fill="#f8fafc" opacity="0.94" />
+        <path d="M-63,-52 L-24,-92 L13,-29" fill="none" stroke="#f8fafc" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.92" />
+      </g>
+    )}
+    {/* Left front roof fascia trim */}
+    <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke="#fef3c7" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke="#4d120c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    {/* Hayloft window (lights up warmly at night) */}
+    {isNight && (
+      <ellipse cx="-25" cy="-64" rx="18" ry="15" fill="rgba(253,224,71,0.3)" pointerEvents="none" />
+    )}
+    <rect x="-34" y="-66" width="18" height="16" rx="2" fill={isNight ? '#fde047' : '#431407'} stroke="#fef3c7" strokeWidth="3" transform="skewY(18)" />
+    {/* White cross-braced barn doors */}
+    <polygon points="-40,-1 -10,10 -10,-24 -40,-35" fill="#7f1d1d" stroke="#fef3c7" strokeWidth="3.5" strokeLinejoin="round" />
+    <line x1="-40" y1="-35" x2="-10" y2="10" stroke="#fef3c7" strokeWidth="3" />
+    <line x1="-10" y1="-24" x2="-40" y2="-1" stroke="#fef3c7" strokeWidth="3" />
+    {/* Side windows (bright warm glow at night) */}
+    {isNight && (
+      <ellipse cx="36" cy="-17" rx="22" ry="16" fill="rgba(253,224,71,0.3)" pointerEvents="none" />
+    )}
+    <polygon points="24,-20 48,-30 48,-14 24,-4" fill={isNight ? '#fde047' : '#fef08a'} stroke="#fef3c7" strokeWidth="2.5" strokeLinejoin="round" />
+  </g>
+);
+
+// Grounded Cartoon Stone Wishing Well
+const WishingWell: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => (
+  <g transform={`translate(${x}, ${y})`}>
+    <ellipse cx="2" cy="8" rx="30" ry="12" fill="rgba(0,0,0,0.25)" />
+    {/* Stone cylinder base */}
+    <path d="M-21 -12 V2 C-21 10 21 10 21 2 V-12 Z" fill="#94a3b8" stroke="#334155" strokeWidth="2.6" />
+    <ellipse cx="0" cy="-12" rx="21" ry="9" fill="#64748b" stroke="#334155" strokeWidth="2.6" />
+    <ellipse cx="0" cy="-11" rx="15" ry="5.5" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.6" />
+    {/* Stone joints */}
+    <path d="M-20 -4 C-8 3 8 3 20 -4 M-8 -6 V4 M8 -5 V5" stroke="#475569" strokeWidth="1.8" fill="none" />
+    {/* Wooden support posts */}
+    <rect x="-19" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
+    <rect x="13.5" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
+    {/* Rope & tiny bucket */}
+    <line x1="0" y1="-44" x2="0" y2="-22" stroke="#d97706" strokeWidth="2" />
+    <path d="M-5 -24 H5 L4 -17 H-4 Z" fill="#b45309" stroke="#451a03" strokeWidth="1.8" />
+    {/* Pitched roof */}
+    <polygon points="-29,-38 0,-56 29,-38 22,-34 0,-46 -22,-34" fill="#c2410c" stroke="#451a03" strokeWidth="2.5" strokeLinejoin="round" />
+    {isWinter ? (
+      <path d="M-27,-39 L0,-56 L27,-39" fill="none" stroke="#f8fafc" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+    ) : (
+      <ellipse cx="-8" cy="-46" rx="7" ry="2.2" fill="#fdba74" opacity="0.55" transform="rotate(-26 -8 -46)" />
+    )}
+  </g>
+);
+
+// Small Festive Christmas Tree with Blinking Lights (Winter theme)
+const MiniChristmasTree: React.FC<{ x: number; y: number; scale?: number }> = ({ x, y, scale = 0.88 }) => (
+  <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+    <ellipse cx="0" cy="4" rx="22" ry="8.5" fill="rgba(0,0,0,0.25)" />
+    {/* Trunk */}
+    <rect x="-5" y="-8" width="10" height="12" rx="1.5" fill="#78350f" stroke="#451a03" strokeWidth="2" />
+    {/* Tiered pine branches */}
+    <polygon points="-24,-6 0,-34 24,-6" fill="#15803d" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
+    <polygon points="-19,-22 0,-50 19,-22" fill="#16a34a" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
+    <polygon points="-13,-38 0,-64 13,-38" fill="#22c55e" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
+    {/* Delicate snow tips */}
+    <path d="M-22,-7 L-14,-11 M12,-11 L22,-7 M-17,-23 L-10,-26 M10,-26 L17,-23" stroke="#f8fafc" strokeWidth="2.5" strokeLinecap="round" opacity="0.9" />
+    {/* Gold Star Topper */}
+    <polygon points="0,-73 2.5,-66.5 9.5,-66.5 4,-62.2 6,-55.8 0,-59.8 -6,-55.8 -4,-62.2 -9.5,-66.5 -2.5,-66.5" fill="#facc15" stroke="#854d0e" strokeWidth="1.4" strokeLinejoin="round" />
+    {/* Blinking Ornaments / Fairy Lights */}
+    <circle cx="-9" cy="-14" r="3" fill="#ef4444" className="animate-bulb-blink" />
+    <circle cx="8" cy="-13" r="3" fill="#facc15" className="animate-bulb-blink" style={{ animationDelay: '0.4s' }} />
+    <circle cx="0" cy="-21" r="2.8" fill="#38bdf8" className="animate-bulb-blink" style={{ animationDelay: '0.8s' }} />
+    <circle cx="-7" cy="-31" r="2.8" fill="#facc15" className="animate-bulb-blink" style={{ animationDelay: '0.6s' }} />
+    <circle cx="7" cy="-30" r="2.8" fill="#ef4444" className="animate-bulb-blink" style={{ animationDelay: '0.2s' }} />
+    <circle cx="0" cy="-46" r="2.6" fill="#fde047" className="animate-bulb-blink" style={{ animationDelay: '1.0s' }} />
+  </g>
+);
+
+// Swaying Red Tet Lantern (Spring/Tet theme)
+const RedLantern: React.FC<{ x: number; y: number; delay?: string }> = ({ x, y, delay = '0s' }) => (
+  <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    {/* Small wooden hook bracket */}
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#451a03" strokeWidth="2.2" strokeLinecap="round" />
+    <g className="animate-lantern-sway" style={{ animationDelay: delay }}>
+      {/* Soft warm lantern halo */}
+      <circle cx="0" cy="18" r="14" fill="rgba(251,146,60,0.28)" />
+      {/* Gold top cap */}
+      <rect x="-4.5" y="6" width="9" height="3.2" rx="1" fill="#facc15" stroke="#713f12" strokeWidth="1.2" />
+      {/* Plump red body */}
+      <ellipse cx="0" cy="18" rx="9" ry="10.5" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1.8" />
+      <ellipse cx="-2.5" cy="16" rx="2.5" ry="6" fill="#f87171" opacity="0.55" />
+      <line x1="-8.5" y1="18" x2="8.5" y2="18" stroke="#facc15" strokeWidth="1.1" opacity="0.7" />
+      {/* Gold bottom cap + tassel */}
+      <rect x="-4" y="27.5" width="8" height="3" rx="1" fill="#facc15" stroke="#713f12" strokeWidth="1.1" />
+      <line x1="0" y1="30.5" x2="0" y2="39" stroke="#f59e0b" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="0" cy="39.5" r="1.8" fill="#fde047" />
+    </g>
+  </g>
+);
+
+// Grounded Wildflower Tuft
+const FlowerTuft: React.FC<{ x: number; y: number; color?: string }> = ({ x, y, color = '#fef08a' }) => (
+  <g transform={`translate(${x}, ${y})`}>
+    <ellipse cx="0" cy="1" rx="10" ry="4" fill="rgba(42,60,22,0.16)" />
+    <path d="M-7 0 Q-9 -8 -4 -10 Q-2 -6 -2 0 M0 0 Q0 -11 4 -12 Q5 -7 3 0 M4 0 Q8 -7 11 -8 Q10 -4 6 0" fill="#2cb354" stroke="#1e6b32" strokeWidth="1.2" strokeLinejoin="round" />
+    <circle cx="-5" cy="-10" r="3" fill={color} stroke="#9c7a3c" strokeWidth="0.9" />
+    <circle cx="4" cy="-12" r="2.7" fill="#fffdf7" stroke="#9c7a3c" strokeWidth="0.9" />
+    <circle cx="4" cy="-12" r="1.1" fill="#facc15" />
+  </g>
+);
+
+// Delicate Soft Grass Blades for meadow continuity
+const SoftGrassTuft: React.FC<{ x: number; y: number; scale?: number }> = ({ x, y, scale = 1 }) => (
+  <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+    <path
+      d="M-6 0 Q-8 -7 -10 -10 M-2 0 Q-1 -9 0 -13 M3 0 Q5 -8 8 -11"
+      fill="none"
+      stroke="#2d943c"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      opacity="0.72"
+    />
+  </g>
+);
+
+// Cute Straw Scarecrow standing guard beside the crop yard
+const Scarecrow: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => (
+  <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <ellipse cx="0" cy="3" rx="16" ry="6" fill="rgba(48,32,12,0.22)" />
+    {/* Wooden cross post */}
+    <rect x="-2.8" y="-44" width="5.6" height="46" rx="1.8" fill="#a66f38" stroke="#683e1d" strokeWidth="1.3" />
+    <rect x="-22" y="-34" width="44" height="4.8" rx="2" fill="#b87b42" stroke="#683e1d" strokeWidth="1.2" />
+    {/* Straw wisps sticking out of sleeves */}
+    <path d="M-22 -33 l-6 -3 M-22 -31 l-7 1 M22 -33 l6 -3 M22 -31 l7 1" stroke="#facc15" strokeWidth="2.2" strokeLinecap="round" />
+    {/* Cozy patched denim overalls & orange shirt */}
+    <path d="M-11 -34 H11 L13 -16 H-13 Z" fill="#ea580c" stroke="#9a3412" strokeWidth="1.3" strokeLinejoin="round" />
+    <rect x="-9" y="-22" width="18" height="10" rx="2" fill="#3b82f6" stroke="#1e40af" strokeWidth="1.2" />
+    <rect x="-6" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
+    <rect x="2" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
+    {/* Straw patch under head */}
+    <path d="M-7 -35 l-4 4 M7 -35 l4 4 M-3 -35 l-2 5 M3 -35 l2 5" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
+    {/* Smiling burlap head */}
+    <circle cx="0" cy="-42" r="8.8" fill="#f3d5a5" stroke="#a67c52" strokeWidth="1.3" />
+    <circle cx="-3" cy="-43.5" r="1.2" fill="#451a03" />
+    <circle cx="3" cy="-43.5" r="1.2" fill="#451a03" />
+    <path d="M-3 -39.5 Q0 -36.5 3 -39.5" stroke="#7c4a21" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+    {/* Pointed straw hat */}
+    <ellipse cx="0" cy="-49" rx="15" ry="4" fill="#d9a13b" stroke="#8c5a18" strokeWidth="1.2" />
+    <path d="M-8 -49 L-2 -63 Q0 -66 3 -63 L8 -49 Z" fill="#f3c65f" stroke="#8c5a18" strokeWidth="1.3" strokeLinejoin="round" />
+    <rect x="-8.5" y="-51" width="17" height="3" rx="1" fill="#dc2626" />
+    {isWinter && (
+      <path d="M-12 -49 Q0 -55 12 -49" fill="none" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.9" />
+    )}
+  </g>
+);
+
+// Wooden Wheelbarrow heaped with golden hay beside the Livestock Pen
+const HayWheelbarrow: React.FC<{ x: number; y: number }> = ({ x, y }) => (
+  <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <ellipse cx="0" cy="4" rx="22" ry="7" fill="rgba(48,32,12,0.22)" />
+    {/* Rear wooden legs */}
+    <line x1="6" y1="-2" x2="8" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
+    <line x1="-2" y1="-2" x2="-4" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
+    {/* Wooden handles */}
+    <line x1="-18" y1="-10" x2="22" y2="-13" stroke="#8f5b2d" strokeWidth="3.2" strokeLinecap="round" />
+    {/* Front wooden wheel */}
+    <circle cx="-18" cy="-1" r="7.2" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.5" />
+    <circle cx="-18" cy="-1" r="2.6" fill="#d9a067" />
+    {/* Rounded golden hay mound */}
+    <ellipse cx="0" cy="-14" rx="14" ry="8.5" fill="#facc15" stroke="#b58316" strokeWidth="1.2" />
+    <path d="M-8 -16 l5 -3 M1 -17 l6 -2 M-5 -12 l8 -1 M4 -12 l5 -3" stroke="#fef9c3" strokeWidth="1.5" strokeLinecap="round" />
+    {/* Wooden bucket bed */}
+    <polygon points="-14,-13 13,-13 9,-1 -10,-1" fill="#c88d50" stroke="#683e1d" strokeWidth="1.4" strokeLinejoin="round" />
+    <line x1="-12" y1="-7" x2="11" y2="-7" stroke="#8f5b2d" strokeWidth="1" opacity="0.6" />
+  </g>
+);
+
+// Cozy Slatted Wooden Garden Bench
+const GardenBench: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => (
+  <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <ellipse cx="0" cy="4" rx="26" ry="8" fill="rgba(48,32,12,0.2)" />
+    {/* Support legs */}
+    <rect x="-18" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
+    <rect x="13.5" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
+    {/* Backrest slats */}
+    <rect x="-22" y="-22" width="44" height="5.5" rx="2" fill="#d49558" stroke="#70431d" strokeWidth="1.2" />
+    <rect x="-22" y="-15" width="44" height="5" rx="2" fill="#c48347" stroke="#70431d" strokeWidth="1.1" />
+    {/* Seat */}
+    <polygon points="-24,-6 24,-6 20,-1 -20,-1" fill="#e0a66c" stroke="#70431d" strokeWidth="1.3" strokeLinejoin="round" />
+    {isWinter && (
+      <path d="M-21 -22 H21" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.92" />
+    )}
+  </g>
+);
+
+// Wooden Garden Lantern Post with warm radial glow at Night!
+const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset?: boolean }> = ({
+  x,
+  y,
+  isNight,
+  isSunset = false,
+}) => {
+  const lit = isNight || isSunset;
+  return (
+    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+      {/* Ground warm radial light pool at Night/Sunset */}
+      {lit && (
+        <ellipse
+          cx="8"
+          cy="2"
+          rx={isNight ? 78 : 48}
+          ry={isNight ? 36 : 22}
+          fill="url(#lanternGroundGlow)"
+          opacity={isNight ? 0.85 : 0.42}
+        />
+      )}
+      <ellipse cx="0" cy="2" rx="8" ry="3.4" fill="rgba(48,32,12,0.24)" />
+      {/* Wooden vertical post + hanging arm */}
+      <rect x="-2.4" y="-44" width="4.8" height="46" rx="1.6" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.2" />
+      <path d="M0 -42 H12" stroke="#8f5b2d" strokeWidth="3.6" strokeLinecap="round" />
+      <path d="M2 -34 L9 -42" stroke="#70431d" strokeWidth="2.2" strokeLinecap="round" />
+      {/* Lantern halo in Night/Sunset */}
+      {lit && (
+        <circle
+          cx="11"
+          cy="-31"
+          r={isNight ? 34 : 20}
+          fill="url(#lanternBulbGlow)"
+          opacity={isNight ? 0.9 : 0.5}
+        />
+      )}
+      {/* Lantern body */}
+      <line x1="11" y1="-41" x2="11" y2="-36" stroke="#5e3a1a" strokeWidth="1.2" />
+      <polygon points="5,-35 17,-35 14,-39 8,-39" fill="#683e1d" />
+      <rect
+        x="6.5"
+        y="-35"
+        width="9"
+        height="10"
+        rx="2"
+        fill={lit ? '#fef08a' : '#fef3c7'}
+        stroke="#70431d"
+        strokeWidth="1.2"
+      />
+      {lit && <circle cx="11" cy="-30" r="2.6" fill="#ffffff" opacity="0.9" />}
+      <rect x="6" y="-25.5" width="10" height="2.4" rx="1" fill="#683e1d" />
+    </g>
+  );
+};
+
+export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
+  plots,
+  animals,
+  fishPond,
+  guardDog,
+  processingJob,
+  inventory,
+  playerLevel,
+  playerCoins,
+  playerGems,
+  visitingFriend = null,
+  onLeaveFriend,
+  onHelpFriendPlot,
+  onStealFriendPlot,
+  onPlant,
+  onWater: _onWater,
+  onCarePlot,
+  onHarvest,
+  onUnlockPlot,
+  onUpgradeSoil,
+  onHarvestAll,
+  onCareAll,
+  onPlantAll,
+  onOpenAnimals,
+  onOpenPond,
+  onOpenDog,
+  onOpenMill,
+  canCheckIn = false,
+  canSpinWheel = false,
+  onOpenCheckIn,
+  readyOrdersCount = 0,
+  onOpenOrders,
+  onOpenCollection,
+  claimableCollectionCount = 0,
+  avatarConfig = DEFAULT_AVATAR_CONFIG,
+  equippedOutfit,
+  onOpenAvatarEditor,
+  onShowToast,
+}) => {
+  const isVisiting = Boolean(visitingFriend);
+  const displayPlots = visitingFriend ? visitingFriend.plots : plots;
+  const displayAnimals = visitingFriend ? visitingFriend.animals : animals;
+  const displayFish = visitingFriend ? visitingFriend.fish : fishPond;
+  const displayDog = visitingFriend?.guardDog ?? guardDog;
+  const displayOwnerLevel = visitingFriend ? visitingFriend.level : playerLevel;
+  const [selectedPlotId, setSelectedPlotId] = useState<number | null>(null);
+  const [showSeedModal, setShowSeedModal] = useState<boolean>(false);
+  const [showPlantAllModal, setShowPlantAllModal] = useState<boolean>(false);
+  const [infoPlotId, setInfoPlotId] = useState<number | null>(null);
+  const [unlockTarget, setUnlockTarget] = useState<SoilPlot | null>(null);
+  const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
+  const [bouncingPlots, setBouncingPlots] = useState<Record<number, number>>({});
+  const [isShaking, setIsShaking] = useState<boolean>(false);
+  const [careAllCooldownUntil, setCareAllCooldownUntil] = useState<number>(0);
+  const [, setTick] = useState<number>(0);
+  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragRef = React.useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+    moved: false,
+  });
+
+  // Animated Farmer Character standing on the main stone road
+  const [farmerPos, setFarmerPos] = useState<{ x: number; y: number }>({ x: 474, y: 404 });
+  const [farmerFacing, setFarmerFacing] = useState<1 | -1>(1);
+  const [farmerPose, setFarmerPose] = useState<FarmerActionPose>('idle');
+  const [farmerMoveMs, setFarmerMoveMs] = useState<number>(480);
+  const [farmerBubble, setFarmerBubble] = useState<string | null>(null);
+  const farmerTimersRef = React.useRef<number[]>([]);
+
+  const clearFarmerTimers = () => {
+    farmerTimersRef.current.forEach(t => window.clearTimeout(t));
+    farmerTimersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => clearFarmerTimers();
+  }, []);
+
+  const moveFarmerTo = (
+    targetX: number,
+    targetY: number,
+    actionPose: FarmerActionPose,
+    bubble?: string,
+    afterArrive?: () => void,
+    maxMoveMs = 760
+  ) => {
+    clearFarmerTimers();
+    const clampedX = Math.max(85, Math.min(1065, targetX));
+    const clampedY = Math.max(150, Math.min(445, targetY));
+    const dx = clampedX - farmerPos.x;
+    const dy = clampedY - farmerPos.y;
+    const dist = Math.hypot(dx, dy);
+    const duration = dist < 14 ? 120 : Math.min(maxMoveMs, Math.max(280, Math.round(dist * 1.45)));
+
+    if (Math.abs(dx) > 4) {
+      setFarmerFacing(dx < 0 ? -1 : 1);
+    }
+    setFarmerMoveMs(duration);
+    setFarmerPose(dist < 14 ? actionPose : 'walk');
+    setFarmerPos({ x: clampedX, y: clampedY });
+    setFarmerBubble(null);
+
+    const arriveTimer = window.setTimeout(() => {
+      setFarmerPose(actionPose);
+      if (bubble) setFarmerBubble(bubble);
+      if (afterArrive) afterArrive();
+    }, duration);
+
+    const idleTimer = window.setTimeout(() => {
+      setFarmerPose('idle');
+      setFarmerBubble(null);
+    }, duration + 1150);
+
+    farmerTimersRef.current.push(arriveTimer, idleTimer);
+  };
+
+  const getPlotAnchor = (plotId: number) => {
+    const idx = displayPlots.findIndex(p => p.id === plotId);
+    if (idx === -1) return { x: 474, y: 404 };
+    const col = idx % COLS;
+    const row = Math.floor(idx / COLS);
+    const pt = iso(col, row);
+    return { x: pt.x + 28, y: pt.y + 18 };
+  };
+
+  const [timeMode, setTimeMode] = useState<TimeMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(TIME_MODE_KEY);
+      if (saved === 'auto' || saved === 'day' || saved === 'sunset' || saved === 'night') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'auto';
+  });
+
+  const [seasonTheme, setSeasonTheme] = useState<SeasonTheme>(() => {
+    try {
+      const saved = window.localStorage.getItem(SEASON_THEME_KEY);
+      if (saved === 'default' || saved === 'winter' || saved === 'spring') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'default';
+  });
+
+  const [showThemeMenu, setShowThemeMenu] = useState<boolean>(false);
+
+  const resolvedTime: ResolvedTime = timeMode === 'auto' ? getAutoTimeOfDay() : timeMode;
+  const isNight = resolvedTime === 'night';
+  const isSunset = resolvedTime === 'sunset';
+  const isWinter = seasonTheme === 'winter';
+  const isSpring = seasonTheme === 'spring';
+
+  useEffect(() => {
+    ambientMusic.setTimeOfDay(resolvedTime);
+  }, [resolvedTime]);
+
+  const cycleTimeMode = () => {
+    const order: TimeMode[] = ['auto', 'day', 'sunset', 'night'];
+    const next = order[(order.indexOf(timeMode) + 1) % order.length];
+    setTimeMode(next);
+    try {
+      window.localStorage.setItem(TIME_MODE_KEY, next);
+    } catch {
+      // ignore
+    }
+    const labels: Record<TimeMode, string> = {
+      auto: 'Ánh sáng: Tự động theo giờ thực',
+      day: 'Ánh sáng: Buổi sáng nắng ấm',
+      sunset: 'Ánh sáng: Hoàng hôn rực rỡ',
+      night: 'Ánh sáng: Ban đêm ấm cúng',
+    };
+    onShowToast(labels[next], 'info');
+  };
+
+  const selectSeasonTheme = (theme: SeasonTheme) => {
+    setSeasonTheme(theme);
+    setShowThemeMenu(false);
+    try {
+      window.localStorage.setItem(SEASON_THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+    const labels: Record<SeasonTheme, string> = {
+      default: 'Đã chuyển sang chủ đề Mặc định (Ngày thường)',
+      winter: '❄️ Đã bật chủ đề Mùa Đông / Giáng Sinh!',
+      spring: '🌸 Chúc mừng năm mới! Đã bật chủ đề Mùa Xuân / Tết!',
+    };
+    onShowToast(labels[theme], 'success');
+  };
+
+  const selectedPlot = selectedPlotId !== null ? plots.find(p => p.id === selectedPlotId) ?? null : null;
+  const infoPlot = infoPlotId !== null ? plots.find(p => p.id === infoPlotId) ?? null : null;
+  const readyPlotsCount = !isVisiting ? plots.filter(p => p.isUnlocked && p.cropId && p.growthStage === 3).length : 0;
+  const carePlotsCount = !isVisiting
+    ? plots.filter(p => p.isUnlocked && p.cropId && p.growthStage < 3 && (p.careEvent || !p.watered)).length
+    : 0;
+  const careCooldownSec = Math.max(0, Math.ceil((careAllCooldownUntil - Date.now()) / 1000));
+
+  const skyGradient = isNight
+    ? 'linear-gradient(180deg, #0b1120 0%, #1e1b4b 24%, #312e81 38%, #214a32 38.5%, #183a26 68%, #102819 100%)'
+    : isSunset
+    ? 'linear-gradient(180deg, #6d28d9 0%, #c2410c 18%, #fb923c 31%, #fde047 38%, #6e9f3b 38.5%, #4d7e2a 68%, #345c1c 100%)'
+    : isWinter
+    ? 'linear-gradient(180deg, #60a5fa 0%, #bae6fd 26%, #e0f2fe 38%, #82c48c 38.5%, #65ab70 68%, #4b8c56 100%)'
+    : 'linear-gradient(180deg, #52b8ea 0%, #8ed8f8 26%, #d9f3ff 38%, #6ccf52 38.5%, #55ba3d 68%, #3f992c 100%)';
+
+  const hillBackFill = isNight ? '#1e3a34' : isSunset ? '#788f3b' : isWinter ? '#9ec9ba' : '#82d964';
+  const hillFrontFill = isNight ? '#162f26' : isSunset ? '#58722d' : isWinter ? '#7bb889' : '#63c749';
+
+  const triggerShake = () => {
+    setIsShaking(false);
+    window.requestAnimationFrame(() => {
+      setIsShaking(true);
+      window.setTimeout(() => setIsShaking(false), 480);
+    });
+  };
+
+  useEffect(() => {
+    const timer = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const triggerPlotBounce = (plotId: number) => {
+    const stamp = Date.now();
+    setBouncingPlots(prev => ({ ...prev, [plotId]: stamp }));
+    setTimeout(() => {
+      setBouncingPlots(prev => {
+        if (prev[plotId] !== stamp) return prev;
+        const copy = { ...prev };
+        delete copy[plotId];
+        return copy;
+      });
+    }, 460);
+  };
+
+  const addFloatingText = (text: string, x: number, y: number, color = '#fef08a') => {
+    const id = `float_${Date.now()}_${Math.random()}`;
+    setFloatingTexts(prev => [...prev, { id, text, x, y, color }]);
+    setTimeout(() => {
+      setFloatingTexts(prev => prev.filter(f => f.id !== id));
+    }, 1150);
+  };
+
+  const seedInventory = inventory.filter(i => i.type === 'seed');
+
+  const handlePlotClick = (plot: SoilPlot, e: React.MouseEvent<SVGGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + 6;
+
+    soundService.playClick();
+
+    // Visiting Friend Farm interactions: Help care events (+10 XP, +15 coins) & Steal x1 mature crop
+    if (isVisiting && visitingFriend) {
+      if (!plot.isUnlocked) {
+        onShowToast('Ô đất này bạn bè chưa mở khóa.', 'info');
+        return;
+      }
+      if (!plot.cropId) {
+        onShowToast('Ô đất của bạn bè đang trống.', 'info');
+        return;
+      }
+      if (plot.growthStage === 3) {
+        if (plot.stolenByMe) {
+          onShowToast('Bạn đã hái trộm ô đất này rồi!', 'info');
+          return;
+        }
+        const res = onStealFriendPlot?.(plot.id);
+        const anchor = getPlotAnchor(plot.id);
+        if (res?.status === 'caught') {
+          soundService.playBark();
+          triggerShake();
+          moveFarmerTo(anchor.x, anchor.y, 'wave', '!');
+          onShowToast('Gâu gâu! Chó nhà bạn phát hiện, bạn bị mất 20 Vàng và không trộm được!', 'error');
+          addFloatingText(`-${res.lostCoins} 🪙 Gâu gâu!`, x, y, '#fca5a5');
+        } else if (res?.status === 'stolen') {
+          soundService.playHarvest();
+          soundService.playCoin();
+          triggerPlotBounce(plot.id);
+          moveFarmerTo(anchor.x, anchor.y, 'harvest', '🧺');
+          onShowToast(`Bạn đã hái trộm thành công x1 ${res.cropName}!`, 'success');
+          addFloatingText(`+1 ${res.icon}`, x, y, '#fef08a');
+        }
+        return;
+      }
+      if (plot.careEvent || !plot.watered) {
+        const res = onHelpFriendPlot?.(plot.id);
+        if (res) {
+          const anchor = getPlotAnchor(plot.id);
+          if (res.event === 'dry') {
+            soundService.playWater();
+            moveFarmerTo(anchor.x, anchor.y, 'water', '💧');
+          } else if (res.event === 'weeds') {
+            soundService.playPlant();
+            moveFarmerTo(anchor.x, anchor.y, 'care', '🌿');
+          } else {
+            soundService.playHarvest();
+            moveFarmerTo(anchor.x, anchor.y, 'care', '✨');
+          }
+          triggerPlotBounce(plot.id);
+          onShowToast(res.label, 'success');
+          addFloatingText(`+${res.xp} XP  +${res.coins} 🪙`, x, y, '#bae6fd');
+        }
+        return;
+      }
+      onShowToast('Cây trồng của bạn bè đang lớn khỏe!', 'info');
+      return;
+    }
+
+    if (!plot.isUnlocked) {
+      setUnlockTarget(plot);
+      return;
+    }
+
+    const anchor = getPlotAnchor(plot.id);
+
+    if (!plot.cropId) {
+      moveFarmerTo(anchor.x, anchor.y, 'plant');
+      if (seedInventory.length === 0) {
+        setInfoPlotId(plot.id);
+        onShowToast('Hết hạt giống! Bạn có thể nâng cấp đất hoặc ghé Cửa hàng.', 'info');
+        return;
+      }
+      setSelectedPlotId(plot.id);
+      setShowSeedModal(true);
+    } else if (plot.growthStage === 3) {
+      const res = onHarvest(plot.id);
+      if (res) {
+        soundService.playHarvest();
+        soundService.playCoin();
+        moveFarmerTo(anchor.x, anchor.y, 'harvest', '🌾');
+        onShowToast(`+${res.count} ${res.cropName}`, 'success');
+        addFloatingText(`+${res.xp} XP  +${res.coins} 🪙`, x, y, '#fef08a');
+      }
+    } else if (plot.careEvent || !plot.watered) {
+      const res = onCarePlot(plot.id);
+      if (res) {
+        if (res.event === 'dry') {
+          soundService.playWater();
+          moveFarmerTo(anchor.x, anchor.y, 'water', '💧');
+        } else if (res.event === 'weeds') {
+          soundService.playPlant();
+          moveFarmerTo(anchor.x, anchor.y, 'care', '🌿');
+        } else {
+          soundService.playHarvest();
+          moveFarmerTo(anchor.x, anchor.y, 'care', '✨');
+        }
+        triggerPlotBounce(plot.id);
+        onShowToast(res.label, 'success');
+        addFloatingText(`+${res.xp} XP`, x, y, res.event === 'dry' ? '#bae6fd' : '#fef08a');
+      }
+    } else {
+      moveFarmerTo(anchor.x, anchor.y, 'idle');
+      setInfoPlotId(plot.id);
+    }
+  };
+
+  // Build ordered plot positions (painter's algorithm: back-to-front by col+row)
+  const orderedPlots = displayPlots
+    .map((plot, index) => {
+      const col = index % COLS;
+      const row = Math.floor(index / COLS);
+      return { plot, col, row, depth: col + row };
+    })
+    .sort((a, b) => a.depth - b.depth || a.col - b.col);
+
+  // Fence corner posts wrapping the full 4x5 (20 plots) yard with clean margins
+  const fenceBackPosts: Array<[number, number]> = [
+    [-0.72, -0.72],
+    [0.65, -0.72],
+    [2.02, -0.72],
+    [3.4, -0.72],
+    [4.78, -0.72],
+    [-0.72, 0.81],
+    [-0.72, 2.34],
+    [-0.72, 3.88],
+  ];
+
+  const yardTop = iso(-0.72, -0.72);
+  const yardRight = iso(4.78, -0.72);
+  const yardBottom = iso(4.78, 3.88);
+  const yardLeft = iso(-0.72, 3.88);
+
+  const gateLeft = iso(0.95, 3.88);
+  const gateRight = iso(4.78, 1.15);
+
+  const emptyPlotsCount = plots.filter(p => p.isUnlocked && !p.cropId).length;
+
+  return (
+    <div
+      className={`relative w-full h-full overflow-hidden select-none flex flex-col items-center justify-center pt-7 sm:pt-8 pb-[48px] sm:pb-[54px] transition-[background] duration-700 ${
+        isShaking ? 'animate-screen-shake' : ''
+      }`}
+      style={{ background: skyGradient }}
+      onClick={() => {
+        if (showThemeMenu) setShowThemeMenu(false);
+      }}
+    >
+      {/* Sky Layer: Sun / Sunset Glow / Crescent Moon + Twinkling Stars & Clouds */}
+      <div className="absolute inset-x-0 top-0 h-[40%] pointer-events-none overflow-hidden">
+        {/* Twinkling Stars at Night */}
+        {isNight &&
+          STARS.map((st, idx) => (
+            <span
+              key={idx}
+              className="absolute rounded-full bg-amber-50 animate-star-twinkle"
+              style={{
+                left: st.left,
+                top: st.top,
+                width: `${st.size}px`,
+                height: `${st.size}px`,
+                boxShadow: '0 0 6px rgba(254,249,195,0.9)',
+                animationDelay: st.delay,
+                animationDuration: st.dur,
+              }}
+            />
+          ))}
+
+        {/* Day Sun */}
+        {resolvedTime === 'day' && (
+          <div
+            className="absolute right-[10%] top-[12%] w-20 h-20 rounded-full transition-all duration-700"
+            style={{
+              background: isWinter
+                ? 'radial-gradient(circle, #ffffff 0%, #fef08a 52%, rgba(254,240,138,0) 74%)'
+                : 'radial-gradient(circle, #fff9c4 0%, #fde047 55%, rgba(253,224,71,0) 72%)',
+            }}
+          />
+        )}
+
+        {/* Sunset Low Warm Sun */}
+        {isSunset && (
+          <div
+            className="absolute right-[16%] top-[44%] w-28 h-28 rounded-full transition-all duration-700"
+            style={{
+              background: 'radial-gradient(circle, #fef08a 0%, #fb923c 42%, rgba(249,115,22,0) 74%)',
+            }}
+          />
+        )}
+
+        {/* Night Crescent Moon */}
+        {isNight && (
+          <div className="absolute right-[12%] top-[14%] w-16 h-16">
+            <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-[0_0_16px_rgba(254,240,138,0.6)]">
+              <path
+                d="M42 10 A22 22 0 1 0 54 44 A17 17 0 1 1 42 10 Z"
+                fill="#fef9c3"
+              />
+            </svg>
+          </div>
+        )}
+
+        {/* Drifting SVG Clouds */}
+        <div className="absolute top-[10%] left-0 animate-cloud-slow">
+          <svg width="130" height="48" viewBox="0 0 130 48">
+            <path
+              d="M22 40 H108 C122 40 124 22 108 20 C106 8 88 2 76 12 C66 -2 40 2 36 18 C16 14 8 40 22 40 Z"
+              fill={
+                isNight
+                  ? 'rgba(148,163,184,0.28)'
+                  : isSunset
+                  ? 'rgba(254,215,170,0.78)'
+                  : 'rgba(255,255,255,0.92)'
+              }
+            />
+          </svg>
+        </div>
+        <div className="absolute top-[30%] left-0 animate-cloud-med" style={{ animationDelay: '-22s' }}>
+          <svg width="102" height="38" viewBox="0 0 130 48">
+            <path
+              d="M22 40 H108 C122 40 124 22 108 20 C106 8 88 2 76 12 C66 -2 40 2 36 18 C16 14 8 40 22 40 Z"
+              fill={
+                isNight
+                  ? 'rgba(148,163,184,0.22)'
+                  : isSunset
+                  ? 'rgba(253,186,116,0.68)'
+                  : 'rgba(255,255,255,0.8)'
+              }
+            />
+          </svg>
+        </div>
+      </div>
+
+      {/* Subtle Distant Rolling Hills Horizon */}
+      <div className="absolute inset-x-0 top-[29%] h-[18%] pointer-events-none overflow-hidden">
+        <svg viewBox="0 0 1440 180" preserveAspectRatio="none" className="w-full h-full">
+          <path d="M0 110 Q240 25 520 95 T1040 75 T1440 105 L1440 180 L0 180 Z" fill={hillBackFill} />
+          <path d="M0 128 Q320 65 680 122 T1440 112 L1440 180 L0 180 Z" fill={hillFrontFill} />
+        </svg>
+      </div>
+
+      {/* Soft Diagonal Mowed-Grass Texture on Full Meadow */}
+      <div
+        className={`absolute inset-x-0 bottom-0 top-[38%] pointer-events-none ${isNight ? 'opacity-10' : 'opacity-20'}`}
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(153.43deg, rgba(255,255,255,0.28) 0px, rgba(255,255,255,0.28) 44px, transparent 44px, transparent 88px)',
+        }}
+      />
+
+      {/* Soft Ambient Atmospheric Veil for Sunset / Night (non-blocking) */}
+      {(isNight || isSunset) && (
+        <div
+          className="absolute inset-0 pointer-events-none z-20 transition-colors duration-700"
+          style={{
+            backgroundColor: isNight ? 'rgba(15, 23, 42, 0.24)' : 'rgba(249, 115, 22, 0.11)',
+          }}
+        />
+      )}
+
+      {/* Weather / Seasonal Particle Layer (GPU CSS animations, strictly non-blocking) */}
+      {isWinter && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
+          {SNOWFLAKES.map((flake, idx) => (
+            <span
+              key={idx}
+              className="absolute top-0 rounded-full bg-white animate-snow-fall"
+              style={{
+                left: flake.left,
+                width: `${flake.size}px`,
+                height: `${flake.size}px`,
+                opacity: flake.opacity,
+                boxShadow: '0 0 4px rgba(255,255,255,0.85)',
+                animationDuration: flake.dur,
+                animationDelay: flake.delay,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {isSpring && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
+          {BLOSSOM_PETALS.map((petal, idx) => (
+            <span
+              key={idx}
+              className="absolute top-0 animate-petal-fall"
+              style={{
+                left: petal.left,
+                width: `${petal.size}px`,
+                height: `${petal.size * 0.72}px`,
+                backgroundColor: petal.color,
+                border: `1px solid ${petal.border}`,
+                borderRadius: '60% 10% 60% 10%',
+                animationDuration: petal.dur,
+                animationDelay: petal.delay,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Friend Farm Visit Banner */}
+      {isVisiting && visitingFriend && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 bg-amber-50/95 backdrop-blur-sm border-3 border-amber-700 rounded-full pl-2.5 pr-2 py-1.5 shadow-[0_4px_0_#78350f] animate-slide-in whitespace-nowrap">
+          <span className="w-8 h-8 rounded-full bg-emerald-100 border-2 border-emerald-600 flex items-center justify-center text-lg">
+            {visitingFriend.avatar}
+          </span>
+          <span className="text-xs sm:text-sm font-black text-amber-950">
+            Đang thăm nông trại của <span className="text-emerald-700">{visitingFriend.name}</span>
+          </span>
+          <span className="hidden sm:inline-block text-[10px] font-black bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">
+            Lv.{visitingFriend.level}
+          </span>
+          <button
+            onClick={() => {
+              soundService.playClick();
+              onLeaveFriend?.();
+            }}
+            className="ml-1 bg-rose-500 hover:bg-rose-600 text-white text-xs font-black px-3 py-1.5 rounded-full border-2 border-rose-900 shadow-[0_2px_0_#881337] active:translate-y-0.5 flex items-center gap-1 transition"
+          >
+            <Home size={13} /> Về nhà mình
+          </button>
+        </div>
+      )}
+
+      {/* Compact 2-Column Quick Action Toolbar - Upper Right (leaves wide farm visibility) */}
+      <div className="absolute top-12 right-2 sm:top-13 sm:right-3 z-30 grid grid-cols-2 gap-1.5 justify-items-end">
+        {!isVisiting && (
+          <>
+            {/* Harvest All Button */}
+            <button
+              type="button"
+              title="Thu hoạch tất cả cây chín"
+              onClick={(e) => {
+                e.stopPropagation();
+                soundService.playClick();
+                if (readyPlotsCount === 0) {
+                  onShowToast('Chưa có cây nào chín để thu hoạch!', 'info');
+                  return;
+                }
+                const res = onHarvestAll();
+                if (res.plotsCount > 0) {
+                  soundService.playHarvest();
+                  soundService.playCoin();
+                  onShowToast(
+                    `Thu hoạch ${res.plotsCount} ô: +${res.totalYield} nông sản, +${res.totalXp} XP!`,
+                    'success'
+                  );
+                }
+              }}
+              className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 ${
+                readyPlotsCount > 0
+                  ? 'bg-gradient-to-b from-amber-300 to-amber-500 border-amber-900 text-amber-950 shadow-[0_2px_0_#451a03] hover:brightness-110'
+                  : 'bg-amber-100/90 backdrop-blur-sm border-amber-800/60 text-amber-700/75 shadow-[0_2px_0_#78350f]'
+              }`}
+            >
+              <Wheat className="w-4 h-4" strokeWidth={2.5} />
+              {readyPlotsCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
+                  {readyPlotsCount}
+                </span>
+              )}
+            </button>
+
+            {/* Plant All Quick Button */}
+            {onPlantAll && (
+              <button
+                type="button"
+                title="Gieo tất cả ô đất trống"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundService.playClick();
+                  if (emptyPlotsCount === 0) {
+                    onShowToast('Không có ô đất trống nào để gieo!', 'info');
+                    return;
+                  }
+                  if (seedInventory.length === 0) {
+                    onShowToast('Túi đồ hết hạt giống rồi, hãy vào Cửa hàng mua thêm nhé!', 'error');
+                    return;
+                  }
+                  setShowPlantAllModal(true);
+                }}
+                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
+                  emptyPlotsCount > 0 && seedInventory.length > 0
+                    ? 'bg-gradient-to-b from-lime-300 to-emerald-500 border-emerald-950 text-white shadow-[0_2px_0_#064e3b]'
+                    : 'bg-emerald-100/90 backdrop-blur-sm border-amber-800/60 text-emerald-700/75 shadow-[0_2px_0_#78350f]'
+                }`}
+              >
+                <Sprout className="w-4 h-4" strokeWidth={2.5} />
+                {emptyPlotsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-emerald-600 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
+                    {emptyPlotsCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {/* Care All Button (Free with 15s cooldown) */}
+            <button
+              type="button"
+              title="Chăm sóc tất cả (tưới, nhổ cỏ, bắt sâu)"
+              onClick={(e) => {
+                e.stopPropagation();
+                soundService.playClick();
+                if (careCooldownSec > 0) {
+                  onShowToast(`Đợi ${careCooldownSec}s để dùng lại Chăm sóc tất cả!`, 'info');
+                  return;
+                }
+                if (carePlotsCount === 0) {
+                  onShowToast('Tất cả ô đất đều đang khỏe mạnh!', 'info');
+                  return;
+                }
+                const res = onCareAll();
+                if (res.plotsCount > 0) {
+                  soundService.playWater();
+                  res.plotIds.forEach(id => triggerPlotBounce(id));
+                  setCareAllCooldownUntil(Date.now() + CARE_ALL_COOLDOWN_SEC * 1000);
+                  onShowToast(`Đã chăm sóc ${res.plotsCount} ô đất (+${res.totalXp} XP)!`, 'success');
+                }
+              }}
+              className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 ${
+                careCooldownSec > 0
+                  ? 'bg-slate-200 border-slate-500 text-slate-600 shadow-[0_2px_0_#475569] cursor-not-allowed'
+                  : carePlotsCount > 0
+                  ? 'bg-gradient-to-b from-sky-300 to-sky-500 border-amber-900 text-white shadow-[0_2px_0_#451a03] hover:brightness-110'
+                  : 'bg-sky-100/90 backdrop-blur-sm border-amber-800/60 text-sky-700/75 shadow-[0_2px_0_#78350f]'
+              }`}
+            >
+              {careCooldownSec > 0 ? (
+                <span className="text-[9px] font-black">{careCooldownSec}s</span>
+              ) : (
+                <Droplets className="w-4 h-4" strokeWidth={2.5} />
+              )}
+              {careCooldownSec === 0 && carePlotsCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-emerald-500 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
+                  {carePlotsCount}
+                </span>
+              )}
+            </button>
+
+            {/* Daily Order Board Button */}
+            {onOpenOrders && (
+              <button
+                type="button"
+                title="Bảng Đơn Hàng Hàng Ngày"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundService.playClick();
+                  onOpenOrders();
+                }}
+                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
+                  readyOrdersCount > 0
+                    ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 border-emerald-950 text-white shadow-[0_2px_0_#064e3b]'
+                    : 'bg-[#fff7e6]/92 backdrop-blur-sm border-amber-800/70 text-amber-900 shadow-[0_2px_0_#78350f]'
+                }`}
+              >
+                <ClipboardList className="w-4 h-4" strokeWidth={2.5} />
+                {readyOrdersCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-amber-400 text-amber-950 text-[8px] font-black border border-white flex items-center justify-center shadow">
+                    {readyOrdersCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {/* Daily Check-in & Lucky Wheel Gift Button */}
+            {onOpenCheckIn && (
+              <button
+                type="button"
+                title="Điểm danh 7 ngày & Vòng Quay May Mắn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundService.playClick();
+                  onOpenCheckIn();
+                }}
+                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
+                  canCheckIn || canSpinWheel
+                    ? 'bg-gradient-to-b from-rose-400 to-rose-600 border-rose-950 text-white shadow-[0_2px_0_#881337]'
+                    : 'bg-rose-100/90 backdrop-blur-sm border-amber-800/60 text-rose-600/80 shadow-[0_2px_0_#78350f]'
+                }`}
+              >
+                <Gift className="w-4 h-4" strokeWidth={2.5} />
+                {(canCheckIn || canSpinWheel) && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-300 border border-rose-900 animate-ping" />
+                )}
+                {(canCheckIn || canSpinWheel) && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border border-white" />
+                )}
+              </button>
+            )}
+
+            {/* Collection Book Button */}
+            {onOpenCollection && (
+              <button
+                type="button"
+                title="Sổ Tay Bộ Sưu Tập"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundService.playClick();
+                  onOpenCollection();
+                }}
+                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
+                  claimableCollectionCount > 0
+                    ? 'bg-gradient-to-b from-amber-300 to-orange-500 border-amber-950 text-amber-950 shadow-[0_2px_0_#7c2d12]'
+                    : 'bg-amber-50/92 backdrop-blur-sm border-amber-800/70 text-amber-800 shadow-[0_2px_0_#78350f]'
+                }`}
+              >
+                <BookOpen className="w-4 h-4" strokeWidth={2.5} />
+                {claimableCollectionCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[8px] font-black border border-white flex items-center justify-center shadow animate-bounce">
+                    {claimableCollectionCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </>
+        )}
+
+        {/* Day / Night Quick Toggle Button */}
+        <button
+          type="button"
+          title="Chuyển ánh sáng (Tự động / Sáng / Chiều / Tối)"
+          onClick={(e) => {
+            e.stopPropagation();
+            soundService.playClick();
+            cycleTimeMode();
+          }}
+          className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
+            timeMode === 'night'
+              ? 'bg-gradient-to-b from-indigo-700 to-slate-900 border-indigo-200 text-amber-200 shadow-[0_2px_0_#0f172a]'
+              : timeMode === 'sunset'
+              ? 'bg-gradient-to-b from-orange-400 to-rose-500 border-amber-950 text-amber-50 shadow-[0_2px_0_#7c2d12]'
+              : timeMode === 'day'
+              ? 'bg-gradient-to-b from-yellow-200 to-amber-400 border-amber-900 text-amber-950 shadow-[0_2px_0_#78350f]'
+              : 'bg-gradient-to-b from-sky-200 to-indigo-300 border-slate-800 text-slate-900 shadow-[0_2px_0_#1e293b]'
+          }`}
+        >
+          {timeMode === 'auto' ? (
+            <SunMoon className="w-4 h-4" strokeWidth={2.5} />
+          ) : timeMode === 'day' ? (
+            <Sun className="w-4 h-4" strokeWidth={2.5} />
+          ) : timeMode === 'sunset' ? (
+            <Sunset className="w-4 h-4" strokeWidth={2.5} />
+          ) : (
+            <Moon className="w-4 h-4" strokeWidth={2.5} />
+          )}
+          <span className="absolute -bottom-1.5 px-1 py-[0.5px] rounded-full bg-amber-950 text-amber-100 text-[7px] font-black leading-tight border border-amber-200/80 whitespace-nowrap">
+            {timeMode === 'auto' ? 'Auto' : timeMode === 'day' ? 'Sáng' : timeMode === 'sunset' ? 'Chiều' : 'Tối'}
+          </span>
+        </button>
+
+        {/* Seasonal Theme Switcher Button + Popover */}
+        <div className="relative">
+          <button
+            type="button"
+            title="Chủ đề mùa (Mặc định / Mùa Đông / Mùa Xuân)"
+            onClick={(e) => {
+              e.stopPropagation();
+              soundService.playClick();
+              setShowThemeMenu(prev => !prev);
+            }}
+            className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
+              isWinter
+                ? 'bg-gradient-to-b from-cyan-100 to-sky-300 border-sky-900 text-sky-950 shadow-[0_2px_0_#0c4a6e]'
+                : isSpring
+                ? 'bg-gradient-to-b from-rose-200 to-pink-400 border-rose-900 text-rose-950 shadow-[0_2px_0_#881337]'
+                : 'bg-gradient-to-b from-emerald-200 to-green-400 border-emerald-900 text-emerald-950 shadow-[0_2px_0_#14532d]'
+            }`}
+          >
+            {isWinter ? (
+              <span className="text-sm leading-none">❄️</span>
+            ) : isSpring ? (
+              <span className="text-sm leading-none">🌸</span>
+            ) : (
+              <Palette className="w-4 h-4" strokeWidth={2.5} />
+            )}
+          </button>
+
+          {showThemeMenu && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-11 top-0 w-48 bg-amber-50/98 border-3 border-amber-800 rounded-2xl p-2 shadow-[0_6px_0_rgba(69,26,3,0.45)] animate-fade-in"
+            >
+              <div className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-amber-800 border-b border-amber-300 mb-1.5">
+                Chủ đề mùa
+              </div>
+              {[
+                { id: 'default' as SeasonTheme, icon: '☀️', title: 'Mặc định', sub: 'Ngày thường nắng ấm' },
+                { id: 'winter' as SeasonTheme, icon: '🎄', title: 'Mùa Đông', sub: 'Giáng Sinh · Tuyết rơi' },
+                { id: 'spring' as SeasonTheme, icon: '🏮', title: 'Mùa Xuân', sub: 'Tết · Hoa đào & mai' },
+              ].map(opt => {
+                const active = seasonTheme === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      soundService.playClick();
+                      selectSeasonTheme(opt.id);
+                    }}
+                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition mb-1 last:mb-0 border-2 ${
+                      active
+                        ? 'bg-amber-200 border-amber-700 text-amber-950 shadow-sm'
+                        : 'bg-white/80 hover:bg-amber-100 border-transparent text-amber-900'
+                    }`}
+                  >
+                    <span className="text-lg leading-none">{opt.icon}</span>
+                    <div className="min-w-0 leading-tight">
+                      <div className="text-xs font-black truncate">{opt.title}</div>
+                      <div className="text-[10px] font-bold text-amber-700 truncate">{opt.sub}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* True 2:1 Isometric 2.5D Farm Stage - touch-action:none supports smooth mobile touch drag without scrolling page */}
+      <div
+        className="relative z-10 w-full h-full flex items-center justify-center px-1 sm:px-2 cursor-grab active:cursor-grabbing"
+        style={{ touchAction: 'none' }}
+        onPointerDown={(e) => {
+          dragRef.current = {
+            active: true,
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: panOffset.x,
+            origY: panOffset.y,
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          if (!dragRef.current.active) return;
+          const dx = e.clientX - dragRef.current.startX;
+          const dy = e.clientY - dragRef.current.startY;
+          if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+            dragRef.current.moved = true;
+          }
+          const nextX = Math.max(-220, Math.min(220, dragRef.current.origX + dx));
+          const nextY = Math.max(-130, Math.min(130, dragRef.current.origY + dy));
+          setPanOffset({ x: nextX, y: nextY });
+        }}
+        onPointerUp={() => {
+          dragRef.current.active = false;
+        }}
+        onPointerCancel={() => {
+          dragRef.current.active = false;
+        }}
+      >
+        <div
+          className="w-full h-full flex items-center justify-center will-change-transform"
+          style={{ transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0)` }}
+        >
+        <svg
+          viewBox="0 0 1160 480"
+          preserveAspectRatio="xMidYMid meet"
+          className="w-full h-full max-w-[1320px] max-h-full overflow-visible"
+          role="img"
+          aria-label="Bản đồ Nông Trại Ký Ức Isometric 2.5D"
+        >
+          <defs>
+            <linearGradient id="meadowYardGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={isWinter ? '#9bd6a4' : '#7ede57'} />
+              <stop offset="100%" stopColor={isWinter ? '#6cb377' : '#52b83a'} />
+            </linearGradient>
+            {/* Normal Soil */}
+            <linearGradient id="soilTopDry" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#b0753f" />
+              <stop offset="100%" stopColor="#8c5425" />
+            </linearGradient>
+            <linearGradient id="soilTopCrackedDry" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#d2ab7a" />
+              <stop offset="100%" stopColor="#ad8250" />
+            </linearGradient>
+            <linearGradient id="soilTopWet" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#73451d" />
+              <stop offset="100%" stopColor="#543011" />
+            </linearGradient>
+            {/* Red Soil (Đất Đỏ - Brick Red-Brown) */}
+            <linearGradient id="soilTopRed" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#b84a32" />
+              <stop offset="100%" stopColor="#8c2d19" />
+            </linearGradient>
+            <linearGradient id="soilTopRedWet" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#7d2514" />
+              <stop offset="100%" stopColor="#59180b" />
+            </linearGradient>
+            <linearGradient id="soilTopRedDry" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#d97b62" />
+              <stop offset="100%" stopColor="#b0523c" />
+            </linearGradient>
+            {/* Black Soil (Đất Đen - Rich Fertile Humus) */}
+            <linearGradient id="soilTopBlack" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#3f3f46" />
+              <stop offset="100%" stopColor="#1f2024" />
+            </linearGradient>
+            <linearGradient id="soilTopBlackWet" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#26262a" />
+              <stop offset="100%" stopColor="#0f1012" />
+            </linearGradient>
+            <linearGradient id="soilTopBlackDry" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#63636c" />
+              <stop offset="100%" stopColor="#3e3e45" />
+            </linearGradient>
+            <linearGradient id="soilTopLocked" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#9aa88c" />
+              <stop offset="100%" stopColor="#7c8771" />
+            </linearGradient>
+            <filter id="hoverGoldGlow" x="-25%" y="-25%" width="150%" height="150%">
+              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#fde047" floodOpacity="0.95" />
+            </filter>
+            {/* Warm golden lantern light radial gradients for Night & Sunset */}
+            <radialGradient id="lanternGroundGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#fde047" stopOpacity="0.45" />
+              <stop offset="48%" stopColor="#fbbf24" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="lanternBulbGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.72" />
+              <stop offset="45%" stopColor="#fde047" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="dirtPathGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={isWinter ? '#e5d8c0' : '#ebd09a'} />
+              <stop offset="50%" stopColor={isWinter ? '#d4c3a4' : '#dfc080'} />
+              <stop offset="100%" stopColor={isWinter ? '#c4b08e' : '#cfb06e'} />
+            </linearGradient>
+          </defs>
+
+          {/* Soft Meadow Yard Pad (grounded seamlessly on the meadow) */}
+          <polygon
+            points={`${yardTop.x},${yardTop.y} ${yardRight.x},${yardRight.y} ${yardBottom.x},${yardBottom.y} ${yardLeft.x},${yardLeft.y}`}
+            fill="url(#meadowYardGrad)"
+            stroke="#3d9129"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+
+          {/* Winding Golden Dirt & Cobblestone Paths linking Crop Gate -> Dog House -> Order Board -> Livestock Pen & Pond */}
+          <g opacity="0.95" pointerEvents="none">
+            {/* Soft dark grass border beneath path */}
+            <path
+              d="M 436 390 Q 486 416 558 408 T 712 374 Q 774 358 838 350"
+              fill="none"
+              stroke={isNight ? 'rgba(20,42,26,0.6)' : 'rgba(66,120,38,0.45)'}
+              strokeWidth="40"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 438 394 Q 368 426 300 412 T 218 400"
+              fill="none"
+              stroke={isNight ? 'rgba(20,42,26,0.6)' : 'rgba(66,120,38,0.45)'}
+              strokeWidth="34"
+              strokeLinecap="round"
+            />
+            {/* Main golden dirt road (Gate -> Dog -> Order Board -> Livestock Pen) */}
+            <path
+              d="M 436 390 Q 486 416 558 408 T 712 374 Q 774 358 838 350"
+              fill="none"
+              stroke="url(#dirtPathGrad)"
+              strokeWidth="31"
+              strokeLinecap="round"
+            />
+            {/* Branching golden dirt trail (Gate -> Fish Pond) */}
+            <path
+              d="M 438 394 Q 368 426 300 412 T 218 400"
+              fill="none"
+              stroke="url(#dirtPathGrad)"
+              strokeWidth="25"
+              strokeLinecap="round"
+            />
+            {/* Soft cobblestone stepping stones laid naturally along both curves */}
+            {[
+              { x: 432, y: 394, rx: 14, ry: 6.5 },
+              { x: 472, y: 406, rx: 13, ry: 6 },
+              { x: 516, y: 412, rx: 14, ry: 6 },
+              { x: 618, y: 396, rx: 13, ry: 5.8 },
+              { x: 668, y: 382, rx: 14, ry: 6 },
+              { x: 720, y: 369, rx: 13, ry: 5.8 },
+              { x: 774, y: 356, rx: 13, ry: 5.6 },
+              { x: 822, y: 348, rx: 12, ry: 5.4 },
+              // Pond branch stones
+              { x: 390, y: 408, rx: 12, ry: 5.4 },
+              { x: 344, y: 414, rx: 13, ry: 5.6 },
+              { x: 294, y: 410, rx: 12, ry: 5.4 },
+              { x: 248, y: 402, rx: 11, ry: 5 },
+            ].map((s, i) => (
+              <ellipse
+                key={i}
+                cx={s.x}
+                cy={s.y}
+                rx={s.rx}
+                ry={s.ry}
+                fill={i % 2 === 0 ? '#e7e2d3' : '#d8d3c4'}
+                stroke="#9c927d"
+                strokeWidth="1.2"
+              />
+            ))}
+          </g>
+
+          {/* Props Grounded Outside the Back Fence */}
+          <ShadeTree x={92} y={186} scale={0.86} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          <CartoonBarn x={188} y={164} isNight={isNight} isWinter={isWinter} />
+          {isWinter && <MiniChristmasTree x={136} y={222} scale={0.85} />}
+          <ProcessingMill
+            job={isVisiting ? null : processingJob}
+            x={298}
+            y={128}
+            readOnly={isVisiting}
+            isNight={isNight}
+            isWinter={isWinter}
+            onClick={() => {
+              if (isVisiting && visitingFriend) {
+                onShowToast(`Xưởng chế biến của ${visitingFriend.name}.`, 'info');
+              } else {
+                moveFarmerTo(334, 178, 'wave', '🏭', onOpenMill, 380);
+              }
+            }}
+          />
+          <Scarecrow x={476} y={136} isWinter={isWinter} />
+          <ShadeTree x={588} y={152} scale={0.94} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          <ShadeTree x={752} y={196} scale={0.92} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          <HayWheelbarrow x={808} y={266} />
+          <ShadeTree x={1044} y={222} scale={0.98} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          <WishingWell x={56} y={274} isWinter={isWinter} />
+
+          {/* Back Wooden Fence */}
+          <FenceSegment c1={-0.72} r1={3.88} c2={-0.72} r2={-0.72} isWinter={isWinter} />
+          <FenceSegment c1={-0.72} r1={-0.72} c2={4.78} r2={-0.72} isWinter={isWinter} />
+          <FenceSegment c1={-0.72} r1={3.88} c2={0.95} r2={3.88} isWinter={isWinter} />
+          <FenceSegment c1={4.78} r1={-0.72} c2={4.78} r2={1.15} isWinter={isWinter} />
+
+          {fenceBackPosts.map(([c, r], idx) => (
+            <FencePost key={idx} c={c} r={r} isWinter={isWinter} />
+          ))}
+          <FencePost c={0.95} r={3.88} isWinter={isWinter} />
+          <FencePost c={4.78} r={1.15} isWinter={isWinter} />
+
+          {isSpring && (
+            <>
+              <RedLantern x={gateLeft.x + 12} y={gateLeft.y - 34} delay="0s" />
+              <RedLantern x={gateRight.x - 12} y={gateRight.y - 34} delay="-1.4s" />
+            </>
+          )}
+
+          {/* Soft Grass Tufts & Wildflowers bridging bare patches organically */}
+          <SoftGrassTuft x={338} y={376} scale={0.9} />
+          <SoftGrassTuft x={640} y={268} scale={1.05} />
+          <SoftGrassTuft x={720} y={292} scale={0.95} />
+          <SoftGrassTuft x={762} y={422} scale={1.05} />
+          <SoftGrassTuft x={222} y={336} scale={0.85} />
+          <SoftGrassTuft x={1020} y={418} scale={0.95} />
+          <FlowerTuft x={102} y={272} color="#fef08a" />
+          <FlowerTuft x={422} y={134} color="#fbcfe8" />
+          <FlowerTuft x={690} y={222} color="#fef08a" />
+          <FlowerTuft x={824} y={248} color="#fde68a" />
+          <FlowerTuft x={294} y={382} color="#bae6fd" />
+          <FlowerTuft x={630} y={356} color="#fbcfe8" />
+          <FlowerTuft x={718} y={418} color="#fef08a" />
+          <FlowerTuft x={1044} y={390} color="#fbcfe8" />
+
+          {/* Cozy Wooden Garden Bench overlooking the meadow path */}
+          <GardenBench x={736} y={416} isWinter={isWinter} />
+
+          {/* 3 Wooden Garden Lanterns along the paths (warm golden radial glow at Night!) */}
+          <GardenLantern x={256} y={388} isNight={isNight} isSunset={isSunset} />
+          <GardenLantern x={496} y={374} isNight={isNight} isSunset={isSunset} />
+          <GardenLantern x={768} y={338} isNight={isNight} isSunset={isSunset} />
+
+          {/* Daily Order Board prominently positioned on the grassy meadow right of crop gate (between plots & livestock pen) */}
+          <OrderBoardProp
+            x={658}
+            y={338}
+            readyCount={readyOrdersCount}
+            isWinter={isWinter}
+            readOnly={isVisiting}
+            onClick={() => {
+              if (isVisiting && visitingFriend) {
+                onShowToast(`Bảng đơn hàng nhà ${visitingFriend.name}.`, 'info');
+              } else {
+                moveFarmerTo(646, 372, 'wave', '📋', () => onOpenOrders?.(), 360);
+              }
+            }}
+          />
+
+          {/* Guard Dog House right next to front gate */}
+          <GuardDogHouse
+            guardDog={displayDog}
+            x={566}
+            y={398}
+            isFriend={isVisiting}
+            isNight={isNight}
+            isWinter={isWinter}
+            onClick={() => {
+              if (isVisiting && visitingFriend) {
+                const chance = Math.round((visitingFriend.guardDogChance ?? 0.35) * 100);
+                moveFarmerTo(532, 412, 'wave', '♥');
+                onShowToast(`🛡️ ${displayDog.name} đang canh gác nhà ${visitingFriend.name} (${chance}% cản trộm)!`, 'info');
+              } else {
+                moveFarmerTo(532, 412, 'wave', '♥', onOpenDog, 360);
+              }
+            }}
+          />
+
+          {/* Isometric Fish Pond in lower-left grassy corner */}
+          <FishPond
+            fish={displayFish}
+            ownerLevel={displayOwnerLevel}
+            centerX={152}
+            centerY={392}
+            readOnly={isVisiting}
+            onOpenPond={() => {
+              if (isVisiting && visitingFriend) {
+                moveFarmerTo(240, 398, 'wave', '🐟');
+                onShowToast(`Ao cá của ${visitingFriend.name} (${visitingFriend.fish.length}/6 con).`, 'info');
+              } else {
+                moveFarmerTo(240, 398, 'wave', '🐟', onOpenPond, 380);
+              }
+            }}
+          />
+
+          {/* Isometric Livestock Pen directly on the right meadow clearing */}
+          <LivestockPen
+            animals={displayAnimals}
+            centerX={936}
+            centerY={318}
+            onOpenAnimals={() => {
+              if (isVisiting && visitingFriend) {
+                moveFarmerTo(848, 352, 'wave', '🐾');
+                onShowToast(`Chuồng trại của ${visitingFriend.name} (${visitingFriend.animals.length} vật nuôi).`, 'info');
+              } else {
+                moveFarmerTo(848, 352, 'wave', '🐾', onOpenAnimals, 400);
+              }
+            }}
+          />
+
+          {/* 20 True 3D Extruded Isometric Soil Plots (#1 - #20, 4x5 grid) */}
+          {orderedPlots.map(({ plot, col, row }) => {
+            const { x, y } = iso(col, row);
+            const cropConfig = plot.cropId ? CROPS_CONFIG.find(c => c.id === plot.cropId) : null;
+            const isReady = plot.growthStage === 3;
+            const activeEvent = plot.isUnlocked && plot.cropId && !isReady
+              ? plot.careEvent ?? (!plot.watered ? 'dry' : null)
+              : null;
+            const isDry = activeEvent === 'dry';
+            const hasWeeds = activeEvent === 'weeds';
+            const hasPests = activeEvent === 'pests';
+            const isBouncing = Boolean(bouncingPlots[plot.id]);
+            const levelLocked = !plot.isUnlocked && Boolean(plot.requiredLevel && displayOwnerLevel < plot.requiredLevel);
+
+            const plotImg = !plot.isUnlocked
+              ? PLOT_IMG_URLS.locked
+              : isDry
+              ? PLOT_IMG_URLS.dry
+              : plot.watered
+              ? PLOT_IMG_URLS.wet
+              : PLOT_IMG_URLS.dry;
+
+            const tier: SoilTier = plot.soilTier ?? 'normal';
+            const topFill = !plot.isUnlocked
+              ? 'url(#soilTopLocked)'
+              : tier === 'red'
+              ? isDry
+                ? 'url(#soilTopRedDry)'
+                : plot.watered
+                ? 'url(#soilTopRedWet)'
+                : 'url(#soilTopRed)'
+              : tier === 'black'
+              ? isDry
+                ? 'url(#soilTopBlackDry)'
+                : plot.watered
+                ? 'url(#soilTopBlackWet)'
+                : 'url(#soilTopBlack)'
+              : isDry
+              ? 'url(#soilTopCrackedDry)'
+              : plot.watered
+              ? 'url(#soilTopWet)'
+              : 'url(#soilTopDry)';
+
+            const sideLeftFill = !plot.isUnlocked
+              ? '#66705d'
+              : tier === 'red'
+              ? isDry ? '#9c4330' : plot.watered ? '#52170b' : '#7a2515'
+              : tier === 'black'
+              ? isDry ? '#45454d' : plot.watered ? '#111113' : '#26262b'
+              : isDry ? '#8d6840' : plot.watered ? '#4a290f' : '#73421a';
+
+            const sideRightFill = !plot.isUnlocked
+              ? '#525b4a'
+              : tier === 'red'
+              ? isDry ? '#783222' : plot.watered ? '#3b1007' : '#5c1a0e'
+              : tier === 'black'
+              ? isDry ? '#303036' : plot.watered ? '#09090b' : '#18181b'
+              : isDry ? '#6f5030' : plot.watered ? '#361c09' : '#593112';
+
+            const topStroke = !plot.isUnlocked
+              ? '#444c3c'
+              : tier === 'red'
+              ? '#4c1309'
+              : tier === 'black'
+              ? '#f59e0b'
+              : isDry ? '#5e4022' : plot.watered ? '#2f1908' : '#4a270d';
+
+            return (
+              <g
+                key={plot.id}
+                className="iso-plot-group"
+                onClick={(e) => handlePlotClick(plot, e)}
+              >
+                {/* Ground contact shadow under extruded soil block */}
+                <polygon
+                  points={diamondPoints(x + 1.5, y + EXTRUDE + 2.5, TW + 1.5, TH + 1.5)}
+                  fill="rgba(0,0,0,0.22)"
+                />
+
+                {/* Hover Golden Glow Outline */}
+                <polygon
+                  className="iso-plot-hover-glow"
+                  points={diamondPoints(x, y, TW + 3.5, TH + 2)}
+                  fill="rgba(253,224,71,0.22)"
+                  stroke="#fde047"
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                  filter="url(#hoverGoldGlow)"
+                />
+
+                {/* 3D Extruded Front-Left Face */}
+                <polygon
+                  points={`${x - TW},${y} ${x},${y + TH} ${x},${y + TH + EXTRUDE} ${x - TW},${y + EXTRUDE}`}
+                  fill={sideLeftFill}
+                  stroke={topStroke}
+                  strokeWidth="2.1"
+                  strokeLinejoin="round"
+                />
+                {/* 3D Extruded Front-Right Face */}
+                <polygon
+                  points={`${x},${y + TH} ${x + TW},${y} ${x + TW},${y + EXTRUDE} ${x},${y + TH + EXTRUDE}`}
+                  fill={sideRightFill}
+                  stroke={topStroke}
+                  strokeWidth="2.1"
+                  strokeLinejoin="round"
+                />
+
+                {/* Subtle Grass Trim Rim Peeking at Front Base */}
+                <path
+                  d={`M ${x - TW + 5} ${y + EXTRUDE + 1} L ${x} ${y + TH + EXTRUDE + 1.5} L ${x + TW - 5} ${y + EXTRUDE + 1}`}
+                  fill="none"
+                  stroke="#399425"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  opacity="0.7"
+                />
+
+                {/* Top Diamond Surface */}
+                {plotImg ? (
+                  <image
+                    href={plotImg}
+                    x={x - TW}
+                    y={y - TH}
+                    width={TW * 2}
+                    height={TH * 2}
+                    preserveAspectRatio="none"
+                  />
+                ) : (
+                  <polygon
+                    points={diamondPoints(x, y, TW, TH)}
+                    fill={topFill}
+                    stroke={isReady ? '#facc15' : activeEvent ? '#fb923c' : topStroke}
+                    strokeWidth={isReady ? 3.2 : activeEvent ? 2.6 : 2.2}
+                    strokeLinejoin="round"
+                  />
+                )}
+
+                {/* Unlocked Soil Furrow Lines */}
+                {plot.isUnlocked && !plotImg && (
+                  <g opacity={isDry ? 0.38 : plot.watered ? 0.55 : 0.65}>
+                    {[-16, -5, 6, 17].map((offset, idx) => (
+                      <line
+                        key={idx}
+                        x1={x - 22 + offset * 0.55}
+                        y1={y + offset * 0.5 + 7}
+                        x2={x + 20 + offset * 0.55}
+                        y2={y + offset * 0.5 - 14}
+                        stroke={
+                          tier === 'black'
+                            ? '#09090b'
+                            : tier === 'red'
+                            ? '#4a1207'
+                            : plot.watered && !isDry
+                            ? '#291406'
+                            : '#5e3413'
+                        }
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                      />
+                    ))}
+                    {/* Subtle fertile golden humus flecks on Đất Đen */}
+                    {tier === 'black' && (
+                      <g fill="#facc15" opacity="0.72">
+                        <circle cx={x - 16} cy={y - 2} r="1.4" />
+                        <circle cx={x + 12} cy={y + 4} r="1.3" />
+                        <circle cx={x - 2} cy={y - 10} r="1.1" />
+                        <circle cx={x + 18} cy={y - 6} r="1.2" />
+                      </g>
+                    )}
+                    {/* Subtle terracotta sheen dots on Đất Đỏ */}
+                    {tier === 'red' && (
+                      <g fill="#fca5a5" opacity="0.45">
+                        <circle cx={x - 14} cy={y + 3} r="1.3" />
+                        <circle cx={x + 14} cy={y - 3} r="1.2" />
+                      </g>
+                    )}
+                  </g>
+                )}
+
+                {/* Cracked Soil Lines when DRY */}
+                {isDry && !plotImg && (
+                  <g stroke="#6b4423" strokeWidth="1.5" strokeLinecap="round" fill="none" opacity="0.78">
+                    <path d={`M${x - 24} ${y - 2} L${x - 14} ${y + 3} L${x - 18} ${y + 9}`} />
+                    <path d={`M${x + 10} ${y - 9} L${x + 16} ${y - 2} L${x + 26} ${y - 1}`} />
+                    <path d={`M${x - 4} ${y + 8} L${x + 6} ${y + 13} L${x + 1} ${y + 18}`} />
+                  </g>
+                )}
+
+                {/* Subtle sunlit top edge highlight */}
+                <polyline
+                  points={`${x - TW + 3},${y - 0.8} ${x},${y - TH + 2.5} ${x + TW - 3},${y - 0.8}`}
+                  fill="none"
+                  stroke={plot.isUnlocked ? 'rgba(255,235,200,0.32)' : 'rgba(255,255,255,0.26)'}
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                />
+
+                {/* Tiny Plot Coordinate Number tucked at front bottom */}
+                <text
+                  x={x}
+                  y={y + TH + 11}
+                  textAnchor="middle"
+                  fontSize="8.5"
+                  fontWeight="800"
+                  fill="rgba(255,250,235,0.86)"
+                >
+                  #{plot.id}
+                </text>
+
+                {/* Locked State: Golden Padlock + Price / Level requirement */}
+                {!plot.isUnlocked && (
+                  <g transform={`translate(${x}, ${y})`}>
+                    <ellipse cx="0" cy="3" rx="14" ry="6" fill="rgba(0,0,0,0.25)" />
+                    <path
+                      d="M-6 -9 V-14 C-6 -19 6 -19 6 -14 V-9"
+                      fill="none"
+                      stroke="#78350f"
+                      strokeWidth="4.2"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M-6 -9 V-14 C-6 -19 6 -19 6 -14 V-9"
+                      fill="none"
+                      stroke={levelLocked ? '#e2e8f0' : '#fde68a'}
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <rect
+                      x="-9.5"
+                      y="-10"
+                      width="19"
+                      height="13.5"
+                      rx="3"
+                      fill={levelLocked ? '#94a3b8' : '#f59e0b'}
+                      stroke="#451a03"
+                      strokeWidth="2"
+                    />
+                    <circle cx="0" cy="-3.8" r="2" fill="#451a03" />
+                    <rect x="-1" y="-2.8" width="2" height="3.2" rx="0.8" fill="#451a03" />
+                    <rect
+                      x="-22"
+                      y="7"
+                      width="44"
+                      height="12.5"
+                      rx="6.2"
+                      fill="rgba(40,26,12,0.84)"
+                      stroke={levelLocked ? '#cbd5e1' : '#f59e0b'}
+                      strokeWidth="1.2"
+                    />
+                    <text
+                      x="0"
+                      y="16.2"
+                      textAnchor="middle"
+                      fontSize="8"
+                      fontWeight="900"
+                      fill={levelLocked ? '#f1f5f9' : '#fef08a'}
+                    >
+                      {levelLocked ? `Lv.${plot.requiredLevel}` : `${plot.unlockCost}g`}
+                    </text>
+                  </g>
+                )}
+
+                {/* Unlocked Crop Rendering with Soft Oval Shadow, Care Events & Animations */}
+                {plot.isUnlocked && plot.cropId && cropConfig && (
+                  <g transform={`translate(${x}, ${y + 2})`}>
+                    {/* Soft oval drop shadow grounding the crop onto soil */}
+                    <ellipse cx="0" cy="1" rx="17" ry="7" fill="rgba(0,0,0,0.25)" />
+
+                    {/* Weeds sprouting at plot corners when WEEDS event is active */}
+                    {hasWeeds && (
+                      <g className="animate-sway">
+                        <g transform="translate(-26, 2)">
+                          <path d="M-4 0 L-8 -12 L-1 -5 L1 -14 L4 -4 L9 -10 L6 0 Z" fill="#4d9a2a" stroke="#1b3d0f" strokeWidth="1.6" strokeLinejoin="round" />
+                        </g>
+                        <g transform="translate(24, -1)">
+                          <path d="M-5 0 L-9 -10 L-2 -4 L0 -13 L3 -5 L8 -9 L5 0 Z" fill="#65b832" stroke="#1b3d0f" strokeWidth="1.6" strokeLinejoin="round" />
+                        </g>
+                        <g transform="translate(-14, 11)">
+                          <path d="M-4 0 L-7 -9 L-1 -4 L2 -10 L4 0 Z" fill="#59a82b" stroke="#1b3d0f" strokeWidth="1.5" strokeLinejoin="round" />
+                        </g>
+                      </g>
+                    )}
+
+                    {/* Crop Artwork */}
+                    <g transform="scale(0.84)">
+                      <g className={isBouncing ? 'animate-care-pop' : isReady ? 'animate-crop-bounce' : 'animate-sway'}>
+                        <CropArtwork
+                          cropId={plot.cropId}
+                          stage={plot.growthStage}
+                          imgUrl={cropConfig.imgUrl}
+                          isReady={isReady}
+                        />
+                      </g>
+                    </g>
+
+                    {/* Crawling green cartoon caterpillar when PESTS event is active */}
+                    {hasPests && (
+                      <g transform="translate(0, -14)">
+                        <g className="animate-pest-crawl">
+                          <circle cx="-7" cy="0" r="3.4" fill="#65a30d" stroke="#1a2e05" strokeWidth="1.5" />
+                          <circle cx="-2.5" cy="-1" r="3.8" fill="#84cc16" stroke="#1a2e05" strokeWidth="1.5" />
+                          <circle cx="2.5" cy="0" r="3.8" fill="#a3e635" stroke="#1a2e05" strokeWidth="1.5" />
+                          <circle cx="7.5" cy="-1.5" r="4.2" fill="#bef264" stroke="#1a2e05" strokeWidth="1.6" />
+                          {/* Eyes & tiny antennae */}
+                          <circle cx="9" cy="-2.5" r="1" fill="#1a2e05" />
+                          <path d="M8 -5.5 L10 -9 M11 -5 L13.5 -8" stroke="#1a2e05" strokeWidth="1.2" strokeLinecap="round" />
+                        </g>
+                      </g>
+                    )}
+
+                    {/* Floating Care Indicator Badge */}
+                    {isDry && (
+                      <g transform="translate(17, -33)" className="animate-water-bob">
+                        <circle cx="0" cy="0" r="8.5" fill="rgba(255,255,255,0.95)" stroke="#0284c7" strokeWidth="1.8" />
+                        <path d="M0 -5 C3.4 -0.8 4.2 1.8 0 4.6 C-4.2 1.8 -3.4 -0.8 0 -5 Z" fill="#0ea5e9" stroke="#0c4a6e" strokeWidth="1.1" />
+                      </g>
+                    )}
+                    {hasWeeds && (
+                      <g transform="translate(17, -33)" className="animate-water-bob">
+                        <circle cx="0" cy="0" r="8.5" fill="rgba(255,255,255,0.95)" stroke="#3f8f20" strokeWidth="1.8" />
+                        <path d="M-3.8 3.5 L-4.5 -2 L-1 1 L0 -4.5 L1.5 1 L4.5 -2 L3.5 3.5 Z" fill="#65c431" stroke="#1e4610" strokeWidth="1.1" strokeLinejoin="round" />
+                      </g>
+                    )}
+                    {hasPests && (
+                      <g transform="translate(17, -33)" className="animate-water-bob">
+                        <circle cx="0" cy="0" r="8.5" fill="rgba(255,255,255,0.95)" stroke="#dc2626" strokeWidth="1.8" />
+                        <circle cx="-2.8" cy="0.5" r="2.2" fill="#84cc16" stroke="#1a2e05" strokeWidth="1" />
+                        <circle cx="0.6" cy="-0.4" r="2.4" fill="#a3e635" stroke="#1a2e05" strokeWidth="1" />
+                        <circle cx="3.8" cy="-0.8" r="2.3" fill="#bef264" stroke="#1a2e05" strokeWidth="1" />
+                      </g>
+                    )}
+
+                    {/* Mature Indicator: Player harvest sparkle OR Friend steal hand/basket icon */}
+                    {isReady && !isVisiting && (
+                      <g transform="translate(18, -32)">
+                        <path
+                          d="M0 -7 L1.9 -1.9 L7 0 L1.9 1.9 L0 7 L-1.9 1.9 L-7 0 L-1.9 -1.9 Z"
+                          fill="#fef08a"
+                          stroke="#a16207"
+                          strokeWidth="1.2"
+                        />
+                      </g>
+                    )}
+                    {isReady && isVisiting && !plot.stolenByMe && (
+                      <g transform="translate(18, -34)" className="animate-water-bob">
+                        <circle cx="0" cy="0" r="10" fill="#fef3c7" stroke="#b45309" strokeWidth="2" />
+                        {/* Cute harvest basket icon */}
+                        <path d="M-4.5 -1 Q0 -7.5 4.5 -1" fill="none" stroke="#78350f" strokeWidth="1.6" strokeLinecap="round" />
+                        <path d="M-5.5 -1 H5.5 L4 4.5 H-4 Z" fill="#f59e0b" stroke="#78350f" strokeWidth="1.3" strokeLinejoin="round" />
+                        <line x1="-2.2" y1="-1" x2="-1.8" y2="4.2" stroke="#78350f" strokeWidth="1" />
+                        <line x1="2.2" y1="-1" x2="1.8" y2="4.2" stroke="#78350f" strokeWidth="1" />
+                      </g>
+                    )}
+                    {isReady && isVisiting && plot.stolenByMe && (
+                      <g transform="translate(0, -34)">
+                        <rect x="-18" y="-7" width="36" height="13" rx="6.5" fill="rgba(41,37,36,0.82)" stroke="#e7e5e4" strokeWidth="1" />
+                        <text x="0" y="2.5" textAnchor="middle" fontSize="7.5" fontWeight="800" fill="#f5f5f4">
+                          Đã hái
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                )}
+
+                {/* Empty Unlocked Soil subtle planting cue on hover (own farm only) */}
+                {!isVisiting && plot.isUnlocked && !plot.cropId && (
+                  <g transform={`translate(${x}, ${y})`} className="iso-plot-empty-cue">
+                    <circle cx="0" cy="0" r="8.5" fill="rgba(255,248,220,0.35)" stroke="#fef3c7" strokeWidth="1.6" strokeDasharray="3 2" />
+                    <path d="M-3.8 0 H3.8 M0 -3.8 V3.8" stroke="#fef3c7" strokeWidth="2" strokeLinecap="round" />
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* Warm night lantern wash softly illuminating nearby plots (especially dark/black soil) & paths */}
+          {isNight && (
+            <g pointerEvents="none" opacity="0.5">
+              <ellipse cx="264" cy="382" rx="92" ry="44" fill="url(#lanternGroundGlow)" />
+              <ellipse cx="486" cy="356" rx="145" ry="68" fill="url(#lanternGroundGlow)" />
+              <ellipse cx="772" cy="336" rx="115" ry="52" fill="url(#lanternGroundGlow)" />
+            </g>
+          )}
+
+          {/* Customizable Farmer Character walking on the Isometric Farm */}
+          <g
+            style={{
+              transform: `translate(${farmerPos.x}px, ${farmerPos.y}px)`,
+              transition: `transform ${farmerMoveMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+              cursor: 'pointer',
+            }}
+            onClick={e => {
+              e.stopPropagation();
+              soundService.playClick();
+              setFarmerPose('wave');
+              setFarmerBubble('👋');
+              if (onOpenAvatarEditor) {
+                onOpenAvatarEditor();
+              }
+            }}
+          >
+            <g
+              transform={`translate(0, -68) scale(${farmerFacing}, 1)`}
+              style={{ transformOrigin: '0px 68px' }}
+            >
+              <g transform="translate(-28, 0)">
+                <svg x={0} y={0} width={56} height={72} viewBox="0 0 100 128" overflow="visible">
+                  <FarmerAvatarSvg config={avatarConfig} equippedOutfit={equippedOutfit} pose={farmerPose} showShadow />
+                </svg>
+              </g>
+            </g>
+            {farmerBubble && (
+              <g transform="translate(0, -78)" pointerEvents="none" className="animate-farmer-drops">
+                <circle cx="0" cy="0" r="12" fill="rgba(255,253,245,0.96)" stroke="#7c553b" strokeWidth="1.8" />
+                <text x="0" y="4.5" textAnchor="middle" fontSize="13">
+                  {farmerBubble}
+                </text>
+              </g>
+            )}
+          </g>
+
+          {/* Foreground accent shade tree outside bottom-right of livestock pen */}
+          <ShadeTree x={1102} y={404} scale={0.84} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+        </svg>
+        </div>
+      </div>
+
+      {/* Floating +XP / +Coins Popups */}
+      {floatingTexts.map(f => (
+        <div
+          key={f.id}
+          className="fixed z-50 pointer-events-none font-black text-sm tracking-tight whitespace-nowrap animate-float-up"
+          style={{
+            left: f.x,
+            top: f.y,
+            color: f.color,
+            textShadow: '0 2px 0 #451a03, 0 -1px 0 #451a03, 1px 0 0 #451a03, -1px 0 0 #451a03',
+          }}
+        >
+          {f.text}
+        </div>
+      ))}
+
+      {/* Seed Selection Modal (with Soil Tier badge & quick Upgrade button) */}
+      {showSeedModal && selectedPlot && (() => {
+        const curTier: SoilTier = selectedPlot.soilTier ?? 'normal';
+        const curTierCfg = SOIL_TIERS_CONFIG[curTier];
+        return (
+          <div className="fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-4">
+            <div className="bg-amber-50 rounded-3xl p-5 max-w-md w-full shadow-2xl border-4 border-amber-800 animate-fade-in">
+              <div className="flex items-center justify-between mb-3 border-b-2 border-amber-300 pb-3">
+                <h3 className="text-lg font-black text-amber-900 flex items-center gap-2">
+                  <Sparkles className="text-amber-600" size={20} /> Chọn hạt giống · Ô #{selectedPlot.id}
+                </h3>
+                <button
+                  onClick={() => setShowSeedModal(false)}
+                  className="text-amber-900 hover:bg-amber-300 font-black text-base bg-amber-200 w-8 h-8 rounded-full flex items-center justify-center border-2 border-amber-700"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Compact Soil Tier bar + Upgrade shortcut */}
+              <div className="mb-3 flex items-center justify-between gap-2 bg-white border-2 border-amber-300 rounded-2xl px-3 py-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-black/30 shrink-0"
+                    style={{ backgroundColor: curTierCfg.badgeColor }}
+                  />
+                  <div className="truncate">
+                    <span className="text-xs font-black text-amber-950">{curTierCfg.name}</span>
+                    <span className="block text-[10px] font-bold text-amber-700 truncate">{curTierCfg.description}</span>
+                  </div>
+                </div>
+                {curTier !== 'black' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundService.playClick();
+                      setShowSeedModal(false);
+                      setInfoPlotId(selectedPlot.id);
+                    }}
+                    className="shrink-0 bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-black px-2.5 py-1.5 rounded-xl border-2 border-emerald-900 shadow-[0_2px_0_#065f46] flex items-center gap-1 active:translate-y-0.5"
+                  >
+                    <ArrowUpCircle size={13} /> Nâng cấp đất
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto pr-1">
+                {seedInventory.map(seed => {
+                  const cropConfig = CROPS_CONFIG.find(c => c.id === seed.itemId);
+                  const effTime = cropConfig ? getEffectiveGrowthTime(cropConfig.growthTime, curTier) : 0;
+                  return (
+                    <button
+                      key={seed.id}
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const success = onPlant(selectedPlot.id, seed.itemId);
+                        if (success) {
+                          soundService.playPlant();
+                          const anchor = getPlotAnchor(selectedPlot.id);
+                          moveFarmerTo(anchor.x, anchor.y, 'plant', '🌱');
+                          onShowToast(`Đã trồng ${seed.name}!`, 'success');
+                          addFloatingText('🌱 Đã gieo', rect.left + rect.width / 2, rect.top, '#bbf7d0');
+                        } else {
+                          onShowToast('Không thể trồng hạt giống này!', 'error');
+                        }
+                        setShowSeedModal(false);
+                      }}
+                      className="bg-white hover:bg-amber-100 border-2 border-amber-500 rounded-2xl p-3 flex flex-col items-center transition transform active:translate-y-0.5 shadow-[0_4px_0_#b45309]"
+                    >
+                      {cropConfig?.imgUrl ? (
+                        <img src={cropConfig.imgUrl} alt={seed.name} className="w-10 h-10 object-contain mb-1" />
+                      ) : (
+                        <span className="text-3xl mb-1">{seed.icon}</span>
+                      )}
+                      <span className="font-black text-sm text-amber-900">{seed.name}</span>
+                      <span className="text-xs text-gray-600 mt-0.5">Còn: {seed.quantity}</span>
+                      {cropConfig && (
+                        <span className={`text-[10px] mt-1 flex items-center gap-0.5 font-bold ${curTier !== 'normal' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                          <Clock size={10} /> {effTime}s
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Quick Plant All Modal (Gieo Hạt Nhanh) */}
+      {showPlantAllModal && onPlantAll && (
+        <div
+          className="fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-4"
+          onClick={() => setShowPlantAllModal(false)}
+        >
+          <div
+            className="bg-amber-50 rounded-3xl p-4 sm:p-5 max-w-md w-full shadow-2xl border-4 border-amber-800 animate-fade-in"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3 border-b-2 border-amber-300 pb-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-amber-950 flex items-center gap-2">
+                  <Sprout className="text-emerald-600" size={20} /> Gieo Hạt Nhanh
+                </h3>
+                <p className="text-xs font-bold text-amber-700 mt-0.5">
+                  Đang có <span className="text-emerald-700 font-black">{emptyPlotsCount} ô đất trống</span> đã mở khóa
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPlantAllModal(false)}
+                className="text-amber-900 hover:bg-amber-300 font-black text-base bg-amber-200 w-8 h-8 rounded-full flex items-center justify-center border-2 border-amber-700 shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            {seedInventory.length === 0 ? (
+              <div className="text-center py-8 text-amber-800 font-bold text-sm">
+                Bạn chưa có hạt giống nào trong túi. Hãy ghé Cửa hàng mua thêm nhé!
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 max-h-72 overflow-y-auto pr-1">
+                {seedInventory.map(seed => {
+                  const cropConfig = CROPS_CONFIG.find(c => c.id === seed.itemId);
+                  const willPlant = Math.min(seed.quantity, emptyPlotsCount);
+                  return (
+                    <button
+                      key={seed.id}
+                      type="button"
+                      disabled={willPlant <= 0}
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const res = onPlantAll(seed.itemId);
+                        if (res.plantedCount > 0) {
+                          soundService.playPlant();
+                          onShowToast(`Đã gieo nhanh ${res.plantedCount} ô ${res.cropName}!`, 'success');
+                          addFloatingText(`🌱 +${res.plantedCount} ô`, rect.left + rect.width / 2, rect.top, '#bbf7d0');
+                        } else {
+                          onShowToast('Không thể gieo thêm hạt giống này!', 'info');
+                        }
+                        setShowPlantAllModal(false);
+                      }}
+                      className="bg-white hover:bg-emerald-50 border-2 border-amber-500 hover:border-emerald-600 rounded-2xl p-3 flex flex-col items-center transition active:translate-y-0.5 shadow-[0_3px_0_#b45309] disabled:opacity-50"
+                    >
+                      {cropConfig?.imgUrl ? (
+                        <img src={cropConfig.imgUrl} alt={seed.name} className="w-10 h-10 object-contain mb-1" />
+                      ) : (
+                        <span className="text-3xl mb-1">{seed.icon}</span>
+                      )}
+                      <span className="font-black text-xs sm:text-sm text-amber-950 text-center leading-tight">
+                        {seed.name}
+                      </span>
+                      <span className="text-[11px] font-bold text-stone-600 mt-0.5">
+                        Còn: {seed.quantity} hạt
+                      </span>
+                      <span className="mt-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-400 text-emerald-800 text-[10px] font-black">
+                        Sẽ gieo: {willPlant} ô
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Plot Info & Soil Tier Upgrade Modal */}
+      {infoPlot && (() => {
+        const curTier: SoilTier = infoPlot.soilTier ?? 'normal';
+        const curCfg = SOIL_TIERS_CONFIG[curTier];
+        const nextTier: SoilTier | null = curTier === 'normal' ? 'red' : curTier === 'red' ? 'black' : null;
+        const nextCfg = nextTier ? SOIL_TIERS_CONFIG[nextTier] : null;
+        const cropCfg = infoPlot.cropId ? CROPS_CONFIG.find(c => c.id === infoPlot.cropId) : null;
+        const effTime = cropCfg ? getEffectiveGrowthTime(cropCfg.growthTime, curTier) : 0;
+        const remainSec = cropCfg ? Math.max(0, Math.ceil(effTime - (infoPlot.growthElapsed ?? 0))) : 0;
+        const progPct = cropCfg ? Math.min(100, Math.round(((infoPlot.growthElapsed ?? 0) / effTime) * 100)) : 0;
+
+        return (
+          <div className="fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-4">
+            <div className="bg-amber-50 rounded-3xl p-5 max-w-sm w-full shadow-2xl border-4 border-amber-800 animate-fade-in">
+              <div className="flex items-center justify-between mb-3 border-b-2 border-amber-300 pb-2.5">
+                <h3 className="text-lg font-black text-amber-950 flex items-center gap-2">
+                  <ArrowUpCircle className="text-emerald-600" size={22} /> Ô đất #{infoPlot.id}
+                </h3>
+                <button
+                  onClick={() => setInfoPlotId(null)}
+                  className="text-amber-900 hover:bg-amber-300 font-black text-base bg-amber-200 w-8 h-8 rounded-full flex items-center justify-center border-2 border-amber-700"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Growing Crop Progress (if planted) */}
+              {cropCfg && (
+                <div className="mb-3 bg-white border-2 border-amber-200 rounded-2xl p-3 flex items-center gap-3">
+                  <span className="text-3xl">{cropCfg.icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between text-xs font-black text-amber-950">
+                      <span>{cropCfg.name}</span>
+                      <span className="text-emerald-700">Còn {remainSec}s</span>
+                    </div>
+                    <div className="mt-1.5 h-2.5 bg-amber-100 rounded-full overflow-hidden border border-amber-300">
+                      <div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${progPct}%` }} />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Current Soil Tier */}
+              <div className="bg-white border-2 border-amber-300 rounded-2xl p-3.5 mb-3">
+                <div className="flex items-center gap-2 mb-1">
+                  <span
+                    className="w-4 h-4 rounded-full border-2 border-black/30"
+                    style={{ backgroundColor: curCfg.badgeColor }}
+                  />
+                  <span className="text-sm font-black text-amber-950">Hiện tại: {curCfg.name}</span>
+                </div>
+                <p className="text-xs font-bold text-amber-800">{curCfg.description}</p>
+              </div>
+
+              {/* Upgrade Section */}
+              {nextCfg ? (
+                <div className="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-3.5">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span
+                      className="w-4 h-4 rounded-full border-2 border-black/30"
+                      style={{ backgroundColor: nextCfg.badgeColor }}
+                    />
+                    <span className="text-sm font-black text-emerald-950">Nâng lên: {nextCfg.name}</span>
+                  </div>
+                  <p className="text-xs font-bold text-emerald-800 mb-3">{nextCfg.description}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={playerCoins < nextCfg.upgradeCoins}
+                      onClick={() => {
+                        const res = onUpgradeSoil(infoPlot.id, 'coins');
+                        if (res.ok && res.newTier) {
+                          soundService.playLevelUp();
+                          onShowToast(`Đã nâng ô #${infoPlot.id} lên ${SOIL_TIERS_CONFIG[res.newTier].name}!`, 'success');
+                          triggerPlotBounce(infoPlot.id);
+                          setInfoPlotId(null);
+                        } else {
+                          onShowToast(res.reason ?? 'Không thể nâng cấp!', 'error');
+                        }
+                      }}
+                      className={`py-2 px-2 rounded-xl text-xs font-black border-2 flex items-center justify-center gap-1 transition active:translate-y-0.5 ${
+                        playerCoins >= nextCfg.upgradeCoins
+                          ? 'bg-amber-400 hover:bg-amber-500 text-amber-950 border-amber-900 shadow-[0_3px_0_#78350f]'
+                          : 'bg-slate-200 text-slate-500 border-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <Coins size={14} /> {nextCfg.upgradeCoins.toLocaleString()}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={playerGems < nextCfg.upgradeGems}
+                      onClick={() => {
+                        const res = onUpgradeSoil(infoPlot.id, 'gems');
+                        if (res.ok && res.newTier) {
+                          soundService.playLevelUp();
+                          onShowToast(`Đã nâng ô #${infoPlot.id} lên ${SOIL_TIERS_CONFIG[res.newTier].name}!`, 'success');
+                          triggerPlotBounce(infoPlot.id);
+                          setInfoPlotId(null);
+                        } else {
+                          onShowToast(res.reason ?? 'Không thể nâng cấp!', 'error');
+                        }
+                      }}
+                      className={`py-2 px-2 rounded-xl text-xs font-black border-2 flex items-center justify-center gap-1 transition active:translate-y-0.5 ${
+                        playerGems >= nextCfg.upgradeGems
+                          ? 'bg-sky-400 hover:bg-sky-500 text-sky-950 border-sky-900 shadow-[0_3px_0_#075985]'
+                          : 'bg-slate-200 text-slate-500 border-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <Gem size={14} /> {nextCfg.upgradeGems}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-slate-900 text-amber-300 rounded-2xl p-3 text-center text-xs font-black border-2 border-amber-500">
+                  ✨ Ô đất đã đạt cấp tối đa (Đất Đen)!
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* In-Game Unlock Confirmation Modal */}
+      {unlockTarget && (() => {
+        const reqLevel = unlockTarget.requiredLevel ?? 1;
+        const meetsLevel = playerLevel >= reqLevel;
+        return (
+          <div className="fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-4">
+            <div className="bg-amber-50 rounded-3xl p-6 max-w-xs w-full shadow-2xl border-4 border-amber-800 text-center animate-fade-in">
+              <div className="mx-auto w-14 h-14 bg-amber-200 border-3 border-amber-700 rounded-2xl flex items-center justify-center mb-3 shadow-[0_3px_0_#92400e]">
+                <Lock className="text-amber-800" size={28} />
+              </div>
+              <h3 className="text-lg font-black text-amber-950 mb-1">Mở khóa ô đất #{unlockTarget.id}?</h3>
+              <p className="text-sm font-bold text-amber-800 mb-1">
+                Chi phí: <span className="text-amber-600">{unlockTarget.unlockCost.toLocaleString()} 🪙</span>
+              </p>
+              {reqLevel > 1 && (
+                <p className={`text-xs font-extrabold mb-4 ${meetsLevel ? 'text-emerald-700' : 'text-rose-600'}`}>
+                  Yêu cầu: Cấp {reqLevel} {meetsLevel ? '✓' : `(Hiện tại: Cấp ${playerLevel})`}
+                </p>
+              )}
+              {reqLevel <= 1 && <div className="mb-4" />}
+              <div className="flex gap-2.5">
+                <button
+                  onClick={() => setUnlockTarget(null)}
+                  className="flex-1 bg-stone-200 hover:bg-stone-300 text-stone-800 font-black py-2.5 rounded-2xl border-2 border-stone-500 shadow-[0_3px_0_#57534e] active:translate-y-0.5"
+                >
+                  Để sau
+                </button>
+                <button
+                  disabled={!meetsLevel}
+                  onClick={() => {
+                    const success = onUnlockPlot(unlockTarget.id);
+                    if (success) {
+                      soundService.playCoin();
+                      onShowToast(`Đã mở khóa ô #${unlockTarget.id}!`, 'success');
+                    } else if (!meetsLevel) {
+                      onShowToast(`Cần đạt Cấp ${reqLevel} để mở!`, 'error');
+                    } else {
+                      onShowToast('Không đủ vàng để mở khóa!', 'error');
+                    }
+                    setUnlockTarget(null);
+                  }}
+                  className={`flex-1 font-black py-2.5 rounded-2xl border-2 shadow-[0_3px_0_rgba(0,0,0,0.3)] active:translate-y-0.5 ${
+                    meetsLevel
+                      ? 'bg-emerald-500 hover:bg-emerald-600 text-white border-emerald-900'
+                      : 'bg-gray-300 text-gray-500 border-gray-400 cursor-not-allowed'
+                  }`}
+                >
+                  Mở ngay
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+};

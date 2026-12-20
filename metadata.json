@@ -1,0 +1,6 @@
+{
+  "name": "Nông Trại Ký ức",
+  "description": "Trò chơi nông trại trực tuyến hoài niệm tuổi thơ, trồng trọt, nuôi thú và kết bạn",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
