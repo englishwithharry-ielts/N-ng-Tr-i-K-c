@@ -22,7 +22,9 @@ import {
   MailItem,
   MailItemStatus,
   FarmLogEntry,
+  PetProgressEntry,
 } from '../types/game';
+import { PetItemsState } from '../data/petsConfig';
 import { PlayerLookupResult } from '../data/socialConfig';
 
 export const API_URL =
@@ -37,8 +39,19 @@ export interface SerializedGameState {
   pondCapacity?: number;
   pondDecor?: PondDecorState;
   fishingStats?: FishingStats;
+  pondFeedDate?: string | null;
+  pondFeedCount?: number;
   guardDog: GuardDogState;
+  ownedPets?: string[];
+  petProgress?: Record<string, PetProgressEntry>;
+  petTapDate?: string | null;
+  petTapCount?: number;
+  activePetId?: string;
+  petItems?: PetItemsState;
+  petHappiness?: number;
   processingJob: ActiveProcessingJob | null;
+  factoryLevel?: number;
+  factoryQueue?: ActiveProcessingJob[];
   friendFarms: Record<string, FriendFarmSnapshot>;
   inventory: InventoryItem[];
   feedInventory?: Record<string, number>;

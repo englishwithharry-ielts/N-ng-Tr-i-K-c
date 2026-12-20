@@ -53,7 +53,7 @@ interface FishPondModalProps {
     fishInstanceId: string,
     mode?: 'sell' | 'store'
   ) => { fishName: string; icon: string; coins: number; xp: number; gems?: number; stored?: boolean } | null;
-  onFeedPond: () => { ok: boolean; reason?: string; boostedCount: number };
+  onFeedPond: () => { ok: boolean; reason?: string; boostedCount: number; xpGained?: number; xpRemainingToday?: number };
   onCleanPond?: () => { ok: boolean; cleaned: number; xpBonus: number };
   onUpgradePond?: () => { ok: boolean; newCapacity?: number; reason?: string };
   onBuyPondDecor?: (decorId: PondDecorId) => { ok: boolean; reason?: string; name?: string };
@@ -97,43 +97,47 @@ interface FoodPellet {
   y: number;
 }
 
-/** Distinct animated SVG artwork for all 7 aquatic species */
+/** Distinct animated 2.5D illustrated SVG artwork for all 21 aquatic species */
 const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: string }> = ({
   fishId,
   bodyColor,
   finColor,
 }) => {
-  const gradId = `fishBody_${fishId}`;
-  const finGradId = `fishFin_${fishId}`;
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const g = (name: string) => `fish_${uid}_${name}`;
 
   if (fishId === 'golden_turtle') {
     return (
       <g>
         <defs>
-          <radialGradient id="turtleShellGrad" cx="38%" cy="32%" r="68%">
-            <stop offset="0%" stopColor="#fff18a" />
-            <stop offset="52%" stopColor="#e8b82d" />
-            <stop offset="100%" stopColor="#b07b16" />
+          <radialGradient id={g('shell')} cx="38%" cy="32%" r="68%">
+            <stop offset="0%" stopColor="#fff7a8" />
+            <stop offset="48%" stopColor="#eab308" />
+            <stop offset="100%" stopColor="#9b6a14" />
           </radialGradient>
-          <linearGradient id="turtleSkinGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#72d17d" />
-            <stop offset="100%" stopColor="#358f49" />
+          <linearGradient id={g('skin')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#86efac" />
+            <stop offset="55%" stopColor="#4ade80" />
+            <stop offset="100%" stopColor="#2f8545" />
           </linearGradient>
         </defs>
-        <ellipse cx="0" cy="19" rx="34" ry="13" fill="rgba(8,76,94,0.28)" />
-        <ellipse cx="-21" cy="-18" rx="14" ry="7.5" fill="url(#turtleSkinGrad)" stroke="#2c733a" strokeWidth="1.6" transform="rotate(-28 -21 -18)" />
-        <ellipse cx="-21" cy="17" rx="14" ry="7.5" fill="url(#turtleSkinGrad)" stroke="#2c733a" strokeWidth="1.6" transform="rotate(28 -21 17)" />
-        <ellipse cx="18" cy="-20" rx="16" ry="8.5" fill="url(#turtleSkinGrad)" stroke="#2c733a" strokeWidth="1.6" transform="rotate(24 18 -20)" />
-        <ellipse cx="18" cy="19" rx="16" ry="8.5" fill="url(#turtleSkinGrad)" stroke="#2c733a" strokeWidth="1.6" transform="rotate(-24 18 19)" />
-        <path d="M-31 0 Q-40 -5 -44 0 Q-40 5 -31 0 Z" fill="url(#turtleSkinGrad)" stroke="#2c733a" strokeWidth="1.4" className="animate-fish-tail" />
-        <ellipse cx="38" cy="0" rx="13.5" ry="10.8" fill="url(#turtleSkinGrad)" stroke="#2c733a" strokeWidth="1.7" />
-        <circle cx="42.5" cy="-4" r="2.8" fill="#1e2f23" />
-        <circle cx="43.5" cy="-5" r="1.1" fill="#fff" />
-        <path d="M45 3.5 Q41 6 37 3.5" stroke="#235c2e" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-        <ellipse cx="0" cy="0" rx="31" ry="23" fill="url(#turtleShellGrad)" stroke="#9b6a14" strokeWidth="2" />
-        <path d="M-15 -10 L0 -17 L15 -10 L15 10 L0 17 L-15 10 Z" fill="none" stroke="#fff29b" strokeWidth="2.1" opacity="0.85" />
-        <path d="M-28 0 H28 M0 -21 V21" stroke="#fff5b8" strokeWidth="1.6" opacity="0.55" />
-        <ellipse cx="-9" cy="-8" rx="13" ry="5.5" fill="#ffffff" opacity="0.45" />
+        <ellipse cx="0" cy="20" rx="35" ry="13.5" fill="rgba(8,76,94,0.28)" />
+        <ellipse cx="-21" cy="-18" rx="14" ry="7.5" fill={`url(#${g('skin')})`} stroke="#2c733a" strokeWidth="1.4" transform="rotate(-28 -21 -18)" />
+        <ellipse cx="-21" cy="17" rx="14" ry="7.5" fill={`url(#${g('skin')})`} stroke="#2c733a" strokeWidth="1.4" transform="rotate(28 -21 17)" />
+        <ellipse cx="18" cy="-20" rx="16.5" ry="8.8" fill={`url(#${g('skin')})`} stroke="#2c733a" strokeWidth="1.4" transform="rotate(24 18 -20)" />
+        <ellipse cx="18" cy="19" rx="16.5" ry="8.8" fill={`url(#${g('skin')})`} stroke="#2c733a" strokeWidth="1.4" transform="rotate(-24 18 19)" />
+        <path d="M-31 0 Q-40 -5 -44 0 Q-40 5 -31 0 Z" fill={`url(#${g('skin')})`} stroke="#2c733a" strokeWidth="1.2" className="animate-fish-tail" />
+        <ellipse cx="38" cy="0" rx="13.8" ry="11" fill={`url(#${g('skin')})`} stroke="#2c733a" strokeWidth="1.5" />
+        <circle cx="42.5" cy="-4" r="3.2" fill="#fff" opacity="0.92" />
+        <circle cx="43.1" cy="-4" r="1.9" fill="#1e2f23" />
+        <circle cx="43.8" cy="-4.8" r="0.85" fill="#fff" />
+        <circle cx="42.5" cy="-3.3" r="0.45" fill="#fff" opacity="0.7" />
+        <path d="M45 3.5 Q41 6 37 3.5" stroke="#235c2e" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+        <ellipse cx="0" cy="0" rx="31.5" ry="23.5" fill={`url(#${g('shell')})`} stroke="#9b6a14" strokeWidth="1.7" />
+        <path d="M-15 -10 L0 -17 L15 -10 L15 10 L0 17 L-15 10 Z" fill="none" stroke="#fff29b" strokeWidth="2" opacity="0.85" />
+        <path d="M-28 0 H28 M0 -21 V21 M-15 -10 L-26 -14 M15 -10 L26 -14 M-15 10 L-26 14 M15 10 L26 14" stroke="#fff5b8" strokeWidth="1.3" opacity="0.55" />
+        <ellipse cx="-9" cy="-8.5" rx="14" ry="5.6" fill="#ffffff" opacity="0.46" />
+        <ellipse cx="-14" cy="-12" rx="5.5" ry="2.2" fill="#ffffff" opacity="0.58" />
       </g>
     );
   }
@@ -142,31 +146,34 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
     return (
       <g>
         <defs>
-          <radialGradient id="veilBody" cx="45%" cy="35%" r="65%">
-            <stop offset="0%" stopColor="#ffdd94" />
-            <stop offset="55%" stopColor="#ff7b29" />
-            <stop offset="100%" stopColor="#d9480f" />
+          <radialGradient id={g('body')} cx="45%" cy="35%" r="65%">
+            <stop offset="0%" stopColor="#ffe8a3" />
+            <stop offset="52%" stopColor="#ff7b29" />
+            <stop offset="100%" stopColor="#c2410c" />
           </radialGradient>
-          <linearGradient id="veilTail" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#ffe5d9" stopOpacity="0.88" />
-            <stop offset="100%" stopColor="#ff9f43" stopOpacity="0.95" />
+          <linearGradient id={g('tail')} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#fff1e6" stopOpacity="0.82" />
+            <stop offset="55%" stopColor="#fdba74" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#fb923c" stopOpacity="0.9" />
           </linearGradient>
         </defs>
-        <ellipse cx="-4" cy="22" rx="30" ry="9" fill="rgba(8,76,94,0.2)" />
-        {/* Huge silky flowing double-veil tail */}
+        <ellipse cx="-4" cy="22" rx="31" ry="9.5" fill="rgba(8,76,94,0.22)" />
         <g className="animate-fish-tail">
-          <path d="M-12 -2 C-34 -24 -56 -32 -54 -6 C-46 -2 -44 0 -54 8 C-56 32 -32 24 -12 4 Z" fill="url(#veilTail)" stroke="#e8590c" strokeWidth="1.3" opacity="0.92" />
-          <path d="M-14 0 C-30 -16 -46 -18 -46 -2 C-38 2 -46 16 -46 14 C-32 14 -20 6 -14 0 Z" fill="#fff4e6" opacity="0.55" />
+          <path d="M-12 -2 C-34 -24 -56 -32 -54 -6 C-46 -2 -44 0 -54 8 C-56 32 -32 24 -12 4 Z" fill={`url(#${g('tail')})`} stroke="#d9581a" strokeWidth="1.2" opacity="0.86" />
+          <path d="M-14 0 C-30 -16 -46 -18 -46 -2 C-38 2 -46 16 -46 14 C-32 14 -20 6 -14 0 Z" fill="#fff4e6" opacity="0.58" />
+          <path d="M-16 -4 C-30 -14 -44 -18 -48 -14 M-16 4 C-30 14 -44 18 -48 14" stroke="#ffffff" strokeWidth="1.1" opacity="0.5" fill="none" />
         </g>
-        {/* Silky flowing side fins */}
-        <path d="M6 -14 C-4 -32 12 -30 15 -14 Z" fill="url(#veilTail)" stroke="#e8590c" strokeWidth="1.2" opacity="0.88" />
-        <path d="M4 13 C-8 32 10 34 14 14 Z" fill="url(#veilTail)" stroke="#e8590c" strokeWidth="1.2" opacity="0.88" />
-        {/* Cute round plump body */}
-        <ellipse cx="10" cy="0" rx="25" ry="19.5" fill="url(#veilBody)" stroke="#c2410c" strokeWidth="1.8" />
-        <ellipse cx="12" cy="-9" rx="14" ry="5" fill="#fff" opacity="0.45" />
-        <circle cx="25" cy="-4.5" r="4.8" fill="#fff" />
+        <path d="M6 -14 C-4 -32 12 -30 15 -14 Z" fill={`url(#${g('tail')})`} stroke="#d9581a" strokeWidth="1.1" opacity="0.85" />
+        <path d="M4 13 C-8 32 10 34 14 14 Z" fill={`url(#${g('tail')})`} stroke="#d9581a" strokeWidth="1.1" opacity="0.85" />
+        <ellipse cx="10" cy="0" rx="25" ry="19.5" fill={`url(#${g('body')})`} stroke="#b83e12" strokeWidth="1.6" />
+        <g fill="none" stroke="#fff7ed" strokeWidth="1.1" opacity="0.38" strokeLinecap="round">
+          <path d="M-4 -4 Q0 0 -4 4 M3 -6 Q7 0 3 6" />
+        </g>
+        <ellipse cx="12" cy="-9.5" rx="14.5" ry="5" fill="#fff" opacity="0.48" />
+        <circle cx="25" cy="-4.5" r="4.9" fill="#fff" stroke="#fed7aa" strokeWidth="0.7" />
         <circle cx="26.3" cy="-4.5" r="2.6" fill="#1e293b" />
         <circle cx="27.2" cy="-5.7" r="1.1" fill="#fff" />
+        <circle cx="25.6" cy="-3.5" r="0.55" fill="#fff" opacity="0.72" />
       </g>
     );
   }
@@ -175,31 +182,43 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
     return (
       <g>
         <defs>
-          <linearGradient id="koiPearl" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={g('pearl')} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="70%" stopColor="#fef2f2" />
-            <stop offset="100%" stopColor="#e2e8f0" />
+            <stop offset="68%" stopColor="#fef2f2" />
+            <stop offset="100%" stopColor="#cbd5e1" />
           </linearGradient>
+          <linearGradient id={g('fin')} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#e2e8f0" stopOpacity="0.78" />
+          </linearGradient>
+          <radialGradient id={g('red')} cx="40%" cy="35%" r="65%">
+            <stop offset="0%" stopColor="#f87171" />
+            <stop offset="65%" stopColor="#dc2626" />
+            <stop offset="100%" stopColor="#b91c1c" />
+          </radialGradient>
         </defs>
-        <ellipse cx="0" cy="21" rx="34" ry="10" fill="rgba(8,76,94,0.22)" />
+        <ellipse cx="0" cy="21" rx="35" ry="10.2" fill="rgba(8,76,94,0.24)" />
         <g className="animate-fish-tail">
-          <path d="M-24 0 C-42 -16 -54 -22 -52 -2 C-48 0 -48 0 -52 2 C-54 22 -42 16 -24 0 Z" fill="#fff5f5" stroke="#cbd5e1" strokeWidth="1.4" />
-          <path d="M-32 -5 C-40 -12 -46 -12 -45 -4 Z" fill="#ef4444" opacity="0.85" />
+          <path d="M-24 0 C-42 -16 -54 -22 -52 -2 C-48 0 -48 0 -52 2 C-54 22 -42 16 -24 0 Z" fill={`url(#${g('fin')})`} stroke="#94a3b8" strokeWidth="1.2" opacity="0.86" />
+          <path d="M-32 -5 C-40 -12 -46 -12 -45 -4 Z" fill="#ef4444" opacity="0.82" />
         </g>
-        <path d="M2 -14 C-4 -29 10 -31 14 -14 Z" fill="#fff5f5" stroke="#cbd5e1" strokeWidth="1.3" />
-        <path d="M2 14 C-4 29 10 31 14 14 Z" fill="#fff5f5" stroke="#cbd5e1" strokeWidth="1.3" />
-        <ellipse cx="3" cy="0" rx="34" ry="17.5" fill="url(#koiPearl)" stroke="#94a3b8" strokeWidth="1.7" />
-        {/* Classic Japanese tricolor Kohaku/Sanke markings */}
-        <ellipse cx="-10" cy="-5" rx="11" ry="8.5" fill="#dc2626" opacity="0.92" />
-        <ellipse cx="16" cy="-4" rx="10" ry="7" fill="#ef4444" opacity="0.92" />
-        <ellipse cx="2" cy="7" rx="7" ry="4.5" fill="#ef4444" opacity="0.86" />
+        <path d="M2 -14 C-4 -30 10 -32 14 -14 Z" fill={`url(#${g('fin')})`} stroke="#94a3b8" strokeWidth="1.1" opacity="0.85" />
+        <path d="M2 14 C-4 30 10 32 14 14 Z" fill={`url(#${g('fin')})`} stroke="#94a3b8" strokeWidth="1.1" opacity="0.85" />
+        <ellipse cx="3" cy="0" rx="34.5" ry="17.8" fill={`url(#${g('pearl')})`} stroke="#94a3b8" strokeWidth="1.5" />
+        <ellipse cx="-10" cy="-5" rx="11" ry="8.5" fill={`url(#${g('red')})`} opacity="0.94" />
+        <ellipse cx="16" cy="-4" rx="10" ry="7" fill={`url(#${g('red')})`} opacity="0.94" />
+        <ellipse cx="2" cy="7" rx="7" ry="4.5" fill={`url(#${g('red')})`} opacity="0.88" />
         <ellipse cx="-2" cy="-7" rx="5.5" ry="4.2" fill="#1e293b" opacity="0.9" />
-        <ellipse cx="9" cy="5" rx="4.2" ry="3" fill="#1e293b" opacity="0.88" />
-        <ellipse cx="-18" cy="4" rx="4.6" ry="3.4" fill="#1e293b" opacity="0.85" />
-        <ellipse cx="6" cy="-9" rx="18" ry="4" fill="#fff" opacity="0.48" />
-        <circle cx="25" cy="-4.5" r="4.2" fill="#fff" stroke="#cbd5e1" strokeWidth="0.9" />
+        <ellipse cx="9" cy="5" rx="4.2" ry="3" fill="#1e293b" opacity="0.86" />
+        <ellipse cx="-18" cy="4" rx="4.6" ry="3.4" fill="#1e293b" opacity="0.84" />
+        <g fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.4" strokeLinecap="round">
+          <path d="M-12 -3 Q-8 0 -12 3 M4 -4 Q8 0 4 4 M16 -2 Q20 1 16 4" />
+        </g>
+        <ellipse cx="6" cy="-9" rx="19" ry="4.2" fill="#fff" opacity="0.52" />
+        <circle cx="25" cy="-4.5" r="4.3" fill="#fff" stroke="#cbd5e1" strokeWidth="0.8" />
         <circle cx="26" cy="-4.5" r="2.2" fill="#0f172a" />
-        <circle cx="26.8" cy="-5.5" r="0.9" fill="#fff" />
+        <circle cx="26.8" cy="-5.5" r="0.95" fill="#fff" />
+        <circle cx="25.4" cy="-3.6" r="0.48" fill="#fff" opacity="0.72" />
       </g>
     );
   }
@@ -208,42 +227,37 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
     return (
       <g>
         <defs>
-          <linearGradient id="dragonGold" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#fef08a" />
+          <linearGradient id={g('gold')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fef9c3" />
             <stop offset="45%" stopColor="#f59e0b" />
             <stop offset="100%" stopColor="#b45309" />
           </linearGradient>
-          <linearGradient id="dragonFin" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#fef9c3" />
-            <stop offset="60%" stopColor="#fb923c" />
-            <stop offset="100%" stopColor="#dc2626" />
+          <linearGradient id={g('fin')} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.9" />
+            <stop offset="55%" stopColor="#fb923c" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#dc2626" stopOpacity="0.84" />
           </linearGradient>
         </defs>
-        <ellipse cx="0" cy="20" rx="38" ry="9.5" fill="rgba(8,76,94,0.26)" />
-        {/* Regal fan tail */}
+        <ellipse cx="0" cy="20" rx="39" ry="9.8" fill="rgba(8,76,94,0.28)" />
         <g className="animate-fish-tail">
-          <path d="M-28 0 C-44 -18 -58 -18 -56 0 C-58 18 -44 18 -28 0 Z" fill="url(#dragonFin)" stroke="#92400e" strokeWidth="1.4" />
-          <path d="M-30 -2 L-50 -8 M-30 2 L-50 8" stroke="#fef08a" strokeWidth="1.3" opacity="0.7" />
+          <path d="M-28 0 C-44 -19 -58 -19 -56 0 C-58 19 -44 19 -28 0 Z" fill={`url(#${g('fin')})`} stroke="#92400e" strokeWidth="1.2" opacity="0.88" />
+          <path d="M-30 -2 L-50 -9 M-30 2 L-50 9 M-32 0 L-52 0" stroke="#fef08a" strokeWidth="1.2" opacity="0.72" />
         </g>
-        {/* Sleek elongated Arowana-style body */}
-        <path d="M-29 0 Q-10 -17 18 -13 Q38 -9 43 0 Q38 11 16 14 Q-10 16 -29 0 Z" fill="url(#dragonGold)" stroke="#92400e" strokeWidth="1.8" />
-        {/* Shimmering diamond dragon scales */}
-        <g fill="none" stroke="#fef9c3" strokeWidth="1.2" opacity="0.65">
+        <path d="M-29 0 Q-10 -17 18 -13 Q38 -9 43 0 Q38 11 16 14 Q-10 16 -29 0 Z" fill={`url(#${g('gold')})`} stroke="#92400e" strokeWidth="1.6" />
+        <g fill="none" stroke="#fef9c3" strokeWidth="1.2" opacity="0.7">
           <path d="M-16 -4 L-9 -8 L-2 -4 L-9 0 Z" />
           <path d="M-2 -4 L5 -8 L12 -4 L5 0 Z" />
           <path d="M-9 2 L-2 -2 L5 2 L-2 6 Z" />
           <path d="M5 2 L12 -2 L19 2 L12 6 Z" />
         </g>
-        {/* Golden dorsal ridge fin */}
-        <path d="M-22 -9 Q-8 -22 10 -14 Q16 -12 20 -11" fill="url(#dragonFin)" stroke="#92400e" strokeWidth="1.1" />
-        {/* Long lower pectoral fin */}
-        <path d="M12 10 C2 28 -10 28 -4 11 Z" fill="url(#dragonFin)" stroke="#92400e" strokeWidth="1.2" />
-        {/* Short curved barbels (graceful, not stiff!) */}
-        <path d="M40 3 Q47 9 43 13" stroke="#fef08a" strokeWidth="1.9" fill="none" strokeLinecap="round" />
-        <ellipse cx="10" cy="-7" rx="18" ry="3.2" fill="#fff" opacity="0.46" />
-        <circle cx="31" cy="-2.5" r="4.1" fill="#fef9c3" stroke="#92400e" strokeWidth="1" />
+        <path d="M-22 -9 Q-8 -23 10 -14 Q16 -12 20 -11" fill={`url(#${g('fin')})`} stroke="#92400e" strokeWidth="1" opacity="0.85" />
+        <path d="M12 10 C2 29 -10 29 -4 11 Z" fill={`url(#${g('fin')})`} stroke="#92400e" strokeWidth="1.1" opacity="0.86" />
+        <path d="M40 3 Q47 9 43 13" stroke="#fef08a" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+        <ellipse cx="10" cy="-7" rx="19" ry="3.4" fill="#fff" opacity="0.48" />
+        <circle cx="31" cy="-2.5" r="4.2" fill="#fef9c3" stroke="#92400e" strokeWidth="0.9" />
         <circle cx="32.1" cy="-2.5" r="2.2" fill="#1e293b" />
-        <circle cx="32.9" cy="-3.4" r="0.9" fill="#fff" />
+        <circle cx="32.9" cy="-3.4" r="0.95" fill="#fff" />
+        <circle cx="31.5" cy="-1.7" r="0.45" fill="#fff" opacity="0.72" />
       </g>
     );
   }
@@ -252,29 +266,32 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
     return (
       <g>
         <defs>
-          <linearGradient id="tilapiaBody" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#94a3b8" />
             <stop offset="48%" stopColor="#60a5fa" />
             <stop offset="100%" stopColor="#e2e8f0" />
           </linearGradient>
+          <linearGradient id={g('fin')} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#bfdbfe" stopOpacity="0.82" />
+            <stop offset="100%" stopColor="#64748b" stopOpacity="0.85" />
+          </linearGradient>
         </defs>
         <ellipse cx="0" cy="21" rx="31" ry="9.5" fill="rgba(8,76,94,0.22)" />
         <g className="animate-fish-tail">
-          <path d="M-22 0 L-46 -15 L-42 0 L-46 15 Z" fill="#93c5fd" stroke="#334155" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M-22 0 L-46 -15 L-42 0 L-46 15 Z" fill={`url(#${g('fin')})`} stroke="#475569" strokeWidth="1.2" strokeLinejoin="round" opacity="0.86" />
         </g>
-        {/* Spiky rounded dorsal fin */}
-        <path d="M-16 -13 L-10 -24 L-2 -18 L6 -25 L14 -16 Z" fill="#64748b" stroke="#334155" strokeWidth="1.2" strokeLinejoin="round" />
-        <ellipse cx="3" cy="0" rx="31" ry="18.5" fill="url(#tilapiaBody)" stroke="#334155" strokeWidth="1.7" />
-        {/* Soft vertical tilapia stripes */}
-        <g stroke="#334155" strokeWidth="3.2" opacity="0.22" strokeLinecap="round">
+        <path d="M-16 -13 L-10 -24 L-2 -18 L6 -25 L14 -16 Z" fill={`url(#${g('fin')})`} stroke="#475569" strokeWidth="1.1" strokeLinejoin="round" opacity="0.85" />
+        <ellipse cx="3" cy="0" rx="31" ry="18.5" fill={`url(#${g('body')})`} stroke="#475569" strokeWidth="1.5" />
+        <g stroke="#334155" strokeWidth="3.2" opacity="0.2" strokeLinecap="round">
           <line x1="-12" y1="-12" x2="-12" y2="12" />
           <line x1="-2" y1="-14" x2="-2" y2="14" />
           <line x1="8" y1="-13" x2="8" y2="13" />
         </g>
-        <ellipse cx="4" cy="-9" rx="16" ry="4" fill="#fff" opacity="0.45" />
-        <circle cx="24" cy="-4.5" r="4.2" fill="#fff" />
+        <ellipse cx="4" cy="-9" rx="16.5" ry="4" fill="#fff" opacity="0.48" />
+        <circle cx="24" cy="-4.5" r="4.3" fill="#fff" />
         <circle cx="25.1" cy="-4.5" r="2.2" fill="#0f172a" />
-        <circle cx="25.9" cy="-5.5" r="0.9" fill="#fff" />
+        <circle cx="25.9" cy="-5.5" r="0.95" fill="#fff" />
+        <circle cx="24.6" cy="-3.6" r="0.48" fill="#fff" opacity="0.7" />
       </g>
     );
   }
@@ -283,29 +300,33 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
     return (
       <g>
         <defs>
-          <linearGradient id="snakeBody" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#6ee7b7" />
-            <stop offset="45%" stopColor="#059669" />
+            <stop offset="46%" stopColor="#059669" />
             <stop offset="100%" stopColor="#065f46" />
           </linearGradient>
+          <linearGradient id={g('fin')} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#a7f3d0" stopOpacity="0.8" />
+            <stop offset="100%" stopColor="#047857" stopOpacity="0.88" />
+          </linearGradient>
         </defs>
-        <ellipse cx="0" cy="19" rx="36" ry="9" fill="rgba(8,76,94,0.24)" />
+        <ellipse cx="0" cy="19" rx="36" ry="9" fill="rgba(8,76,94,0.25)" />
         <g className="animate-fish-tail">
-          <path d="M-28 0 C-42 -12 -52 -12 -52 0 C-52 12 -42 12 -28 0 Z" fill="#10b981" stroke="#064e3b" strokeWidth="1.4" />
+          <path d="M-28 0 C-42 -12 -52 -12 -52 0 C-52 12 -42 12 -28 0 Z" fill={`url(#${g('fin')})`} stroke="#065f46" strokeWidth="1.2" opacity="0.86" />
         </g>
-        <path d="M-20 -11 Q-2 -20 18 -11" fill="#047857" stroke="#064e3b" strokeWidth="1.2" />
-        <ellipse cx="2" cy="0" rx="35" ry="13.5" fill="url(#snakeBody)" stroke="#064e3b" strokeWidth="1.7" />
-        {/* Mottled spots */}
-        <g fill="#064e3b" opacity="0.38">
+        <path d="M-20 -11 Q-2 -21 18 -11" fill={`url(#${g('fin')})`} stroke="#065f46" strokeWidth="1.1" opacity="0.84" />
+        <ellipse cx="2" cy="0" rx="35" ry="13.5" fill={`url(#${g('body')})`} stroke="#065f46" strokeWidth="1.5" />
+        <g fill="#064e3b" opacity="0.34">
           <ellipse cx="-14" cy="-2" rx="4.5" ry="3.5" />
           <ellipse cx="-2" cy="3" rx="5" ry="3.2" />
           <ellipse cx="10" cy="-3" rx="4.2" ry="3" />
           <ellipse cx="20" cy="2" rx="3.4" ry="2.5" />
         </g>
-        <ellipse cx="4" cy="-6" rx="18" ry="3" fill="#fff" opacity="0.32" />
-        <circle cx="28" cy="-3" r="3.9" fill="#fef3c7" stroke="#064e3b" strokeWidth="0.9" />
+        <ellipse cx="4" cy="-6" rx="18" ry="3.2" fill="#fff" opacity="0.36" />
+        <circle cx="28" cy="-3" r="4" fill="#fef3c7" stroke="#065f46" strokeWidth="0.8" />
         <circle cx="29" cy="-3" r="2.1" fill="#0f172a" />
-        <circle cx="29.7" cy="-3.9" r="0.85" fill="#fff" />
+        <circle cx="29.7" cy="-3.9" r="0.9" fill="#fff" />
+        <circle cx="28.4" cy="-2.2" r="0.42" fill="#fff" opacity="0.72" />
       </g>
     );
   }
@@ -313,16 +334,30 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
   if (fishId === 'guppy') {
     return (
       <g>
-        <ellipse cx="0" cy="18" rx="22" ry="7" fill="rgba(8,76,94,0.18)" />
+        <defs>
+          <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fdf2f8" />
+            <stop offset="55%" stopColor="#f9a8d4" />
+            <stop offset="100%" stopColor="#ec4899" />
+          </linearGradient>
+          <linearGradient id={g('tail')} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.86" />
+            <stop offset="48%" stopColor="#f472b6" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#facc15" stopOpacity="0.86" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="0" cy="18" rx="22" ry="7" fill="rgba(8,76,94,0.2)" />
         <g className="animate-fish-tail">
-          <path d="M-10 0 C-26 -18 -46 -24 -44 -2 C-38 0 -38 2 -44 6 C-46 24 -26 18 -10 2 Z" fill="#f472b6" stroke="#9d174d" strokeWidth="1.3" />
-          <path d="M-16 -4 C-28 -14 -38 -14 -36 -2 Z" fill="#38bdf8" opacity="0.85" />
-          <path d="M-16 4 C-28 14 -38 14 -36 2 Z" fill="#facc15" opacity="0.85" />
+          <path d="M-10 0 C-26 -20 -48 -24 -45 -2 C-39 0 -39 2 -45 6 C-48 24 -26 20 -10 2 Z" fill={`url(#${g('tail')})`} stroke="#be185d" strokeWidth="1.1" opacity="0.88" />
+          <path d="M-14 -3 L-40 -12 M-14 3 L-40 12 M-14 0 L-42 0" stroke="#ffffff" strokeWidth="1" opacity="0.55" />
         </g>
-        <ellipse cx="8" cy="0" rx="20" ry="11.5" fill="#fbcfe8" stroke="#be185d" strokeWidth="1.6" />
-        <ellipse cx="10" cy="-4" rx="11" ry="4" fill="#fff" opacity="0.5" />
-        <circle cx="19" cy="-2.5" r="3.4" fill="#fff" />
-        <circle cx="20" cy="-2.5" r="1.9" fill="#0f172a" />
+        <path d="M2 -10 C-4 -22 8 -22 10 -10 Z" fill={`url(#${g('tail')})`} opacity="0.82" />
+        <ellipse cx="8" cy="0" rx="20.5" ry="11.5" fill={`url(#${g('body')})`} stroke="#be185d" strokeWidth="1.4" />
+        <ellipse cx="10" cy="-4.5" rx="11.5" ry="3.8" fill="#fff" opacity="0.56" />
+        <circle cx="19" cy="-2.5" r="3.6" fill="#fff" />
+        <circle cx="20" cy="-2.5" r="1.95" fill="#0f172a" />
+        <circle cx="20.6" cy="-3.3" r="0.8" fill="#fff" />
+        <circle cx="19.5" cy="-1.9" r="0.38" fill="#fff" opacity="0.72" />
       </g>
     );
   }
@@ -330,37 +365,59 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
   if (fishId === 'catfish') {
     return (
       <g>
-        <ellipse cx="0" cy="19" rx="33" ry="8.5" fill="rgba(8,76,94,0.22)" />
+        <defs>
+          <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#94a3b8" />
+            <stop offset="52%" stopColor="#475569" />
+            <stop offset="100%" stopColor="#334155" />
+          </linearGradient>
+          <linearGradient id={g('fin')} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#cbd5e1" stopOpacity="0.8" />
+            <stop offset="100%" stopColor="#475569" stopOpacity="0.86" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="0" cy="19" rx="33" ry="8.8" fill="rgba(8,76,94,0.24)" />
         <g className="animate-fish-tail">
-          <path d="M-26 0 C-40 -10 -50 -10 -48 0 C-50 10 -40 10 -26 0 Z" fill="#64748b" stroke="#1e293b" strokeWidth="1.3" />
+          <path d="M-26 0 C-40 -10 -50 -10 -48 0 C-50 10 -40 10 -26 0 Z" fill={`url(#${g('fin')})`} stroke="#334155" strokeWidth="1.2" opacity="0.85" />
         </g>
-        <ellipse cx="2" cy="0" rx="32" ry="13" fill="#475569" stroke="#1e293b" strokeWidth="1.7" />
-        <ellipse cx="4" cy="5" rx="22" ry="5" fill="#cbd5e1" opacity="0.55" />
-        <path d="M30 2 Q42 8 38 16 M28 4 Q45 1 48 6 M28 -1 Q40 -8 45 -5" stroke="#1e293b" strokeWidth="1.7" fill="none" strokeLinecap="round" />
-        <circle cx="24" cy="-3.5" r="3.4" fill="#fef08a" />
-        <circle cx="25" cy="-3.5" r="1.8" fill="#0f172a" />
+        <path d="M-4 -12 Q4 -20 12 -11" fill={`url(#${g('fin')})`} opacity="0.84" />
+        <ellipse cx="2" cy="0" rx="32" ry="13.2" fill={`url(#${g('body')})`} stroke="#334155" strokeWidth="1.5" />
+        <ellipse cx="4" cy="5.2" rx="22.5" ry="5.2" fill="#e2e8f0" opacity="0.58" />
+        <ellipse cx="5" cy="-6" rx="16" ry="2.8" fill="#ffffff" opacity="0.34" />
+        <path d="M30 2 Q42 8 38 16 M28 4 Q45 1 48 6 M28 -1 Q40 -8 45 -5" stroke="#334155" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <circle cx="24" cy="-3.5" r="3.6" fill="#fef08a" stroke="#475569" strokeWidth="0.7" />
+        <circle cx="25" cy="-3.5" r="1.85" fill="#0f172a" />
+        <circle cx="25.6" cy="-4.3" r="0.75" fill="#fff" />
+        <circle cx="24.5" cy="-2.8" r="0.38" fill="#fff" opacity="0.72" />
       </g>
     );
   }
 
   if (fishId === 'giant_prawn' || fishId === 'crayfish') {
     const isLobster = fishId === 'crayfish';
-    const c1 = isLobster ? '#ef4444' : '#38bdf8';
-    const c2 = isLobster ? '#991b1b' : '#0369a1';
+    const strokeCol = isLobster ? '#991b1b' : '#0369a1';
     return (
       <g>
-        <ellipse cx="0" cy="18" rx="32" ry="9" fill="rgba(8,76,94,0.22)" />
+        <defs>
+          <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={isLobster ? '#fca5a5' : '#bae6fd'} />
+            <stop offset="50%" stopColor={isLobster ? '#ef4444' : '#38bdf8'} />
+            <stop offset="100%" stopColor={isLobster ? '#b91c1c' : '#0284c7'} />
+          </linearGradient>
+        </defs>
+        <ellipse cx="0" cy="18" rx="33" ry="9" fill="rgba(8,76,94,0.24)" />
         <g className="animate-fish-tail">
-          <path d="M-26 0 L-44 -10 L-40 0 L-44 10 Z" fill={c1} stroke={c2} strokeWidth="1.4" />
+          <path d="M-26 0 L-44 -11 L-40 0 L-44 11 Z" fill={`url(#${g('body')})`} stroke={strokeCol} strokeWidth="1.2" opacity="0.88" />
         </g>
-        <path d="M-26 0 Q-14 -12 4 -10 Q22 -8 28 0 Q20 10 2 10 Q-16 10 -26 0 Z" fill={c1} stroke={c2} strokeWidth="1.7" />
-        <path d="M-12 -9 Q-8 0 -12 9 M-2 -9 Q2 0 -2 9 M8 -8 Q12 0 8 8" stroke={c2} strokeWidth="1.2" opacity="0.55" />
-        {/* Claws & whiskers */}
-        <path d="M22 -5 Q38 -18 46 -12 Q40 -4 26 -2" fill={c1} stroke={c2} strokeWidth="1.6" />
-        <path d="M22 5 Q38 18 46 12 Q40 4 26 2" fill={c1} stroke={c2} strokeWidth="1.6" />
-        <path d="M26 -3 Q42 -22 50 -20 M26 3 Q42 22 50 20" stroke={c2} strokeWidth="1.2" fill="none" strokeLinecap="round" />
-        <circle cx="22" cy="-3.5" r="2.6" fill="#0f172a" />
-        <circle cx="23" cy="-4.3" r="0.9" fill="#fff" />
+        <path d="M-26 0 Q-14 -12 4 -10 Q22 -8 28 0 Q20 10 2 10 Q-16 10 -26 0 Z" fill={`url(#${g('body')})`} stroke={strokeCol} strokeWidth="1.5" />
+        <path d="M-12 -9 Q-8 0 -12 9 M-2 -9 Q2 0 -2 9 M8 -8 Q12 0 8 8" stroke={strokeCol} strokeWidth="1.15" opacity="0.52" />
+        <ellipse cx="2" cy="-4.5" rx="16" ry="2.6" fill="#fff" opacity="0.42" />
+        <path d="M22 -5 Q38 -18 46 -12 Q40 -4 26 -2" fill={`url(#${g('body')})`} stroke={strokeCol} strokeWidth="1.4" />
+        <path d="M22 5 Q38 18 46 12 Q40 4 26 2" fill={`url(#${g('body')})`} stroke={strokeCol} strokeWidth="1.4" />
+        <path d="M26 -3 Q42 -22 50 -20 M26 3 Q42 22 50 20" stroke={strokeCol} strokeWidth="1.2" fill="none" strokeLinecap="round" opacity="0.85" />
+        <circle cx="22" cy="-3.5" r="2.8" fill="#0f172a" />
+        <circle cx="22.9" cy="-4.4" r="1" fill="#fff" />
+        <circle cx="21.6" cy="-2.8" r="0.45" fill="#fff" opacity="0.7" />
       </g>
     );
   }
@@ -368,39 +425,58 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
   if (fishId === 'sweet_snail') {
     return (
       <g>
-        <ellipse cx="0" cy="18" rx="26" ry="8" fill="rgba(8,76,94,0.22)" />
-        <path d="M-22 10 Q0 18 28 10 Q24 2 8 6 L-18 6 Z" fill="#fef3c7" stroke="#b45309" strokeWidth="1.5" />
-        <ellipse cx="-2" cy="-1" rx="24" ry="18" fill="#d97706" stroke="#78350f" strokeWidth="1.8" />
-        <path d="M-6 -2 Q-2 -10 6 -6 Q12 0 6 8 Q-4 14 -14 6 Q-20 -6 -8 -14" fill="none" stroke="#fef3c7" strokeWidth="3.2" strokeLinecap="round" />
-        <circle cx="24" cy="4" r="2.2" fill="#0f172a" />
+        <defs>
+          <radialGradient id={g('shell')} cx="38%" cy="32%" r="68%">
+            <stop offset="0%" stopColor="#fde68a" />
+            <stop offset="52%" stopColor="#d97706" />
+            <stop offset="100%" stopColor="#92400e" />
+          </radialGradient>
+          <linearGradient id={g('foot')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fffbeb" />
+            <stop offset="100%" stopColor="#fcd34d" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="0" cy="18" rx="27" ry="8.5" fill="rgba(8,76,94,0.22)" />
+        <path d="M-22 10 Q0 18 28 10 Q24 2 8 6 L-18 6 Z" fill={`url(#${g('foot')})`} stroke="#b45309" strokeWidth="1.4" />
+        <ellipse cx="-2" cy="-1" rx="24.5" ry="18.2" fill={`url(#${g('shell')})`} stroke="#92400e" strokeWidth="1.6" />
+        <path d="M-6 -2 Q-2 -10 6 -6 Q12 0 6 8 Q-4 14 -14 6 Q-20 -6 -8 -14" fill="none" stroke="#fef3c7" strokeWidth="3.1" strokeLinecap="round" opacity="0.9" />
+        <ellipse cx="-8" cy="-8" rx="8" ry="3.2" fill="#fff" opacity="0.45" />
         <path d="M24 4 L29 -4 M21 6 L24 -3" stroke="#92400e" strokeWidth="1.4" strokeLinecap="round" />
+        <circle cx="24" cy="4" r="2.5" fill="#0f172a" />
+        <circle cx="24.7" cy="3.2" r="0.85" fill="#fff" />
       </g>
     );
   }
 
   if (fishId === 'field_crab' || fishId === 'king_crab') {
     const isKing = fishId === 'king_crab';
-    const body = isKing ? '#dc2626' : '#b45309';
-    const stroke = isKing ? '#7f1d1d' : '#78350f';
+    const strokeCol = isKing ? '#7f1d1d' : '#78350f';
     return (
       <g>
-        <ellipse cx="0" cy="19" rx="30" ry="9" fill="rgba(8,76,94,0.24)" />
-        {/* Legs */}
-        <g stroke={stroke} strokeWidth={isKing ? 3.2 : 2.6} fill="none" strokeLinecap="round">
+        <defs>
+          <radialGradient id={g('shell')} cx="40%" cy="30%" r="70%">
+            <stop offset="0%" stopColor={isKing ? '#fca5a5' : '#fdba74'} />
+            <stop offset="50%" stopColor={isKing ? '#ef4444' : '#d97706'} />
+            <stop offset="100%" stopColor={isKing ? '#991b1b' : '#92400e'} />
+          </radialGradient>
+        </defs>
+        <ellipse cx="0" cy="19" rx="31" ry="9.2" fill="rgba(8,76,94,0.26)" />
+        <g stroke={strokeCol} strokeWidth={isKing ? 3.1 : 2.5} fill="none" strokeLinecap="round">
           <path d="M-16 -2 L-36 -16 L-44 -8" />
           <path d="M-18 5 L-38 2 L-46 12" />
           <path d="M16 -2 L36 -16 L44 -8" />
           <path d="M18 5 L38 2 L46 12" />
         </g>
-        {/* Pincers */}
-        <path d="M-14 -12 Q-28 -26 -18 -30 Q-10 -26 -12 -14" fill={body} stroke={stroke} strokeWidth="1.8" />
-        <path d="M14 -12 Q28 -26 18 -30 Q10 -26 12 -14" fill={body} stroke={stroke} strokeWidth="1.8" />
-        <ellipse cx="0" cy="2" rx={isKing ? 26 : 22} ry={isKing ? 18 : 16} fill={body} stroke={stroke} strokeWidth="2" />
-        <ellipse cx="-6" cy="-5" rx="9" ry="4" fill="#fff" opacity="0.25" />
-        <circle cx="-8" cy="-12" r="3.4" fill="#fff" />
-        <circle cx="-8" cy="-12" r="1.8" fill="#0f172a" />
-        <circle cx="8" cy="-12" r="3.4" fill="#fff" />
-        <circle cx="8" cy="-12" r="1.8" fill="#0f172a" />
+        <path d="M-14 -12 Q-28 -26 -18 -30 Q-10 -26 -12 -14" fill={`url(#${g('shell')})`} stroke={strokeCol} strokeWidth="1.6" />
+        <path d="M14 -12 Q28 -26 18 -30 Q10 -26 12 -14" fill={`url(#${g('shell')})`} stroke={strokeCol} strokeWidth="1.6" />
+        <ellipse cx="0" cy="2" rx={isKing ? 26.5 : 22.5} ry={isKing ? 18.2 : 16.2} fill={`url(#${g('shell')})`} stroke={strokeCol} strokeWidth="1.8" />
+        <ellipse cx="-6" cy="-5" rx="10" ry="4.2" fill="#fff" opacity="0.34" />
+        <circle cx="-8" cy="-12" r="3.6" fill="#fff" stroke={strokeCol} strokeWidth="0.7" />
+        <circle cx="-8" cy="-12" r="1.9" fill="#0f172a" />
+        <circle cx="-7.2" cy="-12.8" r="0.75" fill="#fff" />
+        <circle cx="8" cy="-12" r="3.6" fill="#fff" stroke={strokeCol} strokeWidth="0.7" />
+        <circle cx="8" cy="-12" r="1.9" fill="#0f172a" />
+        <circle cx="8.8" cy="-12.8" r="0.75" fill="#fff" />
       </g>
     );
   }
@@ -408,18 +484,28 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
   if (fishId === 'squid') {
     return (
       <g>
-        <ellipse cx="0" cy="20" rx="28" ry="8" fill="rgba(8,76,94,0.2)" />
-        <g className="animate-fish-tail" stroke="#db2777" strokeWidth="3.2" fill="none" strokeLinecap="round">
+        <defs>
+          <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fdf2f8" />
+            <stop offset="52%" stopColor="#f472b6" />
+            <stop offset="100%" stopColor="#be185d" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="0" cy="20" rx="28" ry="8.2" fill="rgba(8,76,94,0.22)" />
+        <g className="animate-fish-tail" stroke="#db2777" strokeWidth="3.1" fill="none" strokeLinecap="round" opacity="0.86">
           <path d="M-14 -6 Q-32 -14 -44 -8" />
           <path d="M-16 0 Q-34 -2 -46 0" />
           <path d="M-14 6 Q-32 14 -44 10" />
         </g>
-        <path d="M-14 0 Q-6 -16 26 -10 Q42 -4 44 0 Q42 4 26 10 Q-6 16 -14 0 Z" fill="#f9a8d4" stroke="#be185d" strokeWidth="1.8" />
-        <path d="M22 -11 L36 -20 L38 -6 Z M22 11 L36 20 L38 6 Z" fill="#f472b6" stroke="#be185d" strokeWidth="1.4" />
-        <circle cx="-4" cy="-5" r="4" fill="#fff" />
+        <path d="M-14 0 Q-6 -16 26 -10 Q42 -4 44 0 Q42 4 26 10 Q-6 16 -14 0 Z" fill={`url(#${g('body')})`} stroke="#be185d" strokeWidth="1.6" />
+        <path d="M22 -11 L36 -20 L38 -6 Z M22 11 L36 20 L38 6 Z" fill={`url(#${g('body')})`} stroke="#be185d" strokeWidth="1.2" opacity="0.85" />
+        <ellipse cx="14" cy="-4.5" rx="14" ry="2.8" fill="#fff" opacity="0.48" />
+        <circle cx="-4" cy="-5" r="4.1" fill="#fff" />
         <circle cx="-3" cy="-5" r="2.2" fill="#0f172a" />
-        <circle cx="-4" cy="5" r="4" fill="#fff" />
+        <circle cx="-2.2" cy="-5.9" r="0.85" fill="#fff" />
+        <circle cx="-4" cy="5" r="4.1" fill="#fff" />
         <circle cx="-3" cy="5" r="2.2" fill="#0f172a" />
+        <circle cx="-2.2" cy="4.1" r="0.85" fill="#fff" />
       </g>
     );
   }
@@ -428,14 +514,28 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
     const isPearl = fishId === 'deep_pearl';
     return (
       <g>
-        <ellipse cx="0" cy="20" rx="26" ry="8" fill="rgba(8,76,94,0.22)" />
-        <path d="M-26 6 Q-28 -22 0 -24 Q28 -22 26 6 Q14 20 0 20 Q-14 20 -26 6 Z" fill={isPearl ? '#c7d2fe' : '#fde68a'} stroke={isPearl ? '#4338ca' : '#b45309'} strokeWidth="2" />
-        <path d="M0 16 L-18 -12 M0 16 L-9 -18 M0 16 L0 -20 M0 16 L9 -18 M0 16 L18 -12" stroke={isPearl ? '#818cf8' : '#d97706'} strokeWidth="1.6" opacity="0.65" />
+        <defs>
+          <radialGradient id={g('shell')} cx="45%" cy="32%" r="68%">
+            <stop offset="0%" stopColor={isPearl ? '#eef2ff' : '#fef9c3'} />
+            <stop offset="55%" stopColor={isPearl ? '#a5b4fc' : '#fbbf24'} />
+            <stop offset="100%" stopColor={isPearl ? '#4f46e5' : '#b45309'} />
+          </radialGradient>
+          <radialGradient id={g('glow')} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+            <stop offset="60%" stopColor="#c7d2fe" stopOpacity="0.5" />
+            <stop offset="100%" stopColor="#818cf8" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="0" cy="20" rx="27" ry="8.2" fill="rgba(8,76,94,0.24)" />
+        <path d="M-26 6 Q-28 -22 0 -24 Q28 -22 26 6 Q14 20 0 20 Q-14 20 -26 6 Z" fill={`url(#${g('shell')})`} stroke={isPearl ? '#4338ca' : '#b45309'} strokeWidth="1.7" />
+        <path d="M0 16 L-18 -12 M0 16 L-9 -18 M0 16 L0 -20 M0 16 L9 -18 M0 16 L18 -12" stroke={isPearl ? '#eef2ff' : '#fef3c7'} strokeWidth="1.6" opacity="0.7" />
+        <ellipse cx="-8" cy="-10" rx="10" ry="3.5" fill="#fff" opacity="0.4" />
         {isPearl && (
           <>
-            <circle cx="0" cy="2" r="10" fill="url(#lanternGlowGrad)" opacity="0.7" />
-            <circle cx="0" cy="2" r="8" fill="#ffffff" stroke="#a5b4fc" strokeWidth="1.6" />
-            <circle cx="-2.5" cy="-1" r="2.5" fill="#e0e7ff" />
+            <circle cx="0" cy="2" r="14" fill={`url(#${g('glow')})`} />
+            <circle cx="0" cy="2" r="8.2" fill="#ffffff" stroke="#a5b4fc" strokeWidth="1.5" />
+            <circle cx="-2.6" cy="-1" r="2.6" fill="#e0e7ff" />
+            <circle cx="-3.4" cy="-2" r="1.2" fill="#ffffff" />
           </>
         )}
       </g>
@@ -444,18 +544,34 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
 
   if (fishId === 'salmon' || fishId === 'tuna') {
     const isTuna = fishId === 'tuna';
+    const strokeCol = isTuna ? '#1e3a8a' : '#9a3412';
     return (
       <g>
+        <defs>
+          <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={isTuna ? '#60a5fa' : '#fdba74'} />
+            <stop offset="48%" stopColor={isTuna ? '#2563eb' : '#f97316'} />
+            <stop offset="100%" stopColor={isTuna ? '#dbeafe' : '#ffedd5'} />
+          </linearGradient>
+          <linearGradient id={g('fin')} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor={isTuna ? '#93c5fd' : '#fed7aa'} stopOpacity="0.82" />
+            <stop offset="100%" stopColor={isTuna ? '#1d4ed8' : '#ea580c'} stopOpacity="0.88" />
+          </linearGradient>
+        </defs>
         <ellipse cx="0" cy="20" rx="35" ry="9" fill="rgba(8,76,94,0.24)" />
         <g className="animate-fish-tail">
-          <path d="M-26 0 L-50 -16 L-42 0 L-50 16 Z" fill={isTuna ? '#60a5fa' : '#fdba74'} stroke={isTuna ? '#1e3a8a' : '#c2410c'} strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M-26 0 L-50 -16 L-42 0 L-50 16 Z" fill={`url(#${g('fin')})`} stroke={strokeCol} strokeWidth="1.2" strokeLinejoin="round" opacity="0.86" />
         </g>
-        <ellipse cx="3" cy="0" rx="35" ry="15.5" fill={isTuna ? '#2563eb' : '#fb923c'} stroke={isTuna ? '#1e3a8a' : '#9a3412'} strokeWidth="1.8" />
-        <ellipse cx="5" cy="7" rx="26" ry="5.5" fill={isTuna ? '#dbeafe' : '#ffedd5'} opacity="0.75" />
-        <path d="M-12 -13 L-4 -23 L8 -13 Z" fill={isTuna ? '#1d4ed8' : '#f97316'} />
-        <ellipse cx="6" cy="-7" rx="18" ry="3.5" fill="#fff" opacity="0.38" />
-        <circle cx="26" cy="-3.5" r="4" fill="#fff" />
+        <path d="M-12 -13 L-4 -23 L8 -13 Z" fill={`url(#${g('fin')})`} stroke={strokeCol} strokeWidth="1" opacity="0.85" />
+        <ellipse cx="3" cy="0" rx="35" ry="15.5" fill={`url(#${g('body')})`} stroke={strokeCol} strokeWidth="1.6" />
+        <g fill="none" stroke="#ffffff" strokeWidth="1.1" opacity="0.38" strokeLinecap="round">
+          <path d="M-12 -4 Q-8 0 -12 4 M0 -5 Q4 0 0 5 M12 -4 Q16 0 12 4" />
+        </g>
+        <ellipse cx="6" cy="-7" rx="19" ry="3.6" fill="#fff" opacity="0.45" />
+        <circle cx="26" cy="-3.5" r="4.1" fill="#fff" />
         <circle cx="27" cy="-3.5" r="2.2" fill="#0f172a" />
+        <circle cx="27.8" cy="-4.5" r="0.9" fill="#fff" />
+        <circle cx="26.4" cy="-2.7" r="0.45" fill="#fff" opacity="0.72" />
       </g>
     );
   }
@@ -463,21 +579,30 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
   if (fishId === 'mini_octopus') {
     return (
       <g>
+        <defs>
+          <radialGradient id={g('body')} cx="38%" cy="30%" r="68%">
+            <stop offset="0%" stopColor="#f3e8ff" />
+            <stop offset="50%" stopColor="#c084fc" />
+            <stop offset="100%" stopColor="#7e22ce" />
+          </radialGradient>
+        </defs>
         <ellipse cx="0" cy="21" rx="26" ry="8" fill="rgba(8,76,94,0.22)" />
-        <g className="animate-fish-tail" fill="none" stroke="#9333ea" strokeWidth="4.6" strokeLinecap="round">
+        <g className="animate-fish-tail" fill="none" stroke="#9333ea" strokeWidth="4.4" strokeLinecap="round" opacity="0.88">
           <path d="M-16 8 Q-28 20 -20 26" />
           <path d="M-6 12 Q-10 24 -2 26" />
           <path d="M6 12 Q10 24 18 24" />
           <path d="M16 8 Q28 18 24 24" />
         </g>
-        <ellipse cx="0" cy="-4" rx="24" ry="20" fill="#c084fc" stroke="#6b21a8" strokeWidth="2" />
-        <ellipse cx="-8" cy="-12" rx="8" ry="4" fill="#f3e8ff" opacity="0.6" />
-        <circle cx="-8" cy="-1" r="4.2" fill="#fff" />
+        <ellipse cx="0" cy="-4" rx="24" ry="20" fill={`url(#${g('body')})`} stroke="#6b21a8" strokeWidth="1.7" />
+        <ellipse cx="-8" cy="-12" rx="9" ry="4.2" fill="#fff" opacity="0.56" />
+        <circle cx="-8" cy="-1" r="4.3" fill="#fff" />
         <circle cx="-7" cy="-1" r="2.2" fill="#0f172a" />
-        <circle cx="8" cy="-1" r="4.2" fill="#fff" />
+        <circle cx="-6.2" cy="-2" r="0.9" fill="#fff" />
+        <circle cx="8" cy="-1" r="4.3" fill="#fff" />
         <circle cx="9" cy="-1" r="2.2" fill="#0f172a" />
-        <circle cx="-13" cy="4" r="3" fill="#f9a8d4" opacity="0.65" />
-        <circle cx="13" cy="4" r="3" fill="#f9a8d4" opacity="0.65" />
+        <circle cx="9.8" cy="-2" r="0.9" fill="#fff" />
+        <circle cx="-13" cy="4" r="3.2" fill="#f9a8d4" opacity="0.65" />
+        <circle cx="13" cy="4" r="3.2" fill="#f9a8d4" opacity="0.65" />
       </g>
     );
   }
@@ -485,60 +610,102 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
   if (fishId === 'mini_whale') {
     return (
       <g>
-        <ellipse cx="0" cy="22" rx="40" ry="10" fill="rgba(8,76,94,0.26)" />
+        <defs>
+          <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#7dd3fc" />
+            <stop offset="48%" stopColor="#0284c7" />
+            <stop offset="100%" stopColor="#0369a1" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="0" cy="22" rx="40" ry="10.2" fill="rgba(8,76,94,0.26)" />
         <g className="animate-fish-tail">
-          <path d="M-30 2 C-46 -12 -56 -16 -52 -2 C-44 0 -44 4 -52 6 C-56 18 -46 16 -30 4 Z" fill="#0284c7" stroke="#0c4a6e" strokeWidth="1.6" />
+          <path d="M-30 2 C-46 -12 -56 -16 -52 -2 C-44 0 -44 4 -52 6 C-56 18 -46 16 -30 4 Z" fill={`url(#${g('body')})`} stroke="#0c4a6e" strokeWidth="1.4" opacity="0.88" />
         </g>
-        <path d="M-32 4 Q-24 -20 14 -18 Q44 -14 44 6 Q40 20 8 18 Q-20 16 -32 4 Z" fill="#0284c7" stroke="#0c4a6e" strokeWidth="2" />
-        <path d="M-12 10 Q16 20 40 10 Q38 4 12 8 Q-4 8 -12 10 Z" fill="#e0f2fe" />
-        {/* Cute water spout */}
-        <path d="M10 -18 Q4 -32 -4 -28 M10 -18 Q16 -32 24 -28" stroke="#e0f2fe" strokeWidth="2.8" fill="none" strokeLinecap="round" />
-        <circle cx="28" cy="-2" r="4.2" fill="#fff" />
+        <path d="M-32 4 Q-24 -20 14 -18 Q44 -14 44 6 Q40 20 8 18 Q-20 16 -32 4 Z" fill={`url(#${g('body')})`} stroke="#0c4a6e" strokeWidth="1.7" />
+        <path d="M-12 10 Q16 20 40 10 Q38 4 12 8 Q-4 8 -12 10 Z" fill="#e0f2fe" opacity="0.92" />
+        <ellipse cx="8" cy="-10" rx="20" ry="4" fill="#ffffff" opacity="0.4" />
+        <path d="M10 -18 Q4 -32 -4 -28 M10 -18 Q16 -32 24 -28" stroke="#e0f2fe" strokeWidth="2.8" fill="none" strokeLinecap="round" opacity="0.9" />
+        <circle cx="28" cy="-2" r="4.3" fill="#fff" />
         <circle cx="29.5" cy="-2" r="2.3" fill="#0f172a" />
-        <circle cx="22" cy="5" r="3.2" fill="#f9a8d4" opacity="0.55" />
+        <circle cx="30.3" cy="-3" r="0.95" fill="#fff" />
+        <circle cx="28.8" cy="-1.2" r="0.45" fill="#fff" opacity="0.72" />
+        <circle cx="22" cy="5" r="3.4" fill="#f9a8d4" opacity="0.58" />
       </g>
     );
   }
 
-  // Default: Cá chép vàng (carp)
+  // Default: Cá chép vàng (carp) & fallback species with soft iridescent shading
   return (
     <g>
       <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={g('body')} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={finColor} />
-          <stop offset="45%" stopColor={bodyColor} />
+          <stop offset="48%" stopColor={bodyColor} />
           <stop offset="100%" stopColor="#d97706" />
         </linearGradient>
-        <linearGradient id={finGradId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.85" />
-          <stop offset="55%" stopColor={finColor} stopOpacity="0.92" />
-          <stop offset="100%" stopColor={bodyColor} stopOpacity="0.85" />
+        <linearGradient id={g('fin')} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.82" />
+          <stop offset="55%" stopColor={finColor} stopOpacity="0.86" />
+          <stop offset="100%" stopColor={bodyColor} stopOpacity="0.82" />
         </linearGradient>
       </defs>
-      <ellipse cx="0" cy="21" rx="32" ry="10" fill="rgba(8,76,94,0.24)" />
+      <ellipse cx="0" cy="21" rx="32.5" ry="10.2" fill="rgba(8,76,94,0.24)" />
       <g className="animate-fish-tail">
         <path
           d="M-24 0 C-40 -14 -52 -20 -51 -2 C-47 0 -47 0 -51 2 C-52 20 -40 14 -24 0 Z"
-          fill={`url(#${finGradId})`}
+          fill={`url(#${g('fin')})`}
           stroke={bodyColor}
-          strokeWidth="1.5"
+          strokeWidth="1.3"
           strokeLinejoin="round"
+          opacity="0.86"
         />
       </g>
-      <path d="M-2 -14 C-6 -28 8 -30 10 -15 Z" fill={`url(#${finGradId})`} stroke={bodyColor} strokeWidth="1.3" />
-      <path d="M-2 14 C-6 28 8 30 10 15 Z" fill={`url(#${finGradId})`} stroke={bodyColor} strokeWidth="1.3" />
-      <ellipse cx="3" cy="0" rx="33" ry="18.5" fill={`url(#${gradId})`} stroke={bodyColor} strokeWidth="1.8" />
-      <g fill="none" stroke="#ffffff" strokeWidth="1.4" opacity="0.45" strokeLinecap="round">
+      <path d="M-2 -14 C-6 -28 8 -30 10 -15 Z" fill={`url(#${g('fin')})`} stroke={bodyColor} strokeWidth="1.1" opacity="0.85" />
+      <path d="M-2 14 C-6 28 8 30 10 15 Z" fill={`url(#${g('fin')})`} stroke={bodyColor} strokeWidth="1.1" opacity="0.85" />
+      <ellipse cx="3" cy="0" rx="33" ry="18.5" fill={`url(#${g('body')})`} stroke={bodyColor} strokeWidth="1.6" />
+      <g fill="none" stroke="#ffffff" strokeWidth="1.35" opacity="0.46" strokeLinecap="round">
         <path d="M-12 -5 Q-7 0 -12 5" />
         <path d="M-3 -7 Q2 -1 -3 5" />
         <path d="M5 -6 Q10 0 5 6" />
       </g>
-      <ellipse cx="5" cy="-9" rx="18" ry="4.6" fill="#ffffff" opacity="0.48" />
-      <path d="M16 -8.5 Q11 0 16 8.5" stroke="#ffffff" strokeWidth="1.8" fill="none" strokeLinecap="round" opacity="0.45" />
-      <circle cx="24" cy="-4.5" r="4.4" fill="#ffffff" opacity="0.95" />
+      <ellipse cx="5" cy="-9" rx="18.5" ry="4.6" fill="#ffffff" opacity="0.5" />
+      <path d="M16 -8.5 Q11 0 16 8.5" stroke="#ffffff" strokeWidth="1.6" fill="none" strokeLinecap="round" opacity="0.46" />
+      <circle cx="24" cy="-4.5" r="4.5" fill="#ffffff" opacity="0.96" />
       <circle cx="25.2" cy="-4.5" r="2.4" fill="#1e2d38" />
-      <circle cx="26.1" cy="-5.6" r="0.95" fill="#ffffff" />
+      <circle cx="26.1" cy="-5.6" r="1" fill="#ffffff" />
+      <circle cx="24.6" cy="-3.6" r="0.48" fill="#ffffff" opacity="0.72" />
     </g>
+  );
+};
+
+const FishVisual: React.FC<{
+  fishId: string;
+  imageUrl?: string;
+  bodyColor: string;
+  finColor: string;
+  className?: string;
+}> = ({ fishId, imageUrl, bodyColor, finColor, className }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
+  if (imageUrl && !imgFailed) {
+    return (
+      <img
+        src={imageUrl}
+        alt={fishId}
+        className={`${className ?? ''} object-contain select-none pointer-events-none`}
+        onError={() => setImgFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <svg viewBox="-64 -38 128 76" className={className}>
+      <DetailedFishSVG fishId={fishId} bodyColor={bodyColor} finColor={finColor} />
+    </svg>
   );
 };
 
@@ -696,7 +863,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   const handleFeedFish = () => {
     if (pelletStock <= 0) {
       soundService.playClick();
-      onShowToast('Hết thức ăn cá viên! Mua thêm để cá lớn nhanh nhé.', 'error');
+      onShowToast('Hết thức ăn cá viên! Mua thêm để rắc cám ngắm cá nhé.', 'error');
       setFeedShopFocus('fish_pellet');
       return;
     }
@@ -714,11 +881,19 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
       setFeedingTarget({ x: centerX, y: centerY });
       addRippleAt(centerX, centerY);
       window.setTimeout(() => addRippleAt(centerX - 4, centerY + 3), 260);
+      window.setTimeout(() => addRippleAt(centerX + 5, centerY - 2), 520);
       window.setTimeout(() => {
         setFoodPellets([]);
         setFeedingTarget(null);
       }, 3600);
-      onShowToast(`Đã rắc cám cho ${res.boostedCount} cá! Đàn cá đang bơi lại đớp mồi (+5 XP) 🫧`, 'success');
+      if (res.xpGained && res.xpGained > 0) {
+        onShowToast(
+          `Đã rắc cám cho đàn cá bơi đớp mồi! (+${res.xpGained} XP · còn ${res.xpRemainingToday ?? 0} lượt nhận XP hôm nay) 🫧`,
+          'success'
+        );
+      } else {
+        onShowToast('Đã rắc cám cho đàn cá bơi đớp mồi thư giãn! (đã nhận đủ XP hôm nay) 🫧', 'info');
+      }
     } else if (res.reason === 'no_feed') {
       setFeedShopFocus('fish_pellet');
     } else {
@@ -1153,12 +1328,13 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                     <div className="absolute inset-0 -m-3 rounded-full border-3 border-[#ffe675] bg-[#fff4a8]/22 shadow-[0_0_20px_rgba(255,232,120,0.85)]" />
                   )}
 
-                  <svg
-                    viewBox="-64 -38 128 76"
+                  <FishVisual
+                    fishId={fish.fishId}
+                    imageUrl={cfg.imageUrl}
+                    bodyColor={cfg.bodyColor}
+                    finColor={cfg.finColor}
                     className="w-24 h-16 sm:w-32 sm:h-22 overflow-visible drop-shadow-[0_6px_10px_rgba(8,66,82,0.34)] transition-transform group-hover:scale-110"
-                  >
-                    <DetailedFishSVG fishId={fish.fishId} bodyColor={cfg.bodyColor} finColor={cfg.finColor} />
-                  </svg>
+                  />
 
                   {/* Tiny bubble pop when eating */}
                   {isGathering && (
@@ -1174,10 +1350,6 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                   ) : !isGathering && pondDirty ? (
                     <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-lime-700/95 border border-lime-200 text-[9px] font-black text-lime-50 whitespace-nowrap shadow">
                       🌿 Rêu
-                    </div>
-                  ) : !isGathering && (!fish.fedUntil || now > fish.fedUntil) ? (
-                    <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-amber-600/95 border border-amber-200 text-[9px] font-black text-amber-50 whitespace-nowrap shadow">
-                      🍽️ Đói
                     </div>
                   ) : null}
                 </button>
@@ -1287,18 +1459,20 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
           const ready = selectedFish.readyToCollect || remainSec === 0;
           const pct = Math.min(100, Math.max(0, ((now - selectedFish.releasedAt) / (selectedCfg.growTime * 1000)) * 100));
           const badge = RARITY_BADGES[selectedCfg.rarity ?? 'common'];
-          const isHungry = !ready && (!selectedFish.fedUntil || now > selectedFish.fedUntil);
-          const isPaused = !ready && (pondDirty || isHungry);
-          const fedRemainMin = selectedFish.fedUntil ? Math.max(0, Math.ceil((selectedFish.fedUntil - now) / 60000)) : 0;
+          const isPaused = !ready && pondDirty;
 
           return (
             <div className="absolute top-16 right-3 sm:right-4 z-40 w-68 bg-[#fffaf0]/96 backdrop-blur border-2 border-[#82b6bf] rounded-3xl p-3.5 shadow-[0_12px_28px_rgba(8,52,64,0.3)] animate-fade-in">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-12 h-10 rounded-xl border border-[#8fd1db] bg-cyan-50 flex items-center justify-center shrink-0 overflow-hidden">
-                    <svg viewBox="-64 -38 128 76" className="w-12 h-9">
-                      <DetailedFishSVG fishId={selectedFish.fishId} bodyColor={selectedCfg.bodyColor} finColor={selectedCfg.finColor} />
-                    </svg>
+                    <FishVisual
+                      fishId={selectedFish.fishId}
+                      imageUrl={selectedCfg.imageUrl}
+                      bodyColor={selectedCfg.bodyColor}
+                      finColor={selectedCfg.finColor}
+                      className="w-12 h-9"
+                    />
                   </div>
                   <div className="min-w-0">
                     <h4 className="font-extrabold text-[#125366] text-sm truncate">{selectedFish.name}</h4>
@@ -1327,7 +1501,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
               <div className="mt-2">
                 <div className="flex items-center justify-between text-[11px] font-extrabold text-[#125366] mb-1">
                   <span className="flex items-center gap-1">
-                    {ready ? 'Trưởng thành!' : pondDirty ? <span className="text-lime-700">⏸ Cần dọn rêu</span> : isHungry ? <span className="text-amber-700">⏸ Cần cho ăn</span> : <><Clock size={12} /> Đang lớn (no {fedRemainMin}p)</>}
+                    {ready ? 'Trưởng thành!' : pondDirty ? <span className="text-lime-700">⏸ Cần dọn rêu</span> : <><Clock size={12} /> Đang lớn (giờ thực)</>}
                   </span>
                   <span className="tabular-nums">{ready ? '100%' : formatTime(remainSec)}</span>
                 </div>
@@ -1389,7 +1563,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                         onClick={handleFeedFish}
                         className="w-full bg-gradient-to-b from-[#45c9d4] to-[#2099ab] text-white font-extrabold text-xs py-2 rounded-xl border border-[#166d7a] shadow-[0_3px_0_#135d69] active:translate-y-0.5 flex items-center justify-center gap-1.5"
                       >
-                        <Droplets size={14} /> Rắc cám (-10% giờ · còn {pelletStock})
+                        <Droplets size={14} /> Rắc cám thư giãn (còn {pelletStock})
                       </button>
                     ) : (
                       <button
@@ -1538,13 +1712,13 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
               {catchResult.kind === 'fish' && (
                 <>
                   <div className="w-28 h-20 mx-auto my-2 flex items-center justify-center">
-                    <svg viewBox="-64 -38 128 76" className="w-28 h-20">
-                      <DetailedFishSVG
-                        fishId={catchResult.fishId}
-                        bodyColor={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.bodyColor ?? '#f59e0b'}
-                        finColor={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.finColor ?? '#fde68a'}
-                      />
-                    </svg>
+                    <FishVisual
+                      fishId={catchResult.fishId}
+                      imageUrl={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.imageUrl}
+                      bodyColor={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.bodyColor ?? '#f59e0b'}
+                      finColor={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.finColor ?? '#fde68a'}
+                      className="w-28 h-20"
+                    />
                   </div>
                   <h3 className="text-lg font-black text-[#125366]">Câu trúng {catchResult.fishName}!</h3>
                   <p className="text-xs font-bold text-[#547178] mt-1">
@@ -1666,9 +1840,13 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <div className="w-12 h-10 rounded-xl border border-[#b4dee6] bg-cyan-50/70 flex items-center justify-center shrink-0">
-                                <svg viewBox="-64 -38 128 76" className="w-11 h-8">
-                                  <DetailedFishSVG fishId={cfg.id} bodyColor={cfg.bodyColor} finColor={cfg.finColor} />
-                                </svg>
+                                <FishVisual
+                                  fishId={cfg.id}
+                                  imageUrl={cfg.imageUrl}
+                                  bodyColor={cfg.bodyColor}
+                                  finColor={cfg.finColor}
+                                  className="w-11 h-8"
+                                />
                               </div>
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1 flex-wrap">

@@ -5,6 +5,8 @@ import { soundService } from '../services/sound';
 
 interface ProcessingMillProps {
   job: ActiveProcessingJob | null;
+  factoryLevel?: number;
+  factoryQueue?: ActiveProcessingJob[];
   x?: number;
   y?: number;
   readOnly?: boolean;
@@ -15,6 +17,8 @@ interface ProcessingMillProps {
 
 export const ProcessingMill: React.FC<ProcessingMillProps> = ({
   job,
+  factoryLevel = 1,
+  factoryQueue,
   x = 296,
   y = 128,
   readOnly = false,
@@ -23,10 +27,69 @@ export const ProcessingMill: React.FC<ProcessingMillProps> = ({
   onClick,
 }) => {
   const now = Date.now();
-  const recipe = job ? PROCESSING_RECIPES.find(r => r.id === job.recipeId) : null;
-  const remainSec = job ? Math.max(0, Math.ceil((job.readyAt - now) / 1000)) : 0;
-  const isReady = Boolean(job && (job.readyToCollect || remainSec === 0));
-  const isRunning = Boolean(job && !isReady);
+  const jobs: ActiveProcessingJob[] =
+    factoryQueue && factoryQueue.length > 0 ? factoryQueue : job ? [job] : [];
+
+  const getStep = (j: ActiveProcessingJob) => {
+    if (j.currentStep) return j.currentStep;
+    if (j.readyToCollect || now >= j.readyAt) return 'pack_ready';
+    return 'cook_wait';
+  };
+
+  const actionJob = jobs.find(j => {
+    const step = getStep(j);
+    if (step === 'prep_game' || step === 'cook_game' || step === 'pack_ready') return true;
+    if (step === 'prep_wait' && j.stepEndTime && now >= j.stepEndTime) return true;
+    if (step === 'cook_wait' && (j.stepEndTime ? now >= j.stepEndTime : now >= j.readyAt)) return true;
+    return false;
+  });
+
+  const actionStep = actionJob ? getStep(actionJob) : null;
+  const isReady = Boolean(
+    actionJob && (actionStep === 'pack_ready' || actionStep === 'cook_wait')
+  );
+  const needsAction = Boolean(actionJob);
+
+  const waitingJobs = jobs.filter(j => {
+    const step = getStep(j);
+    return step === 'prep_wait' || step === 'cook_wait';
+  });
+  const soonestWaitJob = waitingJobs.sort((a, b) => {
+    const endA = a.stepEndTime ?? a.readyAt;
+    const endB = b.stepEndTime ?? b.readyAt;
+    return endA - endB;
+  })[0];
+
+  const isRunning = waitingJobs.length > 0;
+  const activeRecipe = actionJob
+    ? PROCESSING_RECIPES.find(r => r.id === actionJob.recipeId)
+    : soonestWaitJob
+    ? PROCESSING_RECIPES.find(r => r.id === soonestWaitJob.recipeId)
+    : null;
+  const remainSec = soonestWaitJob
+    ? Math.max(0, Math.ceil(((soonestWaitJob.stepEndTime ?? soonestWaitJob.readyAt) - now) / 1000))
+    : 0;
+  const actionIcon =
+    actionStep === 'prep_game' || actionStep === 'prep_wait'
+      ? '🔪'
+      : actionStep === 'cook_game'
+      ? '🔥'
+      : '✓';
+  const actionColor =
+    actionStep === 'prep_game' || actionStep === 'prep_wait'
+      ? '#f59e0b'
+      : actionStep === 'cook_game'
+      ? '#ef4444'
+      : '#22c55e';
+  const actionCount = jobs.filter(j => {
+    const s = getStep(j);
+    return (
+      s === 'prep_game' ||
+      s === 'cook_game' ||
+      s === 'pack_ready' ||
+      ((s === 'prep_wait' || s === 'cook_wait') && (j.stepEndTime ?? j.readyAt) <= now)
+    );
+  }).length;
 
   return (
     <g
@@ -154,52 +217,59 @@ export const ProcessingMill: React.FC<ProcessingMillProps> = ({
           </g>
         </g>
 
-        {/* Ready Bubble */}
-        {!readOnly && isReady && recipe && (
+        {/* Action-Needed / Ready Bubble */}
+        {!readOnly && needsAction && activeRecipe && (
           <g transform="translate(2, -92)" pointerEvents="none">
-            <circle cx="0" cy="0" r="15" fill="#fffdf5" stroke="#d99726" strokeWidth="2" />
-            <text x="0" y="6" textAnchor="middle" fontSize="16">
-              {recipe.icon}
+            <circle
+              cx="0"
+              cy="0"
+              r="15.5"
+              fill="#fffdf5"
+              stroke={actionColor}
+              strokeWidth="2.4"
+            />
+            <text x="0" y="6" textAnchor="middle" fontSize="15.5">
+              {activeRecipe.icon}
             </text>
-            <circle cx="11" cy="-10" r="5.5" fill="#22c55e" stroke="#ffffff" strokeWidth="1.4" />
-            <text x="11" y="-7.2" textAnchor="middle" fontSize="7.5" fontWeight="900" fill="#fff">
-              ✓
+            <circle cx="11.5" cy="-10.5" r="6.2" fill={actionColor} stroke="#ffffff" strokeWidth="1.5" />
+            <text x="11.5" y="-7.6" textAnchor="middle" fontSize="7.6" fontWeight="900" fill="#fff">
+              {isReady && actionCount === 1 ? '✓' : actionCount > 1 ? actionCount : actionIcon}
             </text>
           </g>
         )}
 
-        {!readOnly && isRunning && recipe && (
+        {!readOnly && !needsAction && isRunning && activeRecipe && (
           <g transform="translate(2, -88)" pointerEvents="none">
             <rect
-              x="-28"
+              x="-30"
               y="-10"
-              width="56"
+              width="60"
               height="18"
               rx="9"
-              fill="rgba(140,86,36,0.92)"
+              fill="rgba(140,86,36,0.94)"
               stroke="#fde68a"
               strokeWidth="1.5"
             />
             <text x="0" y="2.5" textAnchor="middle" fontSize="9" fontWeight="900" fill="#fffbeb">
-              {recipe.icon} {remainSec}s
+              {activeRecipe.icon} {remainSec}s
             </text>
           </g>
         )}
 
-        {!readOnly && !job && (
+        {!readOnly && (
           <g transform="translate(2, 22)" pointerEvents="none">
             <rect
-              x="-28"
+              x="-36"
               y="-8"
-              width="56"
+              width="72"
               height="15"
               rx="7.5"
               fill="rgba(146,84,36,0.9)"
               stroke="#fde68a"
               strokeWidth="1.3"
             />
-            <text x="0" y="2.5" textAnchor="middle" fontSize="8.2" fontWeight="900" fill="#fffbeb">
-              Xưởng Chế Biến
+            <text x="0" y="2.5" textAnchor="middle" fontSize="8" fontWeight="900" fill="#fffbeb">
+              Nhà Máy Lv.{factoryLevel}
             </text>
           </g>
         )}

@@ -5,6 +5,8 @@ import {
   BARN_ZONES_CONFIG,
   FEEDS_CONFIG,
   RARITY_BADGES,
+  calculateAnimalSellPrice,
+  getAnimalMaxHarvests,
   getBarnZoneForAnimal,
   getRequiredFeedForAnimal,
 } from '../data/gameConfig';
@@ -19,9 +21,27 @@ interface AnimalsModalProps {
   playerGems?: number;
   playerLevel?: number;
   onFeedAnimal: (id: string) => boolean;
-  onCollectAnimal: (id: string) => { produceName: string; icon: string; count: number; xp: number } | null;
+  onCollectAnimal: (id: string) => {
+    produceName: string;
+    icon: string;
+    count: number;
+    xp: number;
+    retired: boolean;
+    animalName: string;
+    harvestCount: number;
+    maxHarvests: number;
+  } | null;
   onBuyAnimal?: (animalId: string) => boolean;
-  onSellAnimal?: (id: string) => { ok: boolean; name?: string; refund?: number; reason?: string };
+  onSellAnimal?: (id: string) => {
+    ok: boolean;
+    name?: string;
+    refund?: number;
+    buyPrice?: number;
+    loss?: number;
+    remainingHarvests?: number;
+    maxHarvests?: number;
+    reason?: string;
+  };
   onBuyFeed: (
     feedId: FeedTypeId | string,
     payWith: 'coins' | 'gems'
@@ -803,6 +823,43 @@ const PASTURE_SLOTS = [
   { left: '54%', top: '81%', roam: 'animate-zone-roam-b', flip: true },
 ];
 
+const AnimalVisual: React.FC<{
+  animalId: string;
+  imageUrl?: string;
+  flip?: boolean;
+  hungry?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({ animalId, imageUrl, flip = false, hungry = false, className, style }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
+  if (imageUrl && !imgFailed) {
+    return (
+      <img
+        src={imageUrl}
+        alt={animalId}
+        className={`${className ?? ''} object-contain select-none pointer-events-none`}
+        style={{
+          ...style,
+          transform: flip ? 'scaleX(-1)' : undefined,
+        }}
+        onError={() => setImgFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <svg viewBox="-65 -90 135 102" className={className} style={style}>
+      <SharedAnimalDefs />
+      <DetailedAnimalSVG animalId={animalId} flip={flip} hungry={hungry} />
+    </svg>
+  );
+};
+
 export const AnimalsModal: React.FC<AnimalsModalProps> = ({
   animals,
   feedInventory,
@@ -901,12 +958,17 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
   const handleCollectAllInZone = () => {
     let count = 0;
     let xp = 0;
+    const retiredNames: string[] = [];
     zoneAnimals.forEach(a => {
       if (a.readyToCollect) {
         const res = onCollectAnimal(a.id);
         if (res) {
           count += 1;
           xp += res.xp;
+          if (res.retired) {
+            retiredNames.push(res.animalName);
+            if (selectedId === a.id) setSelectedId(null);
+          }
         }
       }
     });
@@ -914,7 +976,14 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
       soundService.playCoin();
       soundService.playHarvest();
       triggerSparkles();
-      onShowToast(`Thu hoạch ${count} sản phẩm ${zoneCfg.label}! (+${xp} XP)`, 'success');
+      if (retiredNames.length > 0) {
+        onShowToast(
+          `Thu hoạch ${count} sản phẩm (+${xp} XP). ${retiredNames.join(', ')} đã hết hạn thu hoạch và rời chuồng! Hãy mua con mới nhé.`,
+          'info'
+        );
+      } else {
+        onShowToast(`Thu hoạch ${count} sản phẩm ${zoneCfg.label}! (+${xp} XP)`, 'success');
+      }
     } else {
       onShowToast('Chưa có sản phẩm nào sẵn sàng thu hoạch ở chuồng này.', 'info');
     }
@@ -974,14 +1043,14 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                   <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-28 h-8 rounded-full border-3 border-[#ffe675] bg-[#fff4a8]/28 shadow-[0_0_16px_rgba(255,232,120,0.9)]" />
                 )}
 
-                <svg
-                  viewBox="-65 -90 135 102"
+                <AnimalVisual
+                  animalId={animal.animalId}
+                  imageUrl={cfg.imageUrl}
+                  flip={slot.flip}
+                  hungry={!animal.fed}
                   className="w-28 h-24 sm:w-36 sm:h-32 overflow-visible drop-shadow-[0_6px_8px_rgba(32,52,18,0.22)] transition-transform group-hover:scale-105 animate-zone-bob"
                   style={{ animationDelay: `${-(idx * 0.55).toFixed(2)}s` }}
-                >
-                  <SharedAnimalDefs />
-                  <DetailedAnimalSVG animalId={animal.animalId} flip={slot.flip} hungry={!animal.fed} />
-                </svg>
+                />
 
                 {/* COMPACT Harvest Bubble: only small bobbing product icon so scene stays clean */}
                 {animal.readyToCollect ? (
@@ -999,6 +1068,28 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                     <span className="text-xs leading-none">🍽️</span>
                   </div>
                 ) : null}
+
+                {/* Compact Durability Label (always visible when <= 2 harvests left, or on hover/selected) */}
+                {(() => {
+                  const maxH = animal.maxHarvests ?? getAnimalMaxHarvests(animal.animalId);
+                  const usedH = animal.harvestCount ?? 0;
+                  const leftH = Math.max(0, maxH - usedH);
+                  const tone =
+                    leftH <= 1
+                      ? 'bg-rose-600/95 text-white border-rose-200'
+                      : leftH <= 2
+                      ? 'bg-amber-500/95 text-white border-amber-200'
+                      : 'bg-[#fffaf0]/92 text-[#5b3416] border-[#c49a64]';
+                  const visClass =
+                    isSelected || leftH <= 2 ? 'opacity-100' : 'opacity-0 group-hover:opacity-100';
+                  return (
+                    <div
+                      className={`pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded-full border text-[9px] font-black tabular-nums shadow-sm transition-opacity ${tone} ${visClass}`}
+                    >
+                      {usedH}/{maxH} lượt
+                    </div>
+                  );
+                })()}
               </button>
             </div>
           );
@@ -1089,6 +1180,17 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
             ? Math.min(100, Math.max(5, ((now - fedAt) / totalMs) * 100))
             : 0;
           const badge = RARITY_BADGES[selectedCfg.rarity ?? 'common'];
+          const maxHarvests = selectedAnimal.maxHarvests ?? getAnimalMaxHarvests(selectedAnimal.animalId);
+          const harvestCount = selectedAnimal.harvestCount ?? 0;
+          const remainingHarvests = Math.max(0, maxHarvests - harvestCount);
+          const durabilityPct = Math.max(0, Math.min(100, (remainingHarvests / Math.max(1, maxHarvests)) * 100));
+          const durabilityBarColor =
+            remainingHarvests <= 1
+              ? 'bg-rose-500'
+              : remainingHarvests <= 2
+              ? 'bg-amber-500'
+              : 'bg-emerald-500';
+          const estSellPrice = calculateAnimalSellPrice(selectedCfg.buyPrice, harvestCount, maxHarvests);
 
           return (
             <div className="absolute top-28 right-3 sm:right-4 z-40 w-68 bg-[#fffaf0]/96 backdrop-blur border-2 border-[#a87846] rounded-3xl p-3.5 shadow-[0_12px_28px_rgba(45,28,12,0.28)] animate-fade-in">
@@ -1114,6 +1216,35 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
 
               <div className="mt-2.5 text-xs font-semibold text-[#6e4a2a]">
                 Sản phẩm: <span className="font-extrabold text-[#4d2c12]">{selectedCfg.produceIcon} {selectedCfg.produceName}</span> · +{selectedCfg.produceSellPrice} 🪙
+              </div>
+
+              {/* Lifespan / Durability Meter */}
+              <div className="mt-2 bg-[#f8eed6] border border-[#dfc28d] rounded-xl px-2.5 py-1.5">
+                <div className="flex items-center justify-between text-[10.5px] font-extrabold text-[#6b4423] mb-1">
+                  <span>Độ bền: {harvestCount}/{maxHarvests} lượt</span>
+                  <span
+                    className={`tabular-nums ${
+                      remainingHarvests <= 1
+                        ? 'text-rose-600'
+                        : remainingHarvests <= 2
+                        ? 'text-amber-700'
+                        : 'text-emerald-700'
+                    }`}
+                  >
+                    Còn lại: {remainingHarvests} lượt
+                  </span>
+                </div>
+                <div className="h-2 bg-[#e8d5b0] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-500 ${durabilityBarColor}`}
+                    style={{ width: `${durabilityPct}%` }}
+                  />
+                </div>
+                {remainingHarvests === 1 && (
+                  <p className="mt-1 text-[9.5px] font-bold text-rose-600">
+                    Lần thu hoạch tới sẽ là lần cuối trước khi rời chuồng!
+                  </p>
+                )}
               </div>
 
               <div className="mt-2">
@@ -1163,7 +1294,18 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                         soundService.playCoin();
                         soundService.playHarvest();
                         triggerSparkles();
-                        onShowToast(`Thu hoạch ${res.count} ${res.produceName}! (+${res.xp} XP)`, 'success');
+                        if (res.retired) {
+                          setSelectedId(null);
+                          onShowToast(
+                            `${res.animalName} đã hết hạn thu hoạch và rời chuồng! Hãy mua con mới nhé. (+${res.count} ${res.produceName}, +${res.xp} XP)`,
+                            'info'
+                          );
+                        } else {
+                          onShowToast(
+                            `Thu hoạch ${res.count} ${res.produceName}! (+${res.xp} XP · Còn ${Math.max(0, res.maxHarvests - res.harvestCount)} lượt)`,
+                            'success'
+                          );
+                        }
                       }
                     }}
                     className="w-full bg-gradient-to-b from-[#63c158] to-[#439c3a] text-white font-extrabold text-xs py-2 rounded-xl border border-[#307428] shadow-[0_3px_0_#2b6824] active:translate-y-0.5 flex items-center justify-center gap-1.5"
@@ -1185,7 +1327,7 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                     }}
                     className="mt-2 w-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold text-[11px] py-1.5 rounded-xl border border-rose-300 transition flex items-center justify-center gap-1"
                   >
-                    🏷️ Bán vật nuôi (+{Math.round(selectedCfg.buyPrice * 0.6).toLocaleString()} 🪙)
+                    🏷️ Bán lại lỗ (+{estSellPrice.toLocaleString()} 🪙)
                   </button>
                 )}
               </div>
@@ -1218,10 +1360,11 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                     <div key={cfg.id} className="bg-white border border-[#e3cfa8] rounded-2xl p-2.5 flex items-center justify-between gap-2.5 shadow-sm">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-12 h-12 bg-[#fcf3dc] rounded-xl border border-[#e5c994] shrink-0 flex items-center justify-center overflow-hidden">
-                          <svg viewBox="-65 -90 135 102" className="w-11 h-11 overflow-visible">
-                            <SharedAnimalDefs />
-                            <DetailedAnimalSVG animalId={cfg.id} />
-                          </svg>
+                          <AnimalVisual
+                            animalId={cfg.id}
+                            imageUrl={cfg.imageUrl}
+                            className="w-11 h-11 overflow-visible"
+                          />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1229,7 +1372,7 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                             <span className={`text-[9px] font-bold px-1 rounded border ${badge.className}`}>{badge.label}</span>
                           </div>
                           <p className="text-[10px] font-semibold text-[#7a5a3a] mt-0.5">
-                            {cfg.produceIcon} {cfg.produceName} · +{cfg.produceSellPrice} 🪙 · {cfg.productionTime}s · +{cfg.xpReward} XP
+                            {cfg.produceIcon} {cfg.produceName} · +{cfg.produceSellPrice} 🪙 · {cfg.productionTime}s · +{cfg.xpReward} XP · Tối đa {getAnimalMaxHarvests(cfg.id)} lượt
                           </p>
                         </div>
                       </div>
@@ -1267,20 +1410,43 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
           const target = animals.find(a => a.id === confirmSellId);
           const targetCfg = target ? ANIMALS_CONFIG.find(c => c.id === target.animalId) : null;
           if (!target || !targetCfg) return null;
-          const refund = Math.round(targetCfg.buyPrice * 0.6);
+          const maxHarvests = target.maxHarvests ?? getAnimalMaxHarvests(target.animalId);
+          const harvestCount = target.harvestCount ?? 0;
+          const remainingHarvests = Math.max(0, maxHarvests - harvestCount);
+          const refund = calculateAnimalSellPrice(targetCfg.buyPrice, harvestCount, maxHarvests);
+          const loss = Math.max(0, targetCfg.buyPrice - refund);
           return (
             <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
               <div className="bg-[#fffaf0] border-2 border-[#a87846] rounded-3xl p-5 max-w-sm w-full shadow-2xl text-center animate-fade-in">
                 <div className="mx-auto w-20 h-20 bg-[#fcf3dc] rounded-2xl border border-[#e5c994] flex items-center justify-center mb-3">
-                  <svg viewBox="-65 -90 135 102" className="w-16 h-16 overflow-visible">
-                    <SharedAnimalDefs />
-                    <DetailedAnimalSVG animalId={target.animalId} />
-                  </svg>
+                  <AnimalVisual
+                    animalId={target.animalId}
+                    imageUrl={targetCfg.imageUrl}
+                    className="w-16 h-16 overflow-visible"
+                  />
                 </div>
                 <h3 className="text-base font-black text-[#5b3416]">Bán {target.name}?</h3>
-                <p className="text-xs font-semibold text-[#7a5a3a] mt-1.5 leading-relaxed">
-                  Bạn sẽ hoàn lại <strong className="text-amber-700">60% giá mua</strong> ({refund.toLocaleString()} 🪙). Vật nuôi sẽ rời khỏi chuồng.
+                <p className="text-[11px] font-bold text-rose-700 mt-1">
+                  Bán lại vật nuôi luôn thấp hơn giá mua ban đầu.
                 </p>
+                <div className="mt-3 bg-[#f7ecd2] border border-[#dfc28d] rounded-2xl p-3 space-y-1.5 text-xs text-left">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#7a5a3a]">Giá mua ban đầu:</span>
+                    <span className="font-extrabold text-[#5b3416] tabular-nums">{targetCfg.buyPrice.toLocaleString()} 🪙</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#7a5a3a]">Lượt thu hoạch còn lại:</span>
+                    <span className="font-extrabold text-amber-800 tabular-nums">{remainingHarvests}/{maxHarvests} lượt</span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1 border-t border-[#dfc28d]">
+                    <span className="font-bold text-emerald-800">Tiền nhận lại:</span>
+                    <span className="font-black text-emerald-700 tabular-nums">+{refund.toLocaleString()} 🪙</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-rose-700">Chênh lệch lỗ:</span>
+                    <span className="font-black text-rose-600 tabular-nums">-{loss.toLocaleString()} 🪙</span>
+                  </div>
+                </div>
                 <div className="mt-4 flex items-center gap-2.5">
                   <button
                     type="button"
@@ -1297,7 +1463,12 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                         soundService.playCoin();
                         setSelectedId(null);
                         setConfirmSellId(null);
-                        onShowToast(`Đã bán ${res.name ?? target.name}: +${(res.refund ?? refund).toLocaleString()} 🪙!`, 'success');
+                        const soldRefund = res.refund ?? refund;
+                        const soldLoss = res.loss ?? loss;
+                        onShowToast(
+                          `Đã bán ${res.name ?? target.name}: +${soldRefund.toLocaleString()} 🪙 (lỗ ${soldLoss.toLocaleString()} 🪙).`,
+                          'info'
+                        );
                       } else {
                         setConfirmSellId(null);
                         onShowToast(res?.reason ?? 'Không thể bán vật nuôi!', 'error');

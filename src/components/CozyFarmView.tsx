@@ -83,6 +83,8 @@ interface CozyFarmViewProps {
   fishPond: PondFish[];
   guardDog: GuardDogState;
   processingJob: ActiveProcessingJob | null;
+  factoryLevel?: number;
+  factoryQueue?: ActiveProcessingJob[];
   inventory: InventoryItem[];
   playerLevel: number;
   playerCoins: number;
@@ -172,323 +174,821 @@ function diamondPoints(cx: number, cy: number, hw: number, hh: number): string {
   return `${cx},${cy - hh} ${cx + hw},${cy} ${cx},${cy + hh} ${cx - hw},${cy}`;
 }
 
-// Reusable Cartoon Crop SVG (supports crop.imgUrl override seamlessly)
+// Reusable 2.5D Cozy Game Crop SVG (supports crop.imgUrl override seamlessly)
+const CROP_BUD_COLORS: Record<string, string> = {
+  carrot: '#fb923c',
+  potato: '#f5deb3',
+  cabbage: '#bbf7d0',
+  corn: '#fde047',
+  rice: '#fef08a',
+  cucumber: '#fde047',
+  tomato: '#fca5a5',
+  strawberry: '#fda4af',
+  watermelon: '#fde047',
+  sunflower: '#facc15',
+  onion: '#e9d5ff',
+  bell_pepper: '#fde047',
+  broccoli: '#86efac',
+  grape: '#c084fc',
+  pineapple: '#facc15',
+  pumpkin: '#fb923c',
+  wheat: '#fde68a',
+  purple_sweet_potato: '#d8b4fe',
+  tulip: '#f9a8d4',
+  dragon_fruit: '#f472b6',
+  melon: '#d9f99d',
+  mangosteen: '#c084fc',
+  lavender: '#c4b5fd',
+  green_tea: '#bef264',
+  coffee: '#f8fafc',
+  soybean: '#bef264',
+  blue_rose: '#7dd3fc',
+  ginseng: '#fca5a5',
+  magic_bean: '#e879f9',
+  snow_lotus: '#e0f2fe',
+  golden_fruit: '#fef08a',
+};
+
+const SeedThumb: React.FC<{ imgUrl?: string; icon: string; alt: string }> = ({ imgUrl, icon, alt }) => {
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [imgUrl]);
+
+  if (imgUrl && !imgFailed) {
+    return (
+      <img
+        src={imgUrl}
+        alt={alt}
+        className="w-10 h-10 object-contain mb-1"
+        onError={() => setImgFailed(true)}
+      />
+    );
+  }
+
+  return <span className="text-3xl mb-1">{icon}</span>;
+};
+
 const CropArtwork: React.FC<{ cropId: string; stage: number; imgUrl?: string; isReady: boolean }> = ({
   cropId,
   stage,
   imgUrl,
   isReady,
 }) => {
-  if (imgUrl && stage === 3) {
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const g = (name: string) => `cr_${uid}_${name}`;
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [imgUrl]);
+
+  const renderReadyShimmer = () =>
+    isReady ? (
+      <g className="animate-ready-shimmer" pointerEvents="none">
+        <path d="M-15,-34 L-13.8,-30.5 L-10.5,-29.5 L-13.8,-28.5 L-15,-25 L-16.2,-28.5 L-19.5,-29.5 L-16.2,-30.5 Z" fill="#fef08a" stroke="#ca8a04" strokeWidth="0.6" opacity="0.9" />
+        <path d="M16,-30 L16.9,-27.4 L19.4,-26.5 L16.9,-25.6 L16,-23 L15.1,-25.6 L12.6,-26.5 L15.1,-27.4 Z" fill="#ffffff" stroke="#eab308" strokeWidth="0.5" opacity="0.85" />
+      </g>
+    ) : null;
+
+  if (imgUrl && !imgFailed && stage === 3) {
     return (
-      <image
-        href={imgUrl}
-        x={-28}
-        y={-52}
-        width={56}
-        height={56}
-        preserveAspectRatio="xMidYMax meet"
-      />
+      <g>
+        <ellipse cx="0" cy="1" rx="18" ry="6.5" fill="rgba(36,22,10,0.22)" />
+        <image
+          href={imgUrl}
+          x={-28}
+          y={-52}
+          width={56}
+          height={56}
+          preserveAspectRatio="xMidYMax meet"
+          onError={() => setImgFailed(true)}
+        />
+        {renderReadyShimmer()}
+      </g>
     );
   }
 
-  // Stage 1: Cute sprout
+  // Stage 0: Seeds tucked into a rich soil mound with tiny golden specks
+  if (stage <= 0) {
+    return (
+      <g>
+        <defs>
+          <radialGradient id={g('mound')} cx="45%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#9c6a3e" />
+            <stop offset="100%" stopColor="#5c381c" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="0" cy="1" rx="17" ry="6.5" fill="rgba(36,22,10,0.24)" />
+        <ellipse cx="0" cy="-1.5" rx="15" ry="5.5" fill={`url(#${g('mound')})`} stroke="#4a2c14" strokeWidth="1.2" />
+        <path d="M-9 -1.5 Q0 -4.5 9 -1.5" stroke="#3d220e" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity="0.65" />
+        <ellipse cx="-4.5" cy="-2.2" rx="2.1" ry="1.4" fill="#e6b86a" stroke="#854d0e" strokeWidth="0.7" transform="rotate(-18 -4.5 -2.2)" />
+        <ellipse cx="1" cy="-2.8" rx="2.2" ry="1.4" fill="#facc15" stroke="#854d0e" strokeWidth="0.7" transform="rotate(14 1 -2.8)" />
+        <ellipse cx="5.2" cy="-1.8" rx="1.9" ry="1.3" fill="#eab308" stroke="#854d0e" strokeWidth="0.7" transform="rotate(28 5.2 -1.8)" />
+        <circle cx="-1.5" cy="-1" r="0.8" fill="#fef08a" opacity="0.85" />
+        <circle cx="3" cy="-0.8" r="0.65" fill="#fef9c3" opacity="0.78" />
+      </g>
+    );
+  }
+
+  // Stage 1: Lush veined sprout with glossy dewdrop
   if (stage === 1) {
     return (
       <g>
-        <path d="M0 0 Q-2 -12 -1 -19" stroke="#3f6212" strokeWidth="3.5" strokeLinecap="round" fill="none" />
+        <defs>
+          <linearGradient id={g('leafL')} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#bef264" />
+            <stop offset="55%" stopColor="#65d43b" />
+            <stop offset="100%" stopColor="#2f8f1f" />
+          </linearGradient>
+          <linearGradient id={g('leafR')} x1="1" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#d9f99d" />
+            <stop offset="52%" stopColor="#84e84c" />
+            <stop offset="100%" stopColor="#3fa32e" />
+          </linearGradient>
+          <radialGradient id={g('dew')} cx="35%" cy="30%" r="65%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+            <stop offset="55%" stopColor="#bae6fd" stopOpacity="0.7" />
+            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.45" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="0" cy="1" rx="12.5" ry="4.5" fill="rgba(36,22,10,0.22)" />
+        <path d="M0 0 Q-2.2 -12 -1 -19" stroke="#3f7a1c" strokeWidth="3.4" strokeLinecap="round" fill="none" />
         <path
-          d="M-1 -16 C-12 -24 -20 -16 -14 -8 C-9 -4 -2 -9 -1 -16 Z"
-          fill="#65d43b"
-          stroke="#2f5a16"
-          strokeWidth="2.5"
+          d="M-1 -16 C-12 -25 -21 -16 -14.5 -8 C-9.5 -3.5 -2 -9 -1 -16 Z"
+          fill={`url(#${g('leafL')})`}
+          stroke="#2d6a1a"
+          strokeWidth="1.6"
           strokeLinejoin="round"
         />
+        <path d="M-2.5 -15 Q-8.5 -15.5 -13 -11.5" stroke="#d9f99d" strokeWidth="1" fill="none" strokeLinecap="round" opacity="0.8" />
         <path
-          d="M-1 -18 C8 -27 18 -20 13 -11 C9 -6 1 -10 -1 -18 Z"
-          fill="#84e84c"
-          stroke="#2f5a16"
-          strokeWidth="2.5"
+          d="M-1 -18 C8 -28 19 -20.5 13.5 -11 C9 -6 1 -10 -1 -18 Z"
+          fill={`url(#${g('leafR')})`}
+          stroke="#2d6a1a"
+          strokeWidth="1.6"
           strokeLinejoin="round"
         />
-        <ellipse cx="-8" cy="-16" rx="3" ry="1.6" fill="#d9f99d" opacity="0.8" transform="rotate(-20 -8 -16)" />
-        <ellipse cx="6" cy="-18" rx="3" ry="1.5" fill="#ecfccb" opacity="0.85" transform="rotate(20 6 -18)" />
+        <path d="M1 -17.5 Q7.5 -18 11.5 -13.5" stroke="#ecfccb" strokeWidth="1" fill="none" strokeLinecap="round" opacity="0.85" />
+        {/* Glossy translucent dewdrop */}
+        <circle cx="-10" cy="-14.5" r="2.1" fill={`url(#${g('dew')})`} stroke="#7dd3fc" strokeWidth="0.5" />
+        <circle cx="-10.7" cy="-15.2" r="0.65" fill="#fff" />
+        <ellipse cx="6.5" cy="-18.5" rx="3" ry="1.3" fill="#ecfccb" opacity="0.72" transform="rotate(20 6.5 -18.5)" />
       </g>
     );
   }
 
-  // Stage 2: Leafy growing bush
+  // Stage 2: Layered leafy bush (shaded back / sunlit front) + veins + peeking flower buds
   if (stage === 2) {
+    const budColor = CROP_BUD_COLORS[cropId] ?? '#fde047';
     return (
       <g>
+        <defs>
+          <radialGradient id={g('back')} cx="50%" cy="65%" r="65%">
+            <stop offset="0%" stopColor="#22a54b" />
+            <stop offset="100%" stopColor="#166534" />
+          </radialGradient>
+          <linearGradient id={g('mid')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#86efac" />
+            <stop offset="50%" stopColor="#4ade80" />
+            <stop offset="100%" stopColor="#16a34a" />
+          </linearGradient>
+          <linearGradient id={g('front')} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#d9f99d" />
+            <stop offset="55%" stopColor="#65d43b" />
+            <stop offset="100%" stopColor="#2f8f1f" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="0" cy="1.5" rx="18" ry="6" fill="rgba(36,22,10,0.24)" />
+        {/* Darker shaded back canopy */}
         <path
-          d="M-18 -8 C-24 -22 -10 -34 0 -24 C10 -34 24 -22 18 -8 C12 0 -12 0 -18 -8 Z"
-          fill="#3eb838"
-          stroke="#234f12"
-          strokeWidth="2.8"
+          d="M-19 -6 C-26 -20 -13 -32 -2 -22 C6 -35 20 -30 19 -12 C23 -4 14 2 0 1 C-12 2 -17 -2 -19 -6 Z"
+          fill={`url(#${g('back')})`}
+          stroke="#14532d"
+          strokeWidth="1.5"
           strokeLinejoin="round"
         />
+        {/* Mid layered leaves */}
         <path
-          d="M-10 -22 C-12 -32 0 -38 8 -28 C12 -22 4 -14 -4 -16 Z"
-          fill="#78e346"
-          stroke="#234f12"
-          strokeWidth="2.2"
+          d="M-15 -10 C-20 -24 -6 -31 2 -20 C9 -30 22 -22 15 -9 C10 -2 -10 -2 -15 -10 Z"
+          fill={`url(#${g('mid')})`}
+          stroke="#1d6f2a"
+          strokeWidth="1.4"
           strokeLinejoin="round"
         />
-        <ellipse cx="-6" cy="-26" rx="4.5" ry="2.2" fill="#d9f99d" opacity="0.75" transform="rotate(-18 -6 -26)" />
-        <circle cx="8" cy="-14" r="2.2" fill="#bbf7d0" opacity="0.8" />
-        <circle cx="-11" cy="-11" r="1.8" fill="#86efac" opacity="0.7" />
+        {/* Sunlit upper crown leaf */}
+        <path
+          d="M-8 -22 C-10 -33 2 -39 9 -28 C13 -21 4 -13 -4 -15 Z"
+          fill={`url(#${g('front')})`}
+          stroke="#256d1c"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+        {/* Crisp leaf veins */}
+        <g stroke="#dcfce7" strokeWidth="1" fill="none" strokeLinecap="round" opacity="0.65">
+          <path d="M-2 -18 Q-8 -21 -12 -16" />
+          <path d="M3 -18 Q9 -20 12 -14" />
+          <path d="M1 -16 Q2 -24 5 -27" />
+        </g>
+        {/* Peeking flower buds / baby fruit hints */}
+        <circle cx="-9" cy="-16" r="2.8" fill={budColor} stroke="#4d7c0f" strokeWidth="0.7" />
+        <circle cx="-9.8" cy="-16.8" r="0.9" fill="#ffffff" opacity="0.82" />
+        <circle cx="9.5" cy="-14" r="2.6" fill={budColor} stroke="#4d7c0f" strokeWidth="0.7" />
+        <circle cx="8.8" cy="-14.8" r="0.85" fill="#ffffff" opacity="0.8" />
+        <circle cx="1.5" cy="-24.5" r="2.1" fill={budColor} stroke="#4d7c0f" strokeWidth="0.6" />
+        <circle cx="0.9" cy="-25.1" r="0.7" fill="#ffffff" opacity="0.82" />
       </g>
     );
   }
 
-  // Stage 3: Plump mature cartoon illustrations for all 10 crops
+  // Stage 3: Juicy, glossy 2.5D mature illustrations for ALL 31 crops
+  const shadow = <ellipse cx="0" cy="1.8" rx="19" ry="6.2" fill="rgba(36,22,10,0.25)" />;
+  const wrap = (content: React.ReactNode) => (
+    <g>
+      {shadow}
+      {content}
+      {renderReadyShimmer()}
+    </g>
+  );
+
   switch (cropId) {
     case 'carrot':
-      return (
+      return wrap(
         <g>
-          {/* Leafy tops */}
-          <path d="M-2 -24 C-12 -38 -20 -34 -12 -22 Z" fill="#4cd137" stroke="#245312" strokeWidth="2.3" strokeLinejoin="round" />
-          <path d="M0 -24 C-4 -42 6 -42 3 -24 Z" fill="#6ee84f" stroke="#245312" strokeWidth="2.3" strokeLinejoin="round" />
-          <path d="M2 -24 C12 -38 20 -32 11 -21 Z" fill="#44bd32" stroke="#245312" strokeWidth="2.3" strokeLinejoin="round" />
-          {/* Two plump carrots peeking from soil */}
-          <g transform="translate(-8, 0) rotate(-14)">
-            <path d="M-8 -22 C-8 -26 8 -26 8 -22 L2 -2 C0 2 -2 2 -3 -2 Z" fill="#fb8c00" stroke="#5c2808" strokeWidth="2.6" strokeLinejoin="round" />
-            <path d="M-4 -18 C-4 -14 -3 -10 -2 -7" stroke="#ffd180" strokeWidth="2.2" strokeLinecap="round" opacity="0.85" />
+          <defs>
+            <linearGradient id={g('c1')} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#fdba74" />
+              <stop offset="45%" stopColor="#fb923c" />
+              <stop offset="100%" stopColor="#c2410c" />
+            </linearGradient>
+            <linearGradient id={g('lf')} x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stopColor="#16a34a" />
+              <stop offset="100%" stopColor="#86efac" />
+            </linearGradient>
+          </defs>
+          <path d="M-2 -22 C-14 -39 -21 -34 -12 -21 Z" fill={`url(#${g('lf')})`} stroke="#1e6b22" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M0 -23 C-4 -43 7 -43 3 -23 Z" fill={`url(#${g('lf')})`} stroke="#1e6b22" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M2 -22 C13 -39 21 -32 11 -20 Z" fill={`url(#${g('lf')})`} stroke="#1e6b22" strokeWidth="1.4" strokeLinejoin="round" />
+          <g transform="translate(-7.5, 1) rotate(-14)">
+            <path d="M-8 -22 C-8 -27 8 -27 8 -22 L2 -1 C0 2.5 -2 2.5 -3 -1 Z" fill={`url(#${g('c1')})`} stroke="#9a3412" strokeWidth="1.6" strokeLinejoin="round" />
+            <path d="M-3.5 -17 Q-2.8 -12 -1.8 -8" stroke="#ffedd5" strokeWidth="2.1" strokeLinecap="round" opacity="0.88" />
+            <path d="M-5 -19 H-1 M1 -13 H5" stroke="#9a3412" strokeWidth="1" opacity="0.35" strokeLinecap="round" />
           </g>
-          <g transform="translate(8, 2) rotate(12)">
-            <path d="M-7 -20 C-7 -24 7 -24 7 -20 L2 -2 C0 2 -2 2 -3 -2 Z" fill="#f97316" stroke="#5c2808" strokeWidth="2.6" strokeLinejoin="round" />
-            <path d="M-3 -16 L-1 -7" stroke="#fed7aa" strokeWidth="2" strokeLinecap="round" opacity="0.85" />
+          <g transform="translate(8, 2.5) rotate(13)">
+            <path d="M-7 -20 C-7 -25 7 -25 7 -20 L2 -1 C0 2 -2 2 -3 -1 Z" fill={`url(#${g('c1')})`} stroke="#9a3412" strokeWidth="1.6" strokeLinejoin="round" />
+            <path d="M-3 -15 L-1 -7" stroke="#ffedd5" strokeWidth="1.9" strokeLinecap="round" opacity="0.84" />
           </g>
         </g>
       );
     case 'potato':
-      return (
+      return wrap(
         <g>
-          <path d="M-12 -18 C-18 -30 -4 -36 2 -26 C8 -34 18 -26 12 -14 Z" fill="#4ade80" stroke="#235316" strokeWidth="2.4" strokeLinejoin="round" />
-          <ellipse cx="-8" cy="-8" rx="11" ry="8.5" fill="#d4a359" stroke="#5c3a14" strokeWidth="2.6" />
-          <ellipse cx="9" cy="-6" rx="12" ry="9" fill="#c68f45" stroke="#5c3a14" strokeWidth="2.6" />
-          <ellipse cx="-11" cy="-11" rx="3.5" ry="2" fill="#f5deb3" opacity="0.7" transform="rotate(-15 -11 -11)" />
-          <ellipse cx="5" cy="-9" rx="4" ry="2" fill="#f3d5a5" opacity="0.65" transform="rotate(-10 5 -9)" />
-          <circle cx="11" cy="-4" r="1.2" fill="#6b441b" />
-          <circle cx="-4" cy="-6" r="1.2" fill="#6b441b" />
+          <defs>
+            <radialGradient id={g('p1')} cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#f6dfb0" />
+              <stop offset="58%" stopColor="#d4a359" />
+              <stop offset="100%" stopColor="#8c5a2b" />
+            </radialGradient>
+            <linearGradient id={g('lf')} x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stopColor="#16a34a" />
+              <stop offset="100%" stopColor="#86efac" />
+            </linearGradient>
+          </defs>
+          <path d="M-12 -17 C-19 -31 -4 -37 2 -26 C9 -35 19 -26 12 -13 Z" fill={`url(#${g('lf')})`} stroke="#1f6f26" strokeWidth="1.5" strokeLinejoin="round" />
+          <ellipse cx="-8" cy="-8" rx="11.5" ry="8.8" fill={`url(#${g('p1')})`} stroke="#784a1f" strokeWidth="1.6" />
+          <ellipse cx="9" cy="-6" rx="12" ry="9" fill={`url(#${g('p1')})`} stroke="#784a1f" strokeWidth="1.6" />
+          <ellipse cx="-11.5" cy="-11.5" rx="3.8" ry="2" fill="#fff7e6" opacity="0.72" transform="rotate(-15 -11.5 -11.5)" />
+          <ellipse cx="5" cy="-9.5" rx="4.2" ry="2" fill="#fff7e6" opacity="0.68" transform="rotate(-10 5 -9.5)" />
+          <circle cx="11" cy="-3.8" r="1.15" fill="#7c4a1d" opacity="0.7" />
+          <circle cx="-4.2" cy="-5.8" r="1.1" fill="#7c4a1d" opacity="0.7" />
+          <circle cx="6.5" cy="-2" r="0.9" fill="#7c4a1d" opacity="0.55" />
         </g>
       );
     case 'corn':
-      return (
+      return wrap(
         <g>
-          <path d="M-4 -4 C-20 -16 -22 -30 -12 -36 C-8 -28 -6 -16 -2 -4 Z" fill="#47b834" stroke="#1f4d11" strokeWidth="2.4" strokeLinejoin="round" />
-          <path d="M4 -4 C20 -16 22 -30 12 -36 C8 -28 6 -16 2 -4 Z" fill="#5cd643" stroke="#1f4d11" strokeWidth="2.4" strokeLinejoin="round" />
-          <ellipse cx="0" cy="-23" rx="9.5" ry="18" fill="#facc15" stroke="#713f12" strokeWidth="2.6" />
-          <path d="M-5 -32 H5 M-7 -25 H7 M-7 -18 H7 M-5 -11 H5" stroke="#eab308" strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M0 -39 V-7" stroke="#ca8a04" strokeWidth="1.2" opacity="0.45" />
-          <ellipse cx="-3.5" cy="-27" rx="2.5" ry="6" fill="#fef08a" opacity="0.7" />
+          <defs>
+            <linearGradient id={g('cob')} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="48%" stopColor="#facc15" />
+              <stop offset="100%" stopColor="#ca8a04" />
+            </linearGradient>
+            <linearGradient id={g('husk')} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#86efac" />
+              <stop offset="100%" stopColor="#16a34a" />
+            </linearGradient>
+          </defs>
+          <path d="M-4 -3 C-21 -16 -23 -31 -12 -37 C-8 -28 -6 -16 -2 -3 Z" fill={`url(#${g('husk')})`} stroke="#1d6a22" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M4 -3 C21 -16 23 -31 12 -37 C8 -28 6 -16 2 -3 Z" fill={`url(#${g('husk')})`} stroke="#1d6a22" strokeWidth="1.5" strokeLinejoin="round" />
+          <ellipse cx="0" cy="-23" rx="10" ry="18.5" fill={`url(#${g('cob')})`} stroke="#a16207" strokeWidth="1.6" />
+          <path d="M-5.5 -32 H5.5 M-7.5 -25 H7.5 M-7.5 -18 H7.5 M-5.5 -11 H5.5" stroke="#eab308" strokeWidth="1.4" strokeLinecap="round" opacity="0.85" />
+          <path d="M-2.8 -37 V-9 M2.8 -37 V-9" stroke="#a16207" strokeWidth="0.9" opacity="0.35" />
+          <ellipse cx="-3.8" cy="-27" rx="2.6" ry="6.5" fill="#fef9c3" opacity="0.78" />
         </g>
       );
     case 'tomato':
-      return (
+      return wrap(
         <g>
-          <path d="M-16 -14 C-22 -30 -6 -38 0 -28 C6 -38 22 -30 16 -14 Z" fill="#3fa32e" stroke="#1f4d11" strokeWidth="2.5" strokeLinejoin="round" />
-          <circle cx="-8" cy="-12" r="10.5" fill="#ef4444" stroke="#681414" strokeWidth="2.6" />
-          <circle cx="9" cy="-10" r="10" fill="#dc2626" stroke="#681414" strokeWidth="2.6" />
-          <ellipse cx="-11" cy="-15.5" rx="3.4" ry="2" fill="#fca5a5" opacity="0.85" transform="rotate(-25 -11 -15.5)" />
-          <ellipse cx="6" cy="-13.5" rx="3" ry="1.8" fill="#fca5a5" opacity="0.8" transform="rotate(-20 6 -13.5)" />
-          <path d="M-10 -21 L-8 -18 L-5 -21" stroke="#166534" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          <defs>
+            <radialGradient id={g('t1')} cx="35%" cy="30%" r="68%">
+              <stop offset="0%" stopColor="#fca5a5" />
+              <stop offset="38%" stopColor="#ef4444" />
+              <stop offset="100%" stopColor="#991b1b" />
+            </radialGradient>
+            <linearGradient id={g('lf')} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#86efac" />
+              <stop offset="100%" stopColor="#16a34a" />
+            </linearGradient>
+          </defs>
+          <path d="M-17 -14 C-23 -31 -6 -39 0 -28 C6 -39 23 -31 17 -14 Z" fill={`url(#${g('lf')})`} stroke="#1d6620" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="-8" cy="-12" r="10.8" fill={`url(#${g('t1')})`} stroke="#8b1d1d" strokeWidth="1.5" />
+          <circle cx="9" cy="-10" r="10.2" fill={`url(#${g('t1')})`} stroke="#8b1d1d" strokeWidth="1.5" />
+          <ellipse cx="-11.5" cy="-16" rx="3.8" ry="2.1" fill="#ffe4e6" opacity="0.88" transform="rotate(-25 -11.5 -16)" />
+          <ellipse cx="5.8" cy="-13.8" rx="3.4" ry="1.9" fill="#ffe4e6" opacity="0.82" transform="rotate(-20 5.8 -13.8)" />
+          <path d="M-11 -21.5 L-8 -18 L-5 -21.5 M6 -19 L9 -16 L12 -19" stroke="#15803d" strokeWidth="2.1" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </g>
       );
     case 'strawberry':
-      return (
+      return wrap(
         <g>
-          <path d="M-18 -12 C-22 -28 -6 -36 0 -26 C8 -36 22 -26 18 -12 Z" fill="#44bd32" stroke="#1e4d12" strokeWidth="2.5" strokeLinejoin="round" />
-          <g transform="translate(-8, -1)">
-            <path d="M0 -18 C9 -18 11 -8 0 0 C-11 -8 -9 -18 0 -18 Z" fill="#f43f5e" stroke="#6d1223" strokeWidth="2.5" />
-            <circle cx="-3" cy="-10" r="1" fill="#fde047" />
-            <circle cx="3" cy="-9" r="1" fill="#fde047" />
-            <circle cx="0" cy="-5" r="1" fill="#fde047" />
-            <ellipse cx="-3" cy="-13.5" rx="2.4" ry="1.4" fill="#fecdd3" opacity="0.85" />
+          <defs>
+            <radialGradient id={g('sb')} cx="35%" cy="28%" r="70%">
+              <stop offset="0%" stopColor="#fda4af" />
+              <stop offset="40%" stopColor="#f43f5e" />
+              <stop offset="100%" stopColor="#be123c" />
+            </radialGradient>
+            <linearGradient id={g('lf')} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#86efac" />
+              <stop offset="100%" stopColor="#16a34a" />
+            </linearGradient>
+          </defs>
+          <path d="M-18 -12 C-22 -28 -6 -36 0 -26 C8 -36 22 -26 18 -12 Z" fill={`url(#${g('lf')})`} stroke="#1d6620" strokeWidth="1.5" strokeLinejoin="round" />
+          <g transform="translate(-8, -0.5)">
+            <path d="M0 -18.5 C9.5 -18.5 11.5 -8 0 0.5 C-11.5 -8 -9.5 -18.5 0 -18.5 Z" fill={`url(#${g('sb')})`} stroke="#9f1239" strokeWidth="1.5" />
+            <circle cx="-3.2" cy="-10" r="1.05" fill="#fef08a" />
+            <circle cx="3.2" cy="-9" r="1.05" fill="#fef08a" />
+            <circle cx="0" cy="-5" r="1.05" fill="#fef08a" />
+            <ellipse cx="-3.2" cy="-13.8" rx="2.7" ry="1.45" fill="#ffe4e6" opacity="0.88" />
           </g>
           <g transform="translate(8, 1)">
-            <path d="M0 -16 C8 -16 10 -7 0 0 C-10 -7 -8 -16 0 -16 Z" fill="#e11d48" stroke="#6d1223" strokeWidth="2.5" />
-            <circle cx="-2.5" cy="-9" r="0.95" fill="#fde047" />
-            <circle cx="2.5" cy="-8" r="0.95" fill="#fde047" />
-            <ellipse cx="-2.5" cy="-12" rx="2.2" ry="1.2" fill="#fecdd3" opacity="0.8" />
+            <path d="M0 -16.5 C8.5 -16.5 10.5 -7 0 0.5 C-10.5 -7 -8.5 -16.5 0 -16.5 Z" fill={`url(#${g('sb')})`} stroke="#9f1239" strokeWidth="1.5" />
+            <circle cx="-2.6" cy="-9" r="0.95" fill="#fef08a" />
+            <circle cx="2.6" cy="-8" r="0.95" fill="#fef08a" />
+            <ellipse cx="-2.6" cy="-12.2" rx="2.3" ry="1.2" fill="#ffe4e6" opacity="0.84" />
           </g>
         </g>
       );
     case 'watermelon':
-      return (
+      return wrap(
         <g>
-          <path d="M-20 -6 C-26 -20 -12 -28 -2 -18 C10 -30 26 -20 18 -4 Z" fill="#4ade80" stroke="#1c4d14" strokeWidth="2.3" strokeLinejoin="round" />
-          <ellipse cx="0" cy="-13" rx="18" ry="14" fill="#22a54b" stroke="#12451f" strokeWidth="2.8" />
-          <path d="M-11 -24 Q-14 -13 -11 -2 M-3 -26 Q-5 -13 -3 0 M5 -26 Q7 -13 5 0 M12 -23 Q15 -13 12 -3" stroke="#14532d" strokeWidth="2.8" fill="none" strokeLinecap="round" />
-          <ellipse cx="-6" cy="-20" rx="5" ry="2.2" fill="#bbf7d0" opacity="0.7" transform="rotate(-18 -6 -20)" />
+          <defs>
+            <radialGradient id={g('wm')} cx="36%" cy="28%" r="72%">
+              <stop offset="0%" stopColor="#86efac" />
+              <stop offset="45%" stopColor="#22c55e" />
+              <stop offset="100%" stopColor="#15803d" />
+            </radialGradient>
+          </defs>
+          <path d="M-20 -6 C-26 -20 -12 -28 -2 -18 C10 -30 26 -20 18 -4 Z" fill="#4ade80" stroke="#1d6620" strokeWidth="1.4" strokeLinejoin="round" />
+          <ellipse cx="0" cy="-13" rx="18.2" ry="14.2" fill={`url(#${g('wm')})`} stroke="#14532d" strokeWidth="1.7" />
+          <path d="M-11 -24 Q-14 -13 -11 -2 M-3 -26 Q-5 -13 -3 0 M5 -26 Q7 -13 5 0 M12 -23 Q15 -13 12 -3" stroke="#14532d" strokeWidth="2.5" fill="none" strokeLinecap="round" opacity="0.8" />
+          <ellipse cx="-6" cy="-20" rx="5.5" ry="2.4" fill="#ecfdf5" opacity="0.72" transform="rotate(-18 -6 -20)" />
         </g>
       );
     case 'pumpkin':
-      return (
+      return wrap(
         <g>
-          <path d="M-1 -28 C-1 -36 7 -36 6 -28" stroke="#3f6212" strokeWidth="4" fill="none" strokeLinecap="round" />
-          <ellipse cx="-9" cy="-13" rx="10" ry="13" fill="#ea580c" stroke="#5c2105" strokeWidth="2.6" />
-          <ellipse cx="9" cy="-13" rx="10" ry="13" fill="#ea580c" stroke="#5c2105" strokeWidth="2.6" />
-          <ellipse cx="0" cy="-13" rx="10.5" ry="14" fill="#fb923c" stroke="#5c2105" strokeWidth="2.6" />
-          <ellipse cx="-3.5" cy="-19" rx="3.4" ry="5.5" fill="#fed7aa" opacity="0.7" transform="rotate(-10 -3.5 -19)" />
+          <defs>
+            <radialGradient id={g('pk')} cx="38%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#fdba74" />
+              <stop offset="50%" stopColor="#f97316" />
+              <stop offset="100%" stopColor="#c2410c" />
+            </radialGradient>
+          </defs>
+          <path d="M-1 -27 C-1 -36 7 -36 6 -27" stroke="#3f6212" strokeWidth="3.8" fill="none" strokeLinecap="round" />
+          <ellipse cx="-9.5" cy="-13" rx="10" ry="13" fill={`url(#${g('pk')})`} stroke="#9a3412" strokeWidth="1.5" />
+          <ellipse cx="9.5" cy="-13" rx="10" ry="13" fill={`url(#${g('pk')})`} stroke="#9a3412" strokeWidth="1.5" />
+          <ellipse cx="0" cy="-13" rx="10.8" ry="14.2" fill={`url(#${g('pk')})`} stroke="#9a3412" strokeWidth="1.5" />
+          <ellipse cx="-3.6" cy="-19.5" rx="3.8" ry="6" fill="#ffedd5" opacity="0.76" transform="rotate(-10 -3.6 -19.5)" />
         </g>
       );
     case 'sunflower':
-      return (
+      return wrap(
         <g>
-          <path d="M0 0 V-28" stroke="#2d7a22" strokeWidth="4.2" strokeLinecap="round" />
-          <path d="M0 -13 C-10 -18 -16 -10 -10 -5 Z" fill="#4cd137" stroke="#1f4d11" strokeWidth="2.2" />
-          <path d="M0 -16 C10 -21 16 -13 10 -8 Z" fill="#4cd137" stroke="#1f4d11" strokeWidth="2.2" />
+          <defs>
+            <linearGradient id={g('pt')} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="55%" stopColor="#facc15" />
+              <stop offset="100%" stopColor="#d97706" />
+            </linearGradient>
+            <radialGradient id={g('ct')} cx="38%" cy="34%" r="68%">
+              <stop offset="0%" stopColor="#b45309" />
+              <stop offset="100%" stopColor="#5c310e" />
+            </radialGradient>
+          </defs>
+          <path d="M0 0 V-28" stroke="#2d7a22" strokeWidth="4" strokeLinecap="round" />
+          <path d="M0 -13 C-11 -18 -16 -10 -10 -5 Z" fill="#4cd137" stroke="#1f6f26" strokeWidth="1.4" />
+          <path d="M0 -16 C11 -21 16 -13 10 -8 Z" fill="#65d43b" stroke="#1f6f26" strokeWidth="1.4" />
           <g transform="translate(0, -30)">
             {[0, 45, 90, 135, 180, 225, 270, 315].map(deg => (
-              <ellipse
-                key={deg}
-                cx="0"
-                cy="-12"
-                rx="4.6"
-                ry="8"
-                fill="#facc15"
-                stroke="#854d0e"
-                strokeWidth="2"
-                transform={`rotate(${deg})`}
-              />
+              <ellipse key={deg} cx="0" cy="-12" rx="4.7" ry="8.2" fill={`url(#${g('pt')})`} stroke="#b45309" strokeWidth="1.2" transform={`rotate(${deg})`} />
             ))}
-            <circle cx="0" cy="0" r="8.5" fill="#6b3e19" stroke="#3c200b" strokeWidth="2.4" />
-            <circle cx="-2.5" cy="-2.5" r="2" fill="#a16207" opacity="0.75" />
+            <circle cx="0" cy="0" r="8.6" fill={`url(#${g('ct')})`} stroke="#5c310e" strokeWidth="1.5" />
+            <circle cx="-2.5" cy="-2.5" r="2.2" fill="#f59e0b" opacity="0.55" />
           </g>
         </g>
       );
     case 'cabbage':
-      return (
+      return wrap(
         <g>
-          <ellipse cx="0" cy="-14" rx="18" ry="14" fill="#4ade80" stroke="#1d521a" strokeWidth="2.8" />
-          <path d="M-15 -16 C-8 -28 8 -28 15 -16 C8 -6 -8 -6 -15 -16 Z" fill="#86efac" stroke="#1d521a" strokeWidth="2.2" />
-          <path d="M-8 -18 C-4 -24 4 -24 8 -18 C4 -11 -4 -11 -8 -18 Z" fill="#bbf7d0" stroke="#22863a" strokeWidth="1.8" />
-          <ellipse cx="-5" cy="-21" rx="4" ry="1.8" fill="#f0fdf4" opacity="0.85" transform="rotate(-15 -5 -21)" />
+          <defs>
+            <radialGradient id={g('cb')} cx="42%" cy="32%" r="68%">
+              <stop offset="0%" stopColor="#dcfce7" />
+              <stop offset="50%" stopColor="#86efac" />
+              <stop offset="100%" stopColor="#16a34a" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="0" cy="-14" rx="18.2" ry="14.2" fill={`url(#${g('cb')})`} stroke="#166534" strokeWidth="1.6" />
+          <path d="M-15 -16 C-8 -28 8 -28 15 -16 C8 -6 -8 -6 -15 -16 Z" fill="#86efac" stroke="#15803d" strokeWidth="1.3" />
+          <path d="M-8 -18 C-4 -24 4 -24 8 -18 C4 -11 -4 -11 -8 -18 Z" fill="#dcfce7" stroke="#22c55e" strokeWidth="1.1" />
+          <ellipse cx="-5" cy="-21" rx="4.4" ry="2" fill="#f0fdf4" opacity="0.9" transform="rotate(-15 -5 -21)" />
         </g>
       );
     case 'rice':
-      return (
+    case 'wheat': {
+      const isWheat = cropId === 'wheat';
+      return wrap(
         <g>
+          <defs>
+            <linearGradient id={g('gr')} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={isWheat ? '#fef3c7' : '#fef08a'} />
+              <stop offset="100%" stopColor={isWheat ? '#d97706' : '#ca8a04'} />
+            </linearGradient>
+          </defs>
           {[-10, -3, 4, 11].map((ox, i) => (
             <path
               key={i}
               d={`M${ox * 0.4} 0 Q${ox * 0.9} -20 ${ox * 1.45} -${28 + (i % 2) * 5}`}
-              stroke={i % 2 === 0 ? '#eab308' : '#ca8a04'}
-              strokeWidth="3.2"
+              stroke={i % 2 === 0 ? '#eab308' : '#b45309'}
+              strokeWidth="2.9"
               strokeLinecap="round"
               fill="none"
             />
           ))}
           {[-14, -6, 6, 15].map((ox, i) => (
-            <ellipse
-              key={i}
-              cx={ox}
-              cy={-26 - (i % 2) * 4}
-              rx="4.5"
-              ry="7.5"
-              fill="#facc15"
-              stroke="#713f12"
-              strokeWidth="2"
-              transform={`rotate(${ox > 0 ? 35 : -35} ${ox} ${-26 - (i % 2) * 4})`}
-            />
-          ))}
-        </g>
-      );
-    case 'cucumber':
-      return (
-        <g>
-          <path d="M-16 -12 C-22 -26 -8 -34 2 -24 C10 -32 22 -24 16 -10 Z" fill="#4ade80" stroke="#1f4d11" strokeWidth="2.3" strokeLinejoin="round" />
-          <g transform="translate(-7, -14) rotate(-28)">
-            <rect x="-5" y="-14" width="10" height="26" rx="5" fill="#22c55e" stroke="#14532d" strokeWidth="2.4" />
-            <ellipse cx="-1.5" cy="-6" rx="1.6" ry="5" fill="#bbf7d0" opacity="0.7" />
-          </g>
-          <g transform="translate(8, -11) rotate(24)">
-            <rect x="-4.8" y="-13" width="9.6" height="24" rx="4.8" fill="#16a34a" stroke="#14532d" strokeWidth="2.4" />
-            <ellipse cx="-1.4" cy="-5" rx="1.4" ry="4.5" fill="#86efac" opacity="0.7" />
-          </g>
-        </g>
-      );
-    case 'broccoli':
-      return (
-        <g>
-          <rect x="-5" y="-16" width="10" height="16" rx="4" fill="#86efac" stroke="#166534" strokeWidth="2.4" />
-          <circle cx="-11" cy="-21" r="9.5" fill="#16a34a" stroke="#14532d" strokeWidth="2.4" />
-          <circle cx="11" cy="-21" r="9.5" fill="#15803d" stroke="#14532d" strokeWidth="2.4" />
-          <circle cx="0" cy="-26" r="11.5" fill="#22c55e" stroke="#14532d" strokeWidth="2.5" />
-          <circle cx="-4" cy="-29" r="3.5" fill="#86efac" opacity="0.6" />
-          <circle cx="6" cy="-24" r="2.8" fill="#4ade80" opacity="0.6" />
-        </g>
-      );
-    case 'grape':
-      return (
-        <g>
-          <path d="M0 -34 Q2 -40 8 -38" stroke="#3f6212" strokeWidth="3.2" fill="none" strokeLinecap="round" />
-          <path d="M-12 -30 C-18 -38 -4 -42 2 -32 C8 -42 20 -36 12 -28 Z" fill="#4ade80" stroke="#1f4d11" strokeWidth="2.2" />
-          {[
-            { x: -7, y: -23 }, { x: 0, y: -23 }, { x: 7, y: -23 },
-            { x: -4.5, y: -16 }, { x: 4.5, y: -16 },
-            { x: 0, y: -9 },
-          ].map((g, i) => (
-            <g key={i}>
-              <circle cx={g.x} cy={g.y} r="6.2" fill={i % 2 === 0 ? '#7c3aed' : '#9333ea'} stroke="#3b0764" strokeWidth="2.1" />
-              <circle cx={g.x - 1.8} cy={g.y - 2} r="1.6" fill="#e9d5ff" opacity="0.75" />
+            <g key={i} transform={`rotate(${ox > 0 ? 35 : -35} ${ox} ${-26 - (i % 2) * 4})`}>
+              <ellipse cx={ox} cy={-26 - (i % 2) * 4} rx={isWheat ? 4.2 : 4.6} ry={isWheat ? 8.2 : 7.6} fill={`url(#${g('gr')})`} stroke="#92400e" strokeWidth="1.2" />
+              <ellipse cx={ox - 1} cy={-28 - (i % 2) * 4} rx="1.4" ry="3" fill="#fffbeb" opacity="0.7" />
             </g>
           ))}
         </g>
       );
-    case 'blue_rose':
-      return (
+    }
+    case 'cucumber':
+      return wrap(
         <g>
-          <path d="M0 0 V-26" stroke="#15803d" strokeWidth="3.8" strokeLinecap="round" />
-          <path d="M0 -11 C-10 -16 -15 -8 -9 -4 Z" fill="#22c55e" stroke="#14532d" strokeWidth="2" />
-          <path d="M0 -14 C10 -19 15 -11 9 -7 Z" fill="#22c55e" stroke="#14532d" strokeWidth="2" />
+          <defs>
+            <linearGradient id={g('cu')} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#86efac" />
+              <stop offset="50%" stopColor="#22c55e" />
+              <stop offset="100%" stopColor="#15803d" />
+            </linearGradient>
+          </defs>
+          <path d="M-16 -12 C-22 -26 -8 -34 2 -24 C10 -32 22 -24 16 -10 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.4" strokeLinejoin="round" />
+          <g transform="translate(-7, -14) rotate(-28)">
+            <rect x="-5.2" y="-14" width="10.4" height="26" rx="5.2" fill={`url(#${g('cu')})`} stroke="#14532d" strokeWidth="1.5" />
+            <ellipse cx="-1.6" cy="-6" rx="1.8" ry="5.5" fill="#dcfce7" opacity="0.75" />
+          </g>
+          <g transform="translate(8, -11) rotate(24)">
+            <rect x="-4.9" y="-13" width="9.8" height="24" rx="4.9" fill={`url(#${g('cu')})`} stroke="#14532d" strokeWidth="1.5" />
+            <ellipse cx="-1.5" cy="-5" rx="1.5" ry="4.8" fill="#bbf7d0" opacity="0.7" />
+          </g>
+        </g>
+      );
+    case 'broccoli':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('br')} cx="38%" cy="32%" r="68%">
+              <stop offset="0%" stopColor="#86efac" />
+              <stop offset="52%" stopColor="#22c55e" />
+              <stop offset="100%" stopColor="#14532d" />
+            </radialGradient>
+          </defs>
+          <rect x="-5.2" y="-16" width="10.4" height="16" rx="4" fill="#86efac" stroke="#166534" strokeWidth="1.5" />
+          <circle cx="-11" cy="-21" r="9.6" fill={`url(#${g('br')})`} stroke="#14532d" strokeWidth="1.5" />
+          <circle cx="11" cy="-21" r="9.6" fill={`url(#${g('br')})`} stroke="#14532d" strokeWidth="1.5" />
+          <circle cx="0" cy="-26" r="11.6" fill={`url(#${g('br')})`} stroke="#14532d" strokeWidth="1.6" />
+          <circle cx="-4" cy="-29.5" r="3.6" fill="#dcfce7" opacity="0.58" />
+        </g>
+      );
+    case 'grape':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('gp')} cx="35%" cy="30%" r="68%">
+              <stop offset="0%" stopColor="#e9d5ff" />
+              <stop offset="45%" stopColor="#9333ea" />
+              <stop offset="100%" stopColor="#581c87" />
+            </radialGradient>
+          </defs>
+          <path d="M0 -34 Q2 -40 8 -38" stroke="#3f6212" strokeWidth="3.1" fill="none" strokeLinecap="round" />
+          <path d="M-12 -30 C-18 -38 -4 -42 2 -32 C8 -42 20 -36 12 -28 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.4" />
+          {[
+            { x: -7, y: -23 }, { x: 0, y: -23 }, { x: 7, y: -23 },
+            { x: -4.5, y: -16 }, { x: 4.5, y: -16 },
+            { x: 0, y: -9 },
+          ].map((pt, i) => (
+            <g key={i}>
+              <circle cx={pt.x} cy={pt.y} r="6.3" fill={`url(#${g('gp')})`} stroke="#4c1d95" strokeWidth="1.3" />
+              <circle cx={pt.x - 1.9} cy={pt.y - 2.1} r="1.7" fill="#f3e8ff" opacity="0.82" />
+            </g>
+          ))}
+        </g>
+      );
+    case 'onion':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('on')} cx="36%" cy="32%" r="68%">
+              <stop offset="0%" stopColor="#f3e8ff" />
+              <stop offset="48%" stopColor="#c084fc" />
+              <stop offset="100%" stopColor="#7e22ce" />
+            </radialGradient>
+          </defs>
+          <path d="M0 -22 C-4 -36 -10 -38 -6 -24 M0 -22 C2 -40 8 -40 4 -23 M0 -22 C10 -34 15 -32 6 -21" stroke="#4ade80" strokeWidth="3" fill="none" strokeLinecap="round" />
+          <path d="M0 -26 C11 -22 14 -10 10 -3 C6 2 -6 2 -10 -3 C-14 -10 -11 -22 0 -26 Z" fill={`url(#${g('on')})`} stroke="#6b21a8" strokeWidth="1.5" />
+          <path d="M0 -24 C-5 -16 -5 -6 -1 -1 M0 -24 C5 -16 5 -6 1 -1" stroke="#f3e8ff" strokeWidth="1.2" fill="none" opacity="0.55" />
+          <ellipse cx="-4.5" cy="-14" rx="3" ry="5" fill="#fff" opacity="0.45" transform="rotate(-10 -4.5 -14)" />
+        </g>
+      );
+    case 'bell_pepper':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('bp')} cx="36%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="45%" stopColor="#facc15" />
+              <stop offset="100%" stopColor="#d97706" />
+            </radialGradient>
+          </defs>
+          <path d="M0 -26 C0 -33 6 -34 5 -26" stroke="#16a34a" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+          <ellipse cx="-7" cy="-13" rx="7.5" ry="12" fill={`url(#${g('bp')})`} stroke="#b45309" strokeWidth="1.4" />
+          <ellipse cx="7" cy="-13" rx="7.5" ry="12" fill={`url(#${g('bp')})`} stroke="#b45309" strokeWidth="1.4" />
+          <ellipse cx="0" cy="-12" rx="8.2" ry="13" fill={`url(#${g('bp')})`} stroke="#b45309" strokeWidth="1.4" />
+          <ellipse cx="-3.5" cy="-18" rx="3" ry="5.2" fill="#fffbeb" opacity="0.72" transform="rotate(-12 -3.5 -18)" />
+        </g>
+      );
+    case 'pineapple':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('pa')} cx="38%" cy="32%" r="70%">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="50%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#b45309" />
+            </radialGradient>
+          </defs>
+          <path d="M0 -24 L-12 -40 L-3 -29 L0 -44 L4 -29 L12 -40 L0 -24 Z" fill="#22c55e" stroke="#15803d" strokeWidth="1.4" strokeLinejoin="round" />
+          <ellipse cx="0" cy="-13" rx="12.5" ry="15" fill={`url(#${g('pa')})`} stroke="#92400e" strokeWidth="1.6" />
+          <path d="M-9 -20 L8 -5 M-11 -12 L5 -24 M-5 -2 L10 -14 M-9 -6 L5 -20" stroke="#92400e" strokeWidth="1.1" opacity="0.45" />
+          <ellipse cx="-4.2" cy="-18" rx="3.4" ry="5.2" fill="#fef9c3" opacity="0.65" transform="rotate(-12 -4.2 -18)" />
+        </g>
+      );
+    case 'purple_sweet_potato':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('ps')} cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#e879f9" />
+              <stop offset="52%" stopColor="#a855f7" />
+              <stop offset="100%" stopColor="#6b21a8" />
+            </radialGradient>
+          </defs>
+          <path d="M-12 -16 C-18 -30 -4 -36 2 -25 C8 -34 18 -25 12 -13 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.4" strokeLinejoin="round" />
+          <ellipse cx="-6" cy="-9" rx="12.5" ry="7.2" fill={`url(#${g('ps')})`} stroke="#581c87" strokeWidth="1.5" transform="rotate(-18 -6 -9)" />
+          <ellipse cx="8" cy="-6" rx="11.5" ry="6.8" fill={`url(#${g('ps')})`} stroke="#581c87" strokeWidth="1.5" transform="rotate(14 8 -6)" />
+          <ellipse cx="-9" cy="-12" rx="4" ry="1.8" fill="#f5d0fe" opacity="0.72" transform="rotate(-18 -9 -12)" />
+        </g>
+      );
+    case 'tulip':
+      return wrap(
+        <g>
+          <defs>
+            <linearGradient id={g('tl')} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fbcfe8" />
+              <stop offset="55%" stopColor="#ec4899" />
+              <stop offset="100%" stopColor="#be185d" />
+            </linearGradient>
+          </defs>
+          <path d="M0 0 V-22" stroke="#16a34a" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M0 -8 C-12 -14 -16 -26 -8 -24 C-4 -18 -2 -12 0 -8 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.3" />
+          <path d="M0 -8 C12 -14 16 -26 8 -24 C4 -18 2 -12 0 -8 Z" fill="#22c55e" stroke="#166534" strokeWidth="1.3" />
+          <path d="M-11 -26 C-12 -38 -4 -42 0 -32 C4 -42 12 -38 11 -26 C11 -18 -11 -18 -11 -26 Z" fill={`url(#${g('tl')})`} stroke="#9d174d" strokeWidth="1.4" />
+          <ellipse cx="-4" cy="-29" rx="2.8" ry="4.8" fill="#fdf2f8" opacity="0.6" />
+        </g>
+      );
+    case 'dragon_fruit':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('df')} cx="36%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#f9a8d4" />
+              <stop offset="48%" stopColor="#ec4899" />
+              <stop offset="100%" stopColor="#9d174d" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="0" cy="-15" rx="13" ry="15.5" fill={`url(#${g('df')})`} stroke="#9d174d" strokeWidth="1.5" />
+          <path d="M-12 -20 Q-18 -26 -14 -30 Q-10 -24 -6 -27 M12 -20 Q18 -26 14 -30 Q10 -24 6 -27 M0 -29 Q2 -37 6 -33 M-13 -11 Q-19 -14 -16 -18 M13 -11 Q19 -14 16 -18" fill="none" stroke="#84cc16" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          <ellipse cx="-4.2" cy="-20" rx="3.5" ry="5" fill="#fdf2f8" opacity="0.58" transform="rotate(-12 -4.2 -20)" />
+        </g>
+      );
+    case 'mangosteen':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('mg')} cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#c084fc" />
+              <stop offset="45%" stopColor="#7e22ce" />
+              <stop offset="100%" stopColor="#3b0764" />
+            </radialGradient>
+          </defs>
+          <circle cx="-7" cy="-11" r="10.2" fill={`url(#${g('mg')})`} stroke="#4c1d95" strokeWidth="1.5" />
+          <circle cx="8" cy="-10" r="9.6" fill={`url(#${g('mg')})`} stroke="#4c1d95" strokeWidth="1.5" />
+          <path d="M-12 -19 Q-7 -24 -2 -19 Q-7 -16 -12 -19 Z M3 -18 Q8 -23 13 -18 Q8 -15 3 -18 Z" fill="#22c55e" stroke="#14532d" strokeWidth="1" />
+          <ellipse cx="-10" cy="-14" rx="3" ry="1.6" fill="#f3e8ff" opacity="0.65" transform="rotate(-20 -10 -14)" />
+        </g>
+      );
+    case 'lavender':
+      return wrap(
+        <g>
+          {[-8, 0, 8].map((ox, i) => (
+            <g key={i} transform={`rotate(${ox * 1.4} ${ox * 0.5} 0)`}>
+              <path d={`M${ox * 0.5} 0 V-30`} stroke="#16a34a" strokeWidth="2.4" strokeLinecap="round" />
+              <ellipse cx={ox * 0.5} cy="-26" rx="4.2" ry="8.5" fill="#a78bfa" stroke="#6d28d9" strokeWidth="1.1" />
+              <ellipse cx={ox * 0.5 - 1.1} cy="-29" rx="1.6" ry="3.5" fill="#ede9fe" opacity="0.72" />
+            </g>
+          ))}
+        </g>
+      );
+    case 'green_tea':
+      return wrap(
+        <g>
+          <defs>
+            <linearGradient id={g('gt')} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#d9f99d" />
+              <stop offset="55%" stopColor="#65a30d" />
+              <stop offset="100%" stopColor="#365314" />
+            </linearGradient>
+          </defs>
+          <path d="M-16 -8 C-22 -22 -8 -30 0 -22 C8 -30 22 -22 16 -8 C10 -2 -10 -2 -16 -8 Z" fill={`url(#${g('gt')})`} stroke="#365314" strokeWidth="1.4" />
+          <path d="M0 -20 C-8 -36 4 -40 2 -20 Z" fill="#bef264" stroke="#3f6212" strokeWidth="1.2" />
+          <path d="M-2 -18 Q-8 -20 -11 -14 M2 -18 Q8 -20 11 -14" stroke="#ecfccb" strokeWidth="1.1" fill="none" opacity="0.72" />
+        </g>
+      );
+    case 'coffee':
+      return wrap(
+        <g>
+          <path d="M-16 -10 C-22 -24 -6 -32 0 -24 C6 -32 22 -24 16 -10 Z" fill="#16a34a" stroke="#14532d" strokeWidth="1.4" />
+          {[{ x: -7, y: -14 }, { x: 2, y: -17 }, { x: 8, y: -12 }, { x: -2, y: -9 }].map((c, i) => (
+            <g key={i}>
+              <circle cx={c.x} cy={c.y} r="4.8" fill={i % 2 === 0 ? '#dc2626' : '#b91c1c'} stroke="#7f1d1d" strokeWidth="1.2" />
+              <circle cx={c.x - 1.4} cy={c.y - 1.6} r="1.4" fill="#fecaca" opacity="0.82" />
+            </g>
+          ))}
+        </g>
+      );
+    case 'soybean':
+      return wrap(
+        <g>
+          <path d="M-15 -10 C-20 -24 -6 -32 0 -24 C6 -32 20 -24 15 -10 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.4" />
+          <g transform="translate(-7, -14) rotate(-25)">
+            <ellipse cx="0" cy="0" rx="5.5" ry="11" fill="#bef264" stroke="#4d7c0f" strokeWidth="1.3" />
+            <circle cx="0" cy="-4.5" r="2.6" fill="#a3e635" opacity="0.85" />
+            <circle cx="0" cy="3" r="2.6" fill="#a3e635" opacity="0.85" />
+          </g>
+          <g transform="translate(8, -12) rotate(22)">
+            <ellipse cx="0" cy="0" rx="5.2" ry="10.5" fill="#d9f99d" stroke="#4d7c0f" strokeWidth="1.3" />
+            <circle cx="0" cy="-3.5" r="2.4" fill="#bef264" />
+          </g>
+        </g>
+      );
+    case 'blue_rose':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('br')} cx="35%" cy="32%" r="68%">
+              <stop offset="0%" stopColor="#bae6fd" />
+              <stop offset="50%" stopColor="#3b82f6" />
+              <stop offset="100%" stopColor="#1e3a8a" />
+            </radialGradient>
+          </defs>
+          <path d="M0 0 V-26" stroke="#15803d" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M0 -11 C-10 -16 -15 -8 -9 -4 Z" fill="#22c55e" stroke="#14532d" strokeWidth="1.3" />
+          <path d="M0 -14 C10 -19 15 -11 9 -7 Z" fill="#22c55e" stroke="#14532d" strokeWidth="1.3" />
           <g transform="translate(0, -29)">
-            <circle cx="-6" cy="2" r="7.5" fill="#2563eb" stroke="#1e3a8a" strokeWidth="2.1" />
-            <circle cx="6" cy="2" r="7.5" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="2.1" />
-            <circle cx="0" cy="-4" r="8.2" fill="#38bdf8" stroke="#1e3a8a" strokeWidth="2.2" />
-            <path d="M-4 -4 C-4 -8 4 -8 4 -4 C4 0 -2 0 -2 -3" stroke="#e0f2fe" strokeWidth="2" fill="none" strokeLinecap="round" />
+            <circle cx="-6" cy="2" r="7.5" fill={`url(#${g('br')})`} stroke="#1e40af" strokeWidth="1.3" />
+            <circle cx="6" cy="2" r="7.5" fill={`url(#${g('br')})`} stroke="#1e40af" strokeWidth="1.3" />
+            <circle cx="0" cy="-4" r="8.2" fill={`url(#${g('br')})`} stroke="#1e40af" strokeWidth="1.4" />
+            <path d="M-4 -4 C-4 -8 4 -8 4 -4 C4 0 -2 0 -2 -3" stroke="#e0f2fe" strokeWidth="1.8" fill="none" strokeLinecap="round" />
           </g>
         </g>
       );
     case 'melon':
-      return (
+      return wrap(
         <g>
-          <path d="M-2 -28 C-2 -36 6 -36 6 -28" stroke="#3f6212" strokeWidth="3.6" fill="none" strokeLinecap="round" />
-          <circle cx="0" cy="-14" r="15.5" fill="#bef264" stroke="#365314" strokeWidth="2.6" />
-          <path d="M-11 -22 L11 -6 M-13 -12 L9 -24 M-8 -2 L10 -16 M-12 -14 L12 -14" stroke="#65a30d" strokeWidth="1.6" opacity="0.65" />
-          <ellipse cx="-5" cy="-21" rx="4.5" ry="2.2" fill="#f7fee7" opacity="0.75" transform="rotate(-18 -5 -21)" />
+          <defs>
+            <radialGradient id={g('ml')} cx="36%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#f7fee7" />
+              <stop offset="50%" stopColor="#bef264" />
+              <stop offset="100%" stopColor="#65a30d" />
+            </radialGradient>
+          </defs>
+          <path d="M-2 -28 C-2 -36 6 -36 6 -28" stroke="#3f6212" strokeWidth="3.4" fill="none" strokeLinecap="round" />
+          <circle cx="0" cy="-14" r="15.8" fill={`url(#${g('ml')})`} stroke="#4d7c0f" strokeWidth="1.6" />
+          <path d="M-11 -22 L11 -6 M-13 -12 L9 -24 M-8 -2 L10 -16 M-12 -14 L12 -14" stroke="#65a30d" strokeWidth="1.3" opacity="0.52" />
+          <ellipse cx="-5" cy="-21" rx="4.8" ry="2.3" fill="#ffffff" opacity="0.78" transform="rotate(-18 -5 -21)" />
         </g>
       );
     case 'ginseng':
-      return (
+      return wrap(
         <g>
-          <path d="M-12 -28 C-18 -38 -6 -44 0 -33 C6 -44 18 -38 12 -28 Z" fill="#22c55e" stroke="#14532d" strokeWidth="2.3" />
-          <circle cx="-4" cy="-35" r="2.6" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.2" />
-          <circle cx="4" cy="-35" r="2.6" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.2" />
-          <path d="M-6 -26 C-12 -22 -14 -8 -7 0 M6 -26 C12 -22 14 -8 7 0" stroke="#a16207" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <ellipse cx="0" cy="-16" rx="8.5" ry="12" fill="#f5deb3" stroke="#78350f" strokeWidth="2.4" />
-          <path d="M-4 -20 H4 M-5 -14 H5 M-3 -8 H3" stroke="#b45309" strokeWidth="1.4" opacity="0.6" />
+          <defs>
+            <linearGradient id={g('gs')} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#fff7e6" />
+              <stop offset="58%" stopColor="#e5c07b" />
+              <stop offset="100%" stopColor="#b07b3a" />
+            </linearGradient>
+          </defs>
+          <path d="M-12 -28 C-18 -38 -6 -44 0 -33 C6 -44 18 -38 12 -28 Z" fill="#22c55e" stroke="#166534" strokeWidth="1.4" />
+          <circle cx="-4" cy="-35" r="2.6" fill="#ef4444" stroke="#991b1b" strokeWidth="0.9" />
+          <circle cx="4" cy="-35" r="2.6" fill="#ef4444" stroke="#991b1b" strokeWidth="0.9" />
+          <path d="M-6 -26 C-12 -22 -14 -8 -7 0 M6 -26 C12 -22 14 -8 7 0" stroke="#a16207" strokeWidth="2.8" fill="none" strokeLinecap="round" />
+          <ellipse cx="0" cy="-16" rx="8.6" ry="12" fill={`url(#${g('gs')})`} stroke="#854d0e" strokeWidth="1.5" />
+          <path d="M-4 -20 H4 M-5 -14 H5 M-3 -8 H3" stroke="#92400e" strokeWidth="1.1" opacity="0.48" />
         </g>
       );
     case 'magic_bean':
-      return (
+      return wrap(
         <g>
-          <path d="M-4 0 C-10 -14 10 -24 2 -38" stroke="#15803d" strokeWidth="4.2" fill="none" strokeLinecap="round" />
-          <path d="M2 -28 C-12 -32 -14 -20 -2 -18 Z" fill="#4ade80" stroke="#14532d" strokeWidth="2" />
-          <path d="M2 -34 C14 -40 16 -28 4 -24 Z" fill="#86efac" stroke="#14532d" strokeWidth="2" />
-          <circle cx="-8" cy="-12" r="6" fill="#facc15" stroke="#854d0e" strokeWidth="2" />
-          <circle cx="9" cy="-16" r="5.5" fill="#c084fc" stroke="#581c87" strokeWidth="2" />
-          <circle cx="0" cy="-36" r="4.5" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.8" />
-          <circle cx="-10" cy="-24" r="2.2" fill="#fef08a" />
-          <circle cx="11" cy="-28" r="2" fill="#fef08a" />
+          <path d="M-4 0 C-10 -14 10 -24 2 -38" stroke="#16a34a" strokeWidth="3.8" fill="none" strokeLinecap="round" />
+          <path d="M2 -28 C-12 -32 -14 -20 -2 -18 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.3" />
+          <path d="M2 -34 C14 -40 16 -28 4 -24 Z" fill="#86efac" stroke="#166534" strokeWidth="1.3" />
+          <circle cx="-8" cy="-12" r="6" fill="#fde047" stroke="#a16207" strokeWidth="1.3" />
+          <circle cx="-9.8" cy="-14" r="1.8" fill="#ffffff" opacity="0.82" />
+          <circle cx="9" cy="-16" r="5.6" fill="#d8b4fe" stroke="#6b21a8" strokeWidth="1.3" />
+          <circle cx="7.4" cy="-17.8" r="1.6" fill="#ffffff" opacity="0.82" />
+          <circle cx="0" cy="-36" r="4.6" fill="#7dd3fc" stroke="#0369a1" strokeWidth="1.3" />
+          <circle cx="-1.3" cy="-37.4" r="1.3" fill="#ffffff" opacity="0.86" />
+        </g>
+      );
+    case 'snow_lotus':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('sl')} cx="50%" cy="40%" r="65%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="60%" stopColor="#e0f2fe" />
+              <stop offset="100%" stopColor="#7dd3fc" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="0" cy="-8" rx="18" ry="6.5" fill="#4ade80" stroke="#166534" strokeWidth="1.3" />
+          <g transform="translate(0, -18)">
+            {[-45, -20, 0, 20, 45].map((deg) => (
+              <ellipse key={deg} cx="0" cy="-9" rx="5.5" ry="12" fill={`url(#${g('sl')})`} stroke="#38bdf8" strokeWidth="1.1" transform={`rotate(${deg} 0 4)`} />
+            ))}
+            <circle cx="0" cy="-1" r="5.2" fill="#fde047" stroke="#ca8a04" strokeWidth="1.1" />
+            <circle cx="-1.4" cy="-2.6" r="1.6" fill="#fffbeb" opacity="0.86" />
+          </g>
+        </g>
+      );
+    case 'golden_fruit':
+      return wrap(
+        <g>
+          <defs>
+            <radialGradient id={g('gf')} cx="35%" cy="28%" r="72%">
+              <stop offset="0%" stopColor="#fef9c3" />
+              <stop offset="45%" stopColor="#facc15" />
+              <stop offset="100%" stopColor="#b45309" />
+            </radialGradient>
+          </defs>
+          <path d="M0 -28 Q2 -36 8 -34" stroke="#92400e" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+          <path d="M1 -28 C10 -34 16 -28 8 -22 Z" fill="#4ade80" stroke="#166534" strokeWidth="1.2" />
+          <circle cx="0" cy="-15" r="14.2" fill={`url(#${g('gf')})`} stroke="#a16207" strokeWidth="1.7" />
+          <ellipse cx="-4.8" cy="-20" rx="4.5" ry="2.5" fill="#ffffff" opacity="0.85" transform="rotate(-24 -4.8 -20)" />
         </g>
       );
     default:
-      return (
+      return wrap(
         <g>
-          <circle cx="0" cy="-16" r="13" fill={isReady ? '#f59e0b' : '#22c55e'} stroke="#3b220c" strokeWidth="2.6" />
+          <defs>
+            <radialGradient id={g('dfu')} cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor={isReady ? '#fef08a' : '#86efac'} />
+              <stop offset="100%" stopColor={isReady ? '#d97706' : '#16a34a'} />
+            </radialGradient>
+          </defs>
+          <circle cx="0" cy="-15" r="13.5" fill={`url(#${g('dfu')})`} stroke={isReady ? '#92400e' : '#166534'} strokeWidth="1.6" />
+          <ellipse cx="-4.2" cy="-19.5" rx="4" ry="2.2" fill="#ffffff" opacity="0.72" transform="rotate(-22 -4.2 -19.5)" />
         </g>
       );
   }
@@ -890,6 +1390,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   fishPond,
   guardDog,
   processingJob,
+  factoryLevel = 1,
+  factoryQueue = [],
   inventory,
   playerLevel,
   playerCoins,
@@ -2534,6 +3036,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           {/* Processing Mill & Daily Order Board placed inside East Village Plaza */}
           <ProcessingMill
             job={isVisiting ? null : processingJob}
+            factoryLevel={factoryLevel}
+            factoryQueue={isVisiting ? [] : factoryQueue}
             x={WORLD_LANDMARKS.processingMill.x}
             y={WORLD_LANDMARKS.processingMill.y}
             readOnly={isVisiting}
@@ -3059,7 +3563,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                         <CropArtwork
                           cropId={plot.cropId}
                           stage={plot.growthStage}
-                          imgUrl={cropConfig.imgUrl}
+                          imgUrl={cropConfig.imageUrl || cropConfig.imgUrl}
                           isReady={isReady}
                         />
                       </g>
@@ -3318,11 +3822,11 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                       }}
                       className="bg-white hover:bg-amber-100 border-2 border-amber-500 rounded-2xl p-3 flex flex-col items-center transition transform active:translate-y-0.5 shadow-[0_4px_0_#b45309]"
                     >
-                      {cropConfig?.imgUrl ? (
-                        <img src={cropConfig.imgUrl} alt={seed.name} className="w-10 h-10 object-contain mb-1" />
-                      ) : (
-                        <span className="text-3xl mb-1">{seed.icon}</span>
-                      )}
+                      <SeedThumb
+                        imgUrl={cropConfig?.imageUrl || cropConfig?.imgUrl}
+                        icon={seed.icon}
+                        alt={seed.name}
+                      />
                       <span className="font-black text-sm text-amber-900">{seed.name}</span>
                       <span className="text-xs text-gray-600 mt-0.5">Còn: {seed.quantity}</span>
                       {cropConfig && (
@@ -3395,11 +3899,11 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                       }}
                       className="bg-white hover:bg-emerald-50 border-2 border-amber-500 hover:border-emerald-600 rounded-2xl p-3 flex flex-col items-center transition active:translate-y-0.5 shadow-[0_3px_0_#b45309] disabled:opacity-50"
                     >
-                      {cropConfig?.imgUrl ? (
-                        <img src={cropConfig.imgUrl} alt={seed.name} className="w-10 h-10 object-contain mb-1" />
-                      ) : (
-                        <span className="text-3xl mb-1">{seed.icon}</span>
-                      )}
+                      <SeedThumb
+                        imgUrl={cropConfig?.imageUrl || cropConfig?.imgUrl}
+                        icon={seed.icon}
+                        alt={seed.name}
+                      />
                       <span className="font-black text-xs sm:text-sm text-amber-950 text-center leading-tight">
                         {seed.name}
                       </span>

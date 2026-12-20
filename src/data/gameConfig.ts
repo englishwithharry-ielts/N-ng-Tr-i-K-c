@@ -1,4 +1,5 @@
-import { CropConfig, AnimalConfig, Mission, Achievement, DogBreedConfig, ProcessingRecipe, ProcessingMachineConfig, ProgressionTierConfig, SoilTier, FishConfig, PondDecorConfig, PetItemConfig, PetDecorItemConfig, PetRoomDecorState, Rarity } from '../types/game';
+import { CropConfig, AnimalConfig, Mission, Achievement, DogBreedConfig, ProcessingRecipe, ProcessingMachineConfig, ProgressionTierConfig, SoilTier, FishConfig, PondDecorConfig, PetItemConfig, PetDecorItemConfig, PetRoomDecorState, Rarity, FactoryLevelConfig } from '../types/game';
+import { LEGACY_DOG_BREEDS } from './petsConfig';
 
 export const RARITY_BADGES: Record<Rarity, { label: string; className: string }> = {
   common: { label: 'Thường', className: 'bg-slate-200 text-slate-700 border-slate-400' },
@@ -664,9 +665,124 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     productionTime: 560,
     xpReward: 540,
     requiredLevel: 11,
+    maxHarvests: 10,
     description: 'Giống bò vàng quý cho sữa đặc béo ngậy và XP vượt trội.'
   }
 ];
+
+export function getAnimalMaxHarvests(animalId: string): number {
+  const cfg = ANIMALS_CONFIG.find(a => a.id === animalId);
+  if (cfg?.maxHarvests && cfg.maxHarvests > 0) return cfg.maxHarvests;
+  switch (animalId) {
+    case 'chicken':
+    case 'bantam':
+    case 'duck':
+      return 6;
+    case 'sheep':
+    case 'goose':
+      return 7;
+    case 'pig':
+    case 'cow':
+      return 8;
+    case 'black_chicken':
+    case 'rabbit':
+    case 'lop_rabbit':
+    case 'mini_boar':
+    case 'golden_cow':
+      return 10;
+    default:
+      if (cfg?.rarity === 'special' || cfg?.rarity === 'rare') return 10;
+      return 6;
+  }
+}
+
+export function calculateAnimalSellPrice(
+  buyPrice: number,
+  harvestCount: number,
+  maxHarvests: number
+): number {
+  const safeMax = Math.max(1, maxHarvests);
+  const safeUsed = Math.min(safeMax, Math.max(0, harvestCount));
+  const remaining = safeMax - safeUsed;
+  if (remaining <= 0) return 0;
+  const raw = Math.round(buyPrice * 0.65 * (remaining / safeMax));
+  // Minimum 12% of buyPrice when at least 1 harvest remains; always strictly below buyPrice
+  const minFloor = Math.round(buyPrice * 0.12);
+  return Math.min(Math.round(buyPrice * 0.65), Math.max(minFloor, raw));
+}
+
+export const FACTORY_LEVELS_CONFIG: FactoryLevelConfig[] = [
+  {
+    level: 1,
+    slots: 1,
+    speedBonusPct: 0,
+    doubleChancePct: 0,
+    requiredLevel: 1,
+    costCoins: 0,
+    costGems: 0,
+    label: 'Cơ bản (Mở sẵn)',
+  },
+  {
+    level: 2,
+    slots: 2,
+    speedBonusPct: 10,
+    doubleChancePct: 0,
+    requiredLevel: 8,
+    costCoins: 25000,
+    costGems: 0,
+    label: 'Dây chuyền đôi',
+  },
+  {
+    level: 3,
+    slots: 3,
+    speedBonusPct: 20,
+    doubleChancePct: 10,
+    requiredLevel: 14,
+    costCoins: 65000,
+    costGems: 0,
+    label: 'Xưởng chuyên nghiệp',
+  },
+  {
+    level: 4,
+    slots: 4,
+    speedBonusPct: 30,
+    doubleChancePct: 20,
+    requiredLevel: 20,
+    costCoins: 150000,
+    costGems: 30,
+    label: 'Nhà máy hiện đại',
+  },
+  {
+    level: 5,
+    slots: 5,
+    speedBonusPct: 45,
+    doubleChancePct: 35,
+    requiredLevel: 26,
+    costCoins: 350000,
+    costGems: 80,
+    label: 'Tổ hợp tối thượng',
+  },
+];
+
+export function getFactoryLevelConfig(level: number): FactoryLevelConfig {
+  const clamped = Math.min(5, Math.max(1, Math.floor(level || 1)));
+  return FACTORY_LEVELS_CONFIG.find(c => c.level === clamped) ?? FACTORY_LEVELS_CONFIG[0];
+}
+
+export function getRecipeStageDurations(
+  recipe: ProcessingRecipe,
+  totalSpeedBonusPct = 0
+): { prepDurationSec: number; cookDurationSec: number; basePrepSec: number; baseCookSec: number } {
+  const basePrepSec = Math.round(Math.min(30, Math.max(15, 13 + recipe.processTime * 0.18)));
+  const baseCookSec = Math.round(Math.min(90, Math.max(30, recipe.processTime)));
+  const mult = Math.max(0.45, 1 - totalSpeedBonusPct / 100);
+  return {
+    basePrepSec,
+    baseCookSec,
+    prepDurationSec: Math.max(10, Math.round(basePrepSec * mult)),
+    cookDurationSec: Math.max(20, Math.round(baseCookSec * mult)),
+  };
+}
 
 export const INITIAL_MISSIONS: Mission[] = [
   {
@@ -1180,120 +1296,7 @@ export const POND_DECOR_CONFIG: PondDecorConfig[] = [
 export const DOG_FEED_COST = 40;
 export const DOG_STEAL_PENALTY = 20;
 
-export const DOG_BREEDS: DogBreedConfig[] = [
-  {
-    id: 'yellow_dog',
-    name: 'Shiba Vàng',
-    icon: '🐕',
-    species: 'dog',
-    furColor: '#e9ad62',
-    bellyColor: '#fff6e5',
-    earColor: '#c9823c',
-    collarColor: '#e07a6d',
-    biteChance: 0.25,
-    upgradeCost: 0,
-    requiredLevel: 1,
-    description: 'Má phúng phính trắng hồng, đuôi cuộn tròn trên lưng siêu đáng yêu.'
-  },
-  {
-    id: 'corgi',
-    name: 'Corgi Mông To',
-    icon: '🐶',
-    species: 'dog',
-    furColor: '#e79e55',
-    bellyColor: '#fffaf0',
-    earColor: '#c27a39',
-    collarColor: '#7ea8be',
-    biteChance: 0.34,
-    upgradeCost: 800,
-    requiredLevel: 2,
-    description: 'Thân dài chân ngắn tũn, tai dựng to và mảng lông cam trắng ấm áp.'
-  },
-  {
-    id: 'poodle',
-    name: 'Poodle Nâu',
-    icon: '🐩',
-    species: 'dog',
-    furColor: '#c88d65',
-    bellyColor: '#f5e2cf',
-    earColor: '#9e6846',
-    collarColor: '#e8a2a8',
-    biteChance: 0.36,
-    upgradeCost: 1100,
-    requiredLevel: 2,
-    description: 'Chỏm lông xoăn bồng bềnh như mây, tai rủ xoăn tít và đuôi bông tròn.'
-  },
-  {
-    id: 'calico_cat',
-    name: 'Mèo Mướp Tam Thể',
-    icon: '🐱',
-    species: 'cat',
-    furColor: '#fff8ef',
-    bellyColor: '#fffdf9',
-    earColor: '#e59a54',
-    collarColor: '#e799a3',
-    biteChance: 0.40,
-    upgradeCost: 1400,
-    requiredLevel: 3,
-    description: 'Lông trắng điểm mảng cam - đen mềm mại, ria mép thanh và đuôi dài uyển chuyển.'
-  },
-  {
-    id: 'british_shorthair',
-    name: 'Mèo Anh Lông Ngắn',
-    icon: '🐈',
-    species: 'cat',
-    furColor: '#a6b1bc',
-    bellyColor: '#e4e8ec',
-    earColor: '#7e8a96',
-    collarColor: '#d9b26f',
-    biteChance: 0.42,
-    upgradeCost: 1700,
-    requiredLevel: 3,
-    description: 'Thân hình tròn mũm mĩm màu xám xanh, đôi mắt hổ phách to tròn dịu dàng.'
-  },
-  {
-    id: 'lop_bunny',
-    name: 'Thỏ Mini Tai Cụp',
-    icon: '🐰',
-    species: 'rabbit',
-    furColor: '#f4ece3',
-    bellyColor: '#fffaf5',
-    earColor: '#d9c5b4',
-    collarColor: '#a9c7a4',
-    biteChance: 0.38,
-    upgradeCost: 1900,
-    requiredLevel: 4,
-    description: 'Đôi tai dài cụp mềm ôm lấy má hồng, chiếc đuôi bông trắng tròn xoe.'
-  },
-  {
-    id: 'husky',
-    name: 'Husky Tuyết',
-    icon: '🐺',
-    species: 'wolf',
-    furColor: '#8d99a6',
-    bellyColor: '#fbfcfd',
-    earColor: '#56616d',
-    collarColor: '#7cb5c9',
-    biteChance: 0.50,
-    upgradeCost: 2200,
-    requiredLevel: 4,
-    description: 'Mặt nạ xám đen - trắng nổi bật, đôi mắt xanh băng tinh nghịch vui vẻ.'
-  },
-  {
-    id: 'shepherd',
-    name: 'Becgie Canh Gác',
-    icon: '🐕‍🦺',
-    species: 'dog',
-    furColor: '#c98e4c',
-    bellyColor: '#f2d3ad',
-    earColor: '#4c433e',
-    collarColor: '#7ca97c',
-    biteChance: 0.60,
-    upgradeCost: 4500,
-    requiredLevel: 6,
-    description: 'Tai dựng nhọn cao, mõm dài oai vệ với bộ lông vàng nâu yên ngựa đen.'
-  }
-];
+export const DOG_BREEDS: DogBreedConfig[] = LEGACY_DOG_BREEDS;
 
 export const PET_ITEMS_CONFIG: PetItemConfig[] = [
   {
@@ -2310,7 +2313,7 @@ export const FEEDS_CONFIG: Array<{
     packSize: 5,
     priceGems: 3,
     gemPackSize: 25,
-    description: 'Rắc xuống ao giúp đàn cá bơi tụ lại đớp mồi, no 12 phút & giảm 10% thời gian chờ!',
+    description: 'Rắc xuống ao giúp đàn cá bơi tụ lại đớp mồi thư giãn kèm bong bóng (tặng XP nhẹ, tối đa 5 lượt/ngày).',
   },
   {
     id: 'premium_bait',

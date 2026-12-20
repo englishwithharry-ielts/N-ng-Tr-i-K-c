@@ -5,6 +5,7 @@ export interface CropConfig {
   name: string;
   icon: string;
   imgUrl?: string;
+  imageUrl?: string;
   rarity?: Rarity;
   seedPrice: number;
   sellPrice: number;
@@ -18,6 +19,7 @@ export interface AnimalConfig {
   id: string;
   name: string;
   icon: string;
+  imageUrl?: string;
   rarity?: Rarity;
   buyPrice: number;
   produceName: string;
@@ -26,6 +28,7 @@ export interface AnimalConfig {
   productionTime: number; // in seconds
   xpReward: number;
   requiredLevel: number;
+  maxHarvests?: number;
   description: string;
 }
 
@@ -55,6 +58,8 @@ export interface FarmAnimal {
   fedAt: number | null;
   readyToCollect: boolean;
   readyAt: number | null;
+  harvestCount?: number;
+  maxHarvests?: number;
 }
 
 export interface InventoryItem {
@@ -182,6 +187,7 @@ export interface FishConfig {
   id: string;
   name: string;
   icon: string;
+  imageUrl?: string;
   rarity?: Rarity;
   waterCategory?: FishWaterCategory;
   bodyColor: string;
@@ -348,12 +354,36 @@ export interface ProcessingRecipe {
   description: string;
 }
 
+export type ProcessingJobStep =
+  | 'prep_game'
+  | 'prep_wait'
+  | 'cook_game'
+  | 'cook_wait'
+  | 'pack_ready';
+
+export interface FactoryLevelConfig {
+  level: 1 | 2 | 3 | 4 | 5;
+  slots: number;
+  speedBonusPct: number;
+  doubleChancePct: number;
+  requiredLevel: number;
+  costCoins: number;
+  costGems: number;
+  label: string;
+}
+
 export interface ActiveProcessingJob {
   id: string;
   recipeId: string;
+  slotIndex?: number;
   startedAt: number;
   readyAt: number;
   readyToCollect: boolean;
+  currentStep?: ProcessingJobStep;
+  stepEndTime?: number | null;
+  prepDurationSec?: number;
+  cookDurationSec?: number;
+  cookPerfect?: boolean;
 }
 
 export interface FriendFarmSnapshot {
@@ -461,6 +491,14 @@ export interface PetRoomDecorState {
 }
 
 export type PetMiniGameId = 'petting' | 'bath' | 'nail_trim';
+
+export type PetGrowthStage = 'baby' | 'teen' | 'adult';
+
+export interface PetProgressEntry {
+  petLevel: number;
+  petExp: number;
+  growthStage: PetGrowthStage;
+}
 
 // --- Multi-Room Adorable Home System ---
 export type HouseRoomId = 'living' | 'kitchen' | 'bedroom' | 'bathroom' | 'balcony';

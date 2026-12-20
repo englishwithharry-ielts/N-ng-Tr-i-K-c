@@ -592,6 +592,57 @@
   75% { transform: skewX(-1.5deg) translateX(-1px); }
 }
 
+@keyframes petEarTwitch {
+  0%, 84%, 100% { transform: rotate(0deg); }
+  88% { transform: rotate(-4deg); }
+  92% { transform: rotate(3deg); }
+}
+
+@keyframes petPawStep {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.2px); }
+}
+
+@keyframes animalHungryDroop {
+  0%, 100% { transform: translateY(0px) scaleY(0.96); }
+  50% { transform: translateY(1.2px) scaleY(0.93); }
+}
+
+@keyframes readyShimmer {
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+
+.animate-pet-ear {
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
+  animation: petEarTwitch 5.2s ease-in-out infinite;
+}
+
+.animate-pet-paw-l {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: petPawStep 1.6s ease-in-out infinite;
+}
+
+.animate-pet-paw-r {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: petPawStep 1.6s ease-in-out infinite -0.8s;
+}
+
+.animate-animal-hungry {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: animalHungryDroop 3.2s ease-in-out infinite;
+}
+
+.animate-ready-shimmer {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: readyShimmer 2.1s ease-in-out infinite;
+}
+
 @keyframes fairyGlow {
   0%, 100% { opacity: 0.72; }
   50% { opacity: 1; }

@@ -239,6 +239,8 @@ export default function App() {
             fishPond={state.fishPond}
             guardDog={state.guardDog}
             processingJob={state.processingJob}
+            factoryLevel={state.factoryLevel ?? 1}
+            factoryQueue={state.factoryQueue ?? []}
             inventory={state.inventory}
             playerLevel={state.profile.level}
             playerCoins={state.profile.coins}
@@ -448,20 +450,33 @@ export default function App() {
       {activeTab === 'dog' && (
         <GuardDogModal
           guardDog={state.guardDog}
+          ownedPets={state.ownedPets}
+          petProgress={state.petProgress ?? {}}
+          activePetId={state.activePetId}
+          petItems={state.petItems}
+          petHappiness={state.petHappiness}
           houseDecor={state.houseDecor}
           playerCoins={state.profile.coins}
           playerGems={state.profile.gems}
           playerLevel={state.profile.level}
-          feedInventory={state.feedInventory ?? {}}
           effectiveBiteChance={gameStore.getEffectivePetBiteChance()}
           petMiniGameRemaining={gameStore.getAllPetMiniGameRemaining()}
-          onFeedDog={() => gameStore.feedGuardDog()}
-          onFeedPetFromStock={foodId => gameStore.feedPetFromStock(foodId)}
-          onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
-          onBuyPetItem={itemId => gameStore.buyPetItem(itemId)}
-          onToggleAccessory={itemId => gameStore.togglePetAccessory(itemId)}
-          onCompleteMiniGame={gameId => gameStore.completePetMiniGame(gameId)}
-          onUpgradeDog={breedId => gameStore.upgradeGuardDog(breedId)}
+          onAdoptOrSelectPet={petId => gameStore.adoptOrSelectPet(petId)}
+          onBuyOrUseFood={(foodId, mode) =>
+            mode === 'use' ? gameStore.usePetFood(foodId) : gameStore.buyPetFood(foodId, true)
+          }
+          onBuyOrUseToy={(toyId, mode) =>
+            mode === 'use' ? gameStore.usePetToy(toyId) : gameStore.buyPetToy(toyId, true)
+          }
+          onBuyOrToggleAccessory={(accId, mode) =>
+            mode === 'toggle'
+              ? { ok: gameStore.togglePetAccessoryV2(accId) }
+              : gameStore.buyPetAccessory(accId)
+          }
+          onPetTap={() => gameStore.petInteractTap()}
+          onCompleteMiniGame={(gameId, difficulty, rank) =>
+            gameStore.completePetMiniGame(gameId, difficulty, rank)
+          }
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
         />
@@ -492,12 +507,18 @@ export default function App() {
 
       {activeTab === 'mill' && (
         <ProcessingMillModal
-          job={state.processingJob}
+          factoryLevel={state.factoryLevel ?? 1}
+          factoryQueue={state.factoryQueue ?? []}
           inventory={state.inventory}
           playerLevel={state.profile.level}
+          playerCoins={state.profile.coins}
+          playerGems={state.profile.gems}
           getIngredientCount={(itemType, itemId, name) => gameStore.getIngredientCount(itemType, itemId, name)}
+          onUpgradeFactory={() => gameStore.upgradeFactory()}
           onStartProcessing={recipeId => gameStore.startProcessing(recipeId)}
-          onCollectJob={sellImmediately => gameStore.collectProcessingJob(sellImmediately)}
+          onCompletePrep={jobId => gameStore.completeFactoryPrep(jobId)}
+          onCompleteCook={(jobId, perfect) => gameStore.completeFactoryCook(jobId, perfect)}
+          onCollectJobById={(jobId, sellImmediately) => gameStore.collectProcessingJobById(jobId, sellImmediately)}
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
         />

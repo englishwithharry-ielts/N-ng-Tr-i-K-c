@@ -1,5 +1,6 @@
 import React from 'react';
 import { FarmAnimal } from '../types/game';
+import { ANIMALS_CONFIG } from '../data/gameConfig';
 import { soundService } from '../services/sound';
 
 interface LivestockPenProps {
@@ -76,113 +77,230 @@ const ReadyProductIcon: React.FC<{ animalId: string }> = ({ animalId }) => {
   }
 };
 
-// Soft Digital Cartoon 2.5D SVG sprites for all farm animals (hue-matched soft outlines + volume highlights)
-const AnimalSprite: React.FC<{ animalId: string; flip?: boolean }> = ({ animalId, flip = false }) => {
+// Cozy Hay-Day / Adorable-Home 2.5D SVG sprites for all 12 farm animals with gradients & visible mood states
+const AnimalSprite: React.FC<{
+  animalId: string;
+  flip?: boolean;
+  hungry?: boolean;
+  ready?: boolean;
+}> = ({ animalId, flip = false, hungry = false, ready = false }) => {
   const dir = flip ? -1 : 1;
+
+  const eye = (cx: number, cy: number, r = 1.5, light = false) =>
+    hungry ? (
+      <path
+        d={`M${cx - 1.6} ${cy + 0.4} Q${cx} ${cy - 1.2} ${cx + 1.6} ${cy + 0.4}`}
+        stroke={light ? '#e2e8f0' : '#4a3529'}
+        strokeWidth="1.25"
+        fill="none"
+        strokeLinecap="round"
+      />
+    ) : (
+      <g>
+        <circle cx={cx} cy={cy} r={r} fill={light ? '#fef9c3' : '#2d1e14'} />
+        <circle cx={cx + r * 0.35} cy={cy - r * 0.35} r={r * 0.38} fill="#ffffff" />
+        <circle cx={cx - r * 0.25} cy={cy + r * 0.28} r={r * 0.18} fill="#ffffff" opacity="0.8" />
+      </g>
+    );
+
+  const readyAura = ready ? (
+    <g className="animate-ready-shimmer" pointerEvents="none">
+      <path d="M-16 -24 L-14.6 -28 L-13.2 -24 L-9.5 -22.6 L-13.2 -21.2 L-14.6 -17.5 L-16 -21.2 L-19.5 -22.6 Z" fill="#fef08a" stroke="#d97706" strokeWidth="0.6" />
+      <path d="M18 -14 L19 -17 L20 -14 L22.8 -13 L20 -12 L19 -9 L18 -12 L15.2 -13 Z" fill="#fde047" stroke="#ca8a04" strokeWidth="0.5" />
+    </g>
+  ) : null;
+
+  const imageUrl = ANIMALS_CONFIG.find(a => a.id === animalId)?.imageUrl;
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
+  if (imageUrl && !imgFailed) {
+    return (
+      <g transform={`scale(${dir}, 1)`}>
+        <image
+          href={imageUrl}
+          x={-24}
+          y={-38}
+          width={48}
+          height={42}
+          preserveAspectRatio="xMidYMax meet"
+          onError={() => setImgFailed(true)}
+        />
+        {readyAura}
+      </g>
+    );
+  }
+
   switch (animalId) {
     case 'chicken':
       return (
         <g transform={`scale(${dir}, 1)`}>
-          <path d="M-4 -1 V-6 M4 -1 V-6" stroke="#ea7325" strokeWidth="2.1" strokeLinecap="round" />
-          <path d="M-10 -14 C-18 -18 -16 -24 -10 -19" fill="#fef3c7" stroke="#b59467" strokeWidth="1.3" strokeLinejoin="round" />
-          <ellipse cx="0" cy="-12" rx="12" ry="9.5" fill="#fffdf5" stroke="#b59467" strokeWidth="1.5" />
-          <ellipse cx="-2" cy="-15.5" rx="7" ry="4" fill="#ffffff" opacity="0.7" />
-          <path d="M-6 -12 C-2 -16 5 -14 3 -8 C-1 -6 -5 -8 -6 -12 Z" fill="#f3e5ab" stroke="#bfa062" strokeWidth="1.2" />
-          <circle cx="8" cy="-20" r="7.2" fill="#fffdf5" stroke="#b59467" strokeWidth="1.4" />
-          <circle cx="6.2" cy="-22.8" r="2.6" fill="#ffffff" opacity="0.7" />
-          <path d="M5 -27 C5 -31 9 -32 10 -28 C12 -31 15 -28 12 -24" fill="#ef5350" stroke="#b53430" strokeWidth="1.2" strokeLinejoin="round" />
-          <polygon points="14,-21 20,-19 14,-17" fill="#fb923c" stroke="#c45c1a" strokeWidth="1.1" strokeLinejoin="round" />
-          <circle cx="10.5" cy="-21" r="1.4" fill="#2d1e14" />
-          <circle cx="11" cy="-21.4" r="0.45" fill="#ffffff" />
+          <path d="M-4 -1 V-6 M4 -1 V-6 M-6.5 0 H-2 M2 0 H6.5" stroke="#d97706" strokeWidth="1.9" strokeLinecap="round" />
+          <path d="M-10 -14 C-19 -19 -17 -26 -10 -20 C-13 -24 -7 -26 -6 -17" fill="url(#lpCreamGrad)" stroke="#b59467" strokeWidth="1.2" strokeLinejoin="round" />
+          <ellipse cx="0" cy="-12" rx="12.5" ry="9.8" fill="url(#lpCreamGrad)" stroke="#b59467" strokeWidth="1.4" />
+          <ellipse cx="-2" cy="-15.8" rx="7.5" ry="4" fill="#ffffff" opacity="0.65" />
+          {/* Layered wing */}
+          <path d="M-7 -12 C-2 -17 6 -14 3.5 -7.5 C-1 -5 -6 -7.5 -7 -12 Z" fill="url(#lpGoldWingGrad)" stroke="#b5893e" strokeWidth="1.1" strokeLinejoin="round" />
+          <path d="M-4 -10 Q0 -12 2 -9" stroke="#d9a653" strokeWidth="0.9" fill="none" strokeLinecap="round" />
+          <circle cx="8" cy="-20.5" r="7.4" fill="url(#lpCreamGrad)" stroke="#b59467" strokeWidth="1.35" />
+          <circle cx="6" cy="-23.5" r="2.7" fill="#ffffff" opacity="0.68" />
+          <path d="M5 -27 C5 -32 9 -33 10 -28.5 C12 -32 15.5 -28.5 12 -24" fill="url(#lpCombGrad)" stroke="#a8322d" strokeWidth="1.1" strokeLinejoin="round" />
+          <ellipse cx="12.8" cy="-16.5" rx="1.7" ry="2.2" fill="#ef4444" stroke="#a8322d" strokeWidth="0.7" />
+          <polygon points="14,-21.5 20.5,-19.2 14,-17" fill="#fb923c" stroke="#c45c1a" strokeWidth="1" strokeLinejoin="round" />
+          <ellipse cx="10" cy="-18" rx="2.1" ry="1.2" fill="#fda4af" opacity="0.58" />
+          {eye(10.5, -21.2, 1.5)}
+          {readyAura}
         </g>
       );
     case 'bantam':
       return (
-        <g transform={`scale(${dir * 0.92}, 0.92)`}>
-          <path d="M-3 -1 V-6 M4 -1 V-6" stroke="#cc7b29" strokeWidth="2" strokeLinecap="round" />
-          <path d="M-8 -13 C-19 -20 -20 -30 -10 -24 C-14 -28 -6 -32 -4 -20" fill="#2c3e50" stroke="#1f2d3a" strokeWidth="1.3" strokeLinejoin="round" />
-          <ellipse cx="0" cy="-12" rx="10.5" ry="8.5" fill="#e69138" stroke="#99561a" strokeWidth="1.5" />
-          <ellipse cx="-2" cy="-15" rx="6" ry="3.2" fill="#ffd98a" opacity="0.5" />
-          <path d="M-5 -12 C-1 -16 5 -14 3 -8 C-1 -6 -4 -8 -5 -12 Z" fill="#facc15" stroke="#b58316" strokeWidth="1.1" />
-          <circle cx="7.5" cy="-20" r="6.8" fill="#fbbf24" stroke="#a66e14" strokeWidth="1.4" />
-          <path d="M4 -26 C4 -31 8 -32 9.5 -27 C11.5 -31 14 -27 11 -23" fill="#e53935" stroke="#a82825" strokeWidth="1.2" strokeLinejoin="round" />
-          <polygon points="13.5,-21 19.5,-19 13.5,-17" fill="#f97316" stroke="#b84a10" strokeWidth="1.1" strokeLinejoin="round" />
-          <circle cx="10" cy="-21" r="1.4" fill="#2d1e14" />
-          <circle cx="10.5" cy="-21.4" r="0.45" fill="#ffffff" />
+        <g transform={`scale(${dir * 0.94}, 0.94)`}>
+          <path d="M-3 -1 V-6 M4 -1 V-6" stroke="#c26f1d" strokeWidth="1.9" strokeLinecap="round" />
+          <path d="M-8 -13 C-20 -21 -21 -32 -10 -24 C-15 -29 -6 -34 -3.5 -20" fill="url(#lpTealTail)" stroke="#1e293b" strokeWidth="1.2" strokeLinejoin="round" />
+          <ellipse cx="0" cy="-12" rx="10.8" ry="8.8" fill="url(#lpBantamGrad)" stroke="#99561a" strokeWidth="1.4" />
+          <path d="M-5 -12 C-1 -16 5.5 -14 3.5 -7.5 C-1 -5.5 -4.5 -7.5 -5 -12 Z" fill="#facc15" stroke="#a87611" strokeWidth="1" />
+          <circle cx="7.5" cy="-20" r="7" fill="url(#lpBantamGrad)" stroke="#99561a" strokeWidth="1.3" />
+          <path d="M4 -26 C4 -32 8 -33 9.5 -27.5 C11.5 -32 14.5 -27.5 11 -23" fill="url(#lpCombGrad)" stroke="#a82825" strokeWidth="1.1" strokeLinejoin="round" />
+          <polygon points="13.5,-21 20,-19 13.5,-17" fill="#f97316" stroke="#b84a10" strokeWidth="1" strokeLinejoin="round" />
+          {eye(10, -21, 1.45)}
+          {readyAura}
+        </g>
+      );
+    case 'black_chicken':
+      return (
+        <g transform={`scale(${dir}, 1)`}>
+          <path d="M-4 -1 V-6 M4 -1 V-6" stroke="#475569" strokeWidth="1.9" strokeLinecap="round" />
+          <path d="M-10 -14 C-18 -20 -18 -28 -10 -21" fill="#334155" stroke="#1e293b" strokeWidth="1.2" strokeLinejoin="round" />
+          <ellipse cx="0" cy="-12" rx="12" ry="9.5" fill="url(#lpSilkieGrad)" stroke="#1e293b" strokeWidth="1.4" />
+          <ellipse cx="-2" cy="-16" rx="7" ry="3.2" fill="#94a3b8" opacity="0.35" />
+          <path d="M-6 -12 C-2 -16 5 -14 3 -8 C-1 -6 -5 -8 -6 -12 Z" fill="#475569" stroke="#1e293b" strokeWidth="1" />
+          <circle cx="8" cy="-20" r="7.2" fill="url(#lpSilkieGrad)" stroke="#1e293b" strokeWidth="1.3" />
+          <path d="M5 -26 C5 -31 9 -32 10 -27 C12 -30 14 -27 12 -24" fill="#64748b" stroke="#1e293b" strokeWidth="1" />
+          <polygon points="14,-21 19.5,-19 14,-17" fill="#94a3b8" stroke="#334155" strokeWidth="1" strokeLinejoin="round" />
+          {eye(10.5, -21, 1.4, true)}
+          {readyAura}
         </g>
       );
     case 'duck':
+    case 'goose': {
+      const isGoose = animalId === 'goose';
       return (
-        <g transform={`scale(${dir}, 1)`}>
-          <path d="M-4 -1 V-5 M4 -1 V-5" stroke="#ea7325" strokeWidth="2.1" strokeLinecap="round" />
-          <ellipse cx="-1" cy="-11" rx="13" ry="8.5" fill="#fef9c3" stroke="#c4a65a" strokeWidth="1.5" />
-          <ellipse cx="-3" cy="-14.5" rx="7.5" ry="3.5" fill="#fffdf0" opacity="0.8" />
-          <path d="M-7 -12 C-1 -15 6 -13 4 -8 C0 -6 -6 -8 -7 -12 Z" fill="#fde047" stroke="#c4a321" strokeWidth="1.1" />
-          <circle cx="9" cy="-19" r="7" fill="#fef9c3" stroke="#c4a65a" strokeWidth="1.4" />
-          <ellipse cx="17" cy="-18" rx="5.2" ry="2.8" fill="#fb923c" stroke="#c45c1a" strokeWidth="1.2" />
-          <circle cx="11" cy="-20.5" r="1.4" fill="#2d1e14" />
-          <circle cx="11.4" cy="-21" r="0.45" fill="#ffffff" />
+        <g transform={`scale(${dir * (isGoose ? 1.06 : 1)}, ${isGoose ? 1.06 : 1})`}>
+          <path d="M-4 -1 V-5 M4 -1 V-5 M-6.5 0 H-1.5 M1.5 0 H6.5" stroke="#e57322" strokeWidth="1.9" strokeLinecap="round" />
+          <ellipse cx="-1" cy="-11" rx="13.2" ry="8.8" fill={isGoose ? 'url(#lpCreamGrad)' : 'url(#lpDuckGrad)'} stroke={isGoose ? '#b8a99a' : '#b8963c'} strokeWidth="1.4" />
+          <ellipse cx="-3" cy="-14.8" rx="7.5" ry="3.5" fill="#fffdf5" opacity="0.72" />
+          <path d="M-7 -12 C-1 -16 6.5 -13.5 4.5 -7.5 C0 -5.5 -6 -7.5 -7 -12 Z" fill={isGoose ? '#e2e8f0' : '#fde047'} stroke={isGoose ? '#94a3b8' : '#b8921c'} strokeWidth="1.1" />
+          {isGoose && <rect x="5" y="-23" width="6.5" height="12" rx="3" fill="url(#lpCreamGrad)" stroke="#b8a99a" strokeWidth="1.2" />}
+          <circle cx={isGoose ? 8.5 : 9} cy={isGoose ? -23.5 : -19.5} r="7" fill={isGoose ? 'url(#lpCreamGrad)' : 'url(#lpDuckGrad)'} stroke={isGoose ? '#b8a99a' : '#b8963c'} strokeWidth="1.3" />
+          <ellipse cx={isGoose ? 16.5 : 17} cy={isGoose ? -22.5 : -18} rx="5.5" ry="2.8" fill="#fb923c" stroke="#c45c1a" strokeWidth="1.1" />
+          <ellipse cx="10.5" cy={isGoose ? -20.5 : -16.8} rx="2" ry="1.1" fill="#fda4af" opacity="0.55" />
+          {eye(isGoose ? 10.5 : 11, isGoose ? -24.5 : -20.8, 1.45)}
+          {readyAura}
         </g>
       );
+    }
     case 'rabbit':
+    case 'lop_rabbit': {
+      const isLop = animalId === 'lop_rabbit';
       return (
         <g transform={`scale(${dir}, 1)`}>
-          <ellipse cx="4" cy="-31" rx="3" ry="8.5" fill="#ffffff" stroke="#b89da2" strokeWidth="1.3" transform="rotate(-12 4 -31)" />
-          <ellipse cx="9" cy="-31" rx="3" ry="8.5" fill="#ffffff" stroke="#b89da2" strokeWidth="1.3" transform="rotate(8 9 -31)" />
-          <ellipse cx="9" cy="-31" rx="1.4" ry="5.5" fill="#fda4af" transform="rotate(8 9 -31)" />
-          <circle cx="-11" cy="-9" r="4.5" fill="#ffffff" stroke="#b89da2" strokeWidth="1.3" />
-          <ellipse cx="-1" cy="-10" rx="10.5" ry="9" fill="#ffffff" stroke="#b89da2" strokeWidth="1.4" />
-          <ellipse cx="-3" cy="-13" rx="6" ry="3.4" fill="#fff5f7" opacity="0.9" />
-          <circle cx="7" cy="-19" r="7.5" fill="#ffffff" stroke="#b89da2" strokeWidth="1.4" />
-          <circle cx="10" cy="-20" r="1.3" fill="#2d1e14" />
-          <circle cx="10.4" cy="-20.4" r="0.4" fill="#ffffff" />
-          <circle cx="14" cy="-17.5" r="1.5" fill="#fb7185" />
+          {isLop ? (
+            <>
+              <ellipse cx="3" cy="-16" rx="3.4" ry="8.5" fill="url(#lpCreamGrad)" stroke="#b89da2" strokeWidth="1.2" transform="rotate(24 3 -16)" />
+              <ellipse cx="12" cy="-16" rx="3.4" ry="8.5" fill="url(#lpCreamGrad)" stroke="#b89da2" strokeWidth="1.2" transform="rotate(-22 12 -16)" />
+            </>
+          ) : (
+            <>
+              <ellipse cx="4" cy="-31" rx="3.2" ry="8.8" fill="url(#lpCreamGrad)" stroke="#b89da2" strokeWidth="1.2" transform="rotate(-12 4 -31)" />
+              <ellipse cx="9" cy="-31" rx="3.2" ry="8.8" fill="url(#lpCreamGrad)" stroke="#b89da2" strokeWidth="1.2" transform="rotate(8 9 -31)" />
+              <ellipse cx="9" cy="-31" rx="1.4" ry="5.5" fill="#fda4af" transform="rotate(8 9 -31)" />
+            </>
+          )}
+          <circle cx="-11.5" cy="-9" r="4.6" fill="#fffdf9" stroke="#b89da2" strokeWidth="1.2" />
+          <ellipse cx="-1" cy="-10" rx="10.8" ry="9.2" fill="url(#lpCreamGrad)" stroke="#b89da2" strokeWidth="1.35" />
+          <ellipse cx="-3" cy="-13.5" rx="6" ry="3.4" fill="#ffffff" opacity="0.82" />
+          <circle cx="7" cy="-19.5" r="7.8" fill="url(#lpCreamGrad)" stroke="#b89da2" strokeWidth="1.35" />
+          <ellipse cx="11" cy="-16.5" rx="2.2" ry="1.2" fill="#fda4af" opacity="0.65" />
+          <circle cx="14.2" cy="-17.8" r="1.5" fill="#fb7185" />
+          {eye(10, -20.5, 1.4)}
+          {readyAura}
         </g>
       );
+    }
     case 'pig':
+    case 'mini_boar': {
+      const isBoar = animalId === 'mini_boar';
       return (
         <g transform={`scale(${dir}, 1)`}>
-          <path d="M-8 -1 V-6 M-2 -1 V-6 M5 -1 V-6 M9 -1 V-6" stroke="#d46a94" strokeWidth="2.4" strokeLinecap="round" />
-          <ellipse cx="-1" cy="-12" rx="14.5" ry="10.5" fill="#fbcfe8" stroke="#c07394" strokeWidth="1.5" />
-          <ellipse cx="-3" cy="-16.5" rx="8.5" ry="4" fill="#fff0f7" opacity="0.7" />
-          <circle cx="10" cy="-16" r="8.2" fill="#fbcfe8" stroke="#c07394" strokeWidth="1.4" />
-          <ellipse cx="16.5" cy="-14.5" rx="4.4" ry="3.2" fill="#f472b6" stroke="#b84a7c" strokeWidth="1.2" />
-          <circle cx="15.3" cy="-14.6" r="0.8" fill="#6b2144" />
-          <circle cx="17.7" cy="-14.6" r="0.8" fill="#6b2144" />
-          <circle cx="12" cy="-18.5" r="1.3" fill="#2d1e14" />
-          <circle cx="12.4" cy="-19" r="0.4" fill="#ffffff" />
+          <path d="M-8 -1 V-6 M-2 -1 V-6 M5 -1 V-6 M9 -1 V-6" stroke={isBoar ? '#6b4c35' : '#c9628b'} strokeWidth="2.4" strokeLinecap="round" />
+          {/* Curly tail */}
+          <path d="M-15 -14 C-20 -18 -19 -23 -15 -21" stroke={isBoar ? '#785a43' : '#d46a94'} strokeWidth="1.7" fill="none" strokeLinecap="round" />
+          <ellipse cx="-1" cy="-12" rx="14.8" ry="10.8" fill={isBoar ? 'url(#lpBoarGrad)' : 'url(#lpPigGrad)'} stroke={isBoar ? '#63432d' : '#b86888'} strokeWidth="1.45" />
+          <ellipse cx="-3" cy="-17" rx="8.5" ry="4" fill="#ffffff" opacity="0.38" />
+          {/* Cute ears */}
+          <ellipse cx="6.5" cy="-23.5" rx="3.2" ry="4.5" fill={isBoar ? '#7a573d' : '#f9a8d4'} stroke={isBoar ? '#63432d' : '#b86888'} strokeWidth="1" transform="rotate(-18 6.5 -23.5)" />
+          <circle cx="10" cy="-16.5" r="8.5" fill={isBoar ? 'url(#lpBoarGrad)' : 'url(#lpPigGrad)'} stroke={isBoar ? '#63432d' : '#b86888'} strokeWidth="1.35" />
+          {/* Glossy snout */}
+          <ellipse cx="16.8" cy="-14.5" rx="4.6" ry="3.3" fill={isBoar ? '#a37b5c' : '#f472b6'} stroke={isBoar ? '#5c3c27' : '#a63e6c'} strokeWidth="1.1" />
+          <ellipse cx="15.8" cy="-15.8" rx="1.5" ry="0.7" fill="#ffffff" opacity="0.55" />
+          <circle cx="15.5" cy="-14.5" r="0.8" fill="#5c213a" />
+          <circle cx="18" cy="-14.5" r="0.8" fill="#5c213a" />
+          <ellipse cx="12.5" cy="-15" rx="2.1" ry="1.1" fill="#fb7185" opacity="0.48" />
+          {eye(12.2, -18.8, 1.45)}
+          {readyAura}
         </g>
       );
+    }
     case 'sheep':
       return (
         <g transform={`scale(${dir}, 1)`}>
-          <path d="M-7 -1 V-7 M-1 -1 V-7 M5 -1 V-7 M9 -1 V-7" stroke="#6b635b" strokeWidth="2.6" strokeLinecap="round" />
-          <circle cx="-7" cy="-14" r="8.5" fill="#fffdf9" stroke="#bfb4a4" strokeWidth="1.4" />
-          <circle cx="2" cy="-16" r="9.5" fill="#fffdf9" stroke="#bfb4a4" strokeWidth="1.4" />
-          <circle cx="0" cy="-12" r="9" fill="#fffdf9" />
-          <ellipse cx="-1" cy="-19" rx="6" ry="3.2" fill="#ffffff" opacity="0.85" />
-          <ellipse cx="11.5" cy="-16" rx="6.2" ry="7" fill="#5a5048" stroke="#3b332d" strokeWidth="1.3" />
-          <circle cx="13.5" cy="-17.5" r="1.3" fill="#ffffff" />
-          <circle cx="7" cy="-21" r="4.5" fill="#fffdf9" stroke="#bfb4a4" strokeWidth="1.2" />
+          <path d="M-7 -1 V-7 M-1 -1 V-7 M5 -1 V-7 M9 -1 V-7" stroke="#5e554e" strokeWidth="2.6" strokeLinecap="round" />
+          {/* Multi-layered fluffy wool clouds */}
+          <circle cx="-9" cy="-12" r="7.5" fill="url(#lpWoolGrad)" stroke="#bcb0a0" strokeWidth="1.2" />
+          <circle cx="-6" cy="-18" r="8.2" fill="url(#lpWoolGrad)" stroke="#bcb0a0" strokeWidth="1.2" />
+          <circle cx="3" cy="-19" r="8.8" fill="url(#lpWoolGrad)" stroke="#bcb0a0" strokeWidth="1.2" />
+          <circle cx="8" cy="-12" r="7.6" fill="url(#lpWoolGrad)" stroke="#bcb0a0" strokeWidth="1.2" />
+          <circle cx="0" cy="-13" r="9.8" fill="url(#lpWoolGrad)" />
+          <ellipse cx="-2" cy="-21.5" rx="6.5" ry="3.2" fill="#ffffff" opacity="0.82" />
+          {/* Cute dark face & ear */}
+          <ellipse cx="11.8" cy="-16" rx="6.4" ry="7.2" fill="url(#lpSheepFace)" stroke="#38302b" strokeWidth="1.2" />
+          <ellipse cx="7.5" cy="-18.5" rx="3.5" ry="1.8" fill="#4a413a" stroke="#38302b" strokeWidth="1" transform="rotate(-24 7.5 -18.5)" />
+          <ellipse cx="13.5" cy="-13.5" rx="1.6" ry="0.9" fill="#f9a8d4" opacity="0.45" />
+          {eye(13.6, -17.6, 1.35, true)}
+          <circle cx="7" cy="-21.5" r="4.6" fill="url(#lpWoolGrad)" stroke="#bcb0a0" strokeWidth="1.1" />
+          {readyAura}
         </g>
       );
     case 'cow':
+    case 'golden_cow': {
+      const isGold = animalId === 'golden_cow';
       return (
         <g transform={`scale(${dir}, 1)`}>
-          <path d="M-10 -1 V-8 M-3 -1 V-8 M6 -1 V-8 M11 -1 V-8" stroke="#57534e" strokeWidth="3" strokeLinecap="round" />
-          <ellipse cx="0" cy="-15" rx="17" ry="11.5" fill="#ffffff" stroke="#a69f96" strokeWidth="1.5" />
-          <ellipse cx="-4" cy="-20.5" rx="9" ry="3.5" fill="#ffffff" opacity="0.9" />
-          <ellipse cx="-6" cy="-18" rx="5.5" ry="4" fill="#44403c" opacity="0.88" />
-          <ellipse cx="3" cy="-11" rx="4.5" ry="3.2" fill="#44403c" opacity="0.88" />
-          <rect x="8" y="-29" width="14" height="15" rx="5.2" fill="#ffffff" stroke="#a69f96" strokeWidth="1.4" />
-          <path d="M10 -29 L7 -34 M19 -29 L22 -34" stroke="#facc15" strokeWidth="2.4" strokeLinecap="round" />
-          <ellipse cx="16.5" cy="-18" rx="5.8" ry="3.8" fill="#fbcfe8" stroke="#c07394" strokeWidth="1.2" />
-          <circle cx="13" cy="-23.5" r="1.4" fill="#2d1e14" />
-          <circle cx="19" cy="-23.5" r="1.4" fill="#2d1e14" />
+          <path d="M-10 -1 V-8 M-3 -1 V-8 M6 -1 V-8 M11 -1 V-8" stroke={isGold ? '#a16207' : '#57534e'} strokeWidth="2.9" strokeLinecap="round" />
+          <ellipse cx="0" cy="-15" rx="17.2" ry="11.8" fill={isGold ? 'url(#lpGoldCowGrad)' : 'url(#lpCreamGrad)'} stroke={isGold ? '#b45309' : '#9c948b'} strokeWidth="1.45" />
+          <ellipse cx="-4" cy="-20.8" rx="9" ry="3.5" fill="#ffffff" opacity="0.65" />
+          <ellipse cx="-6.5" cy="-18" rx="5.6" ry="4" fill={isGold ? '#d97706' : '#44403c'} opacity="0.88" />
+          <ellipse cx="3" cy="-11" rx="4.6" ry="3.2" fill={isGold ? '#d97706' : '#44403c'} opacity="0.86" />
+          {/* Head & glossy horns */}
+          <rect x="8" y="-29" width="14.5" height="15.2" rx="5.5" fill={isGold ? 'url(#lpGoldCowGrad)' : 'url(#lpCreamGrad)'} stroke={isGold ? '#b45309' : '#9c948b'} strokeWidth="1.35" />
+          <path d="M10.2 -29 L7 -34.5 M19.2 -29 L22.5 -34.5" stroke="#facc15" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M10 -29 L7.4 -33.5" stroke="#fef9c3" strokeWidth="0.9" strokeLinecap="round" />
+          {/* Glossy rosy muzzle */}
+          <ellipse cx="16.5" cy="-18" rx="6" ry="4" fill="url(#lpPigGrad)" stroke="#b86888" strokeWidth="1.1" />
+          <ellipse cx="14.8" cy="-19.5" rx="2" ry="0.9" fill="#ffffff" opacity="0.6" />
+          <circle cx="14.7" cy="-17.8" r="0.75" fill="#6b2144" />
+          <circle cx="18.2" cy="-17.8" r="0.75" fill="#6b2144" />
+          {eye(13, -23.5, 1.45)}
+          {eye(19, -23.5, 1.45)}
+          {readyAura}
         </g>
       );
+    }
     default:
-      return <circle cx="0" cy="-12" r="10" fill="#fde047" stroke="#c49421" strokeWidth="1.5" />;
+      return <circle cx="0" cy="-12" r="10" fill="url(#lpGoldWingGrad)" stroke="#c49421" strokeWidth="1.4" />;
   }
 };
 
@@ -278,6 +396,64 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
           <stop offset="0%" stopColor="#a66935" />
           <stop offset="100%" stopColor="#824d23" />
         </linearGradient>
+        {/* Cozy Animal Gradients */}
+        <radialGradient id="lpCreamGrad" cx="38%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="68%" stopColor="#fff7e8" />
+          <stop offset="100%" stopColor="#eadbc4" />
+        </radialGradient>
+        <radialGradient id="lpWoolGrad" cx="35%" cy="25%" r="75%">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="62%" stopColor="#fdfaf3" />
+          <stop offset="100%" stopColor="#e3d8c8" />
+        </radialGradient>
+        <radialGradient id="lpSheepFace" cx="40%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#70655c" />
+          <stop offset="100%" stopColor="#443c36" />
+        </radialGradient>
+        <linearGradient id="lpGoldWingGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fef08a" />
+          <stop offset="100%" stopColor="#e5b85c" />
+        </linearGradient>
+        <linearGradient id="lpCombGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fb7185" />
+          <stop offset="100%" stopColor="#dc2626" />
+        </linearGradient>
+        <radialGradient id="lpBantamGrad" cx="38%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#fcd34d" />
+          <stop offset="60%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#c2691e" />
+        </radialGradient>
+        <linearGradient id="lpTealTail" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#475569" />
+          <stop offset="55%" stopColor="#0f766e" />
+          <stop offset="100%" stopColor="#1e293b" />
+        </linearGradient>
+        <radialGradient id="lpSilkieGrad" cx="38%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#64748b" />
+          <stop offset="55%" stopColor="#3f3b4a" />
+          <stop offset="100%" stopColor="#26232e" />
+        </radialGradient>
+        <radialGradient id="lpDuckGrad" cx="40%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#fffef0" />
+          <stop offset="68%" stopColor="#fef08a" />
+          <stop offset="100%" stopColor="#eab308" />
+        </radialGradient>
+        <radialGradient id="lpPigGrad" cx="38%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#ffe4f1" />
+          <stop offset="55%" stopColor="#fbcfe8" />
+          <stop offset="100%" stopColor="#e89cc0" />
+        </radialGradient>
+        <radialGradient id="lpBoarGrad" cx="38%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#c69c78" />
+          <stop offset="60%" stopColor="#9c6e4b" />
+          <stop offset="100%" stopColor="#6b482e" />
+        </radialGradient>
+        <radialGradient id="lpGoldCowGrad" cx="38%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#fef9c3" />
+          <stop offset="55%" stopColor="#fde047" />
+          <stop offset="100%" stopColor="#d99f26" />
+        </radialGradient>
       </defs>
 
       {/* Soft contact shadow under pen pad */}
@@ -375,32 +551,40 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
         <ellipse cx="-3" cy="-6" rx="3.5" ry="1.2" fill="#e0f2fe" opacity="0.9" />
       </g>
 
-      {/* Live Animals */}
-      {visibleAnimals.map(({ animal, idx, x, y, flip }) => (
-        <g key={animal.id} transform={`translate(${x}, ${y})`}>
-          <ellipse cx="0" cy="2" rx="14" ry="5.5" fill="rgba(48,32,12,0.22)" />
-          <g
-            className="animate-animal-idle"
-            style={{
-              animationDelay: `${(idx * -0.9).toFixed(1)}s`,
-              animationDuration: `${3.6 + (idx % 3) * 0.7}s`,
-            }}
-          >
-            <AnimalSprite animalId={animal.animalId} flip={flip} />
+      {/* Live Animals with visible hungry / fed / ready mood states */}
+      {visibleAnimals.map(({ animal, idx, x, y, flip }) => {
+        const isHungry = !animal.fed && !animal.readyToCollect;
+        return (
+          <g key={animal.id} transform={`translate(${x}, ${y})`}>
+            <ellipse cx="0" cy="2" rx="14.5" ry="5.5" fill="rgba(48,32,12,0.24)" />
+            <g
+              className={isHungry ? 'animate-animal-hungry' : 'animate-animal-idle'}
+              style={{
+                animationDelay: `${(idx * -0.9).toFixed(1)}s`,
+                animationDuration: isHungry ? '3.4s' : `${3.4 + (idx % 3) * 0.65}s`,
+              }}
+            >
+              <AnimalSprite
+                animalId={animal.animalId}
+                flip={flip}
+                hungry={isHungry}
+                ready={animal.readyToCollect}
+              />
 
-            {/* Compact floating product bubble */}
-            {animal.readyToCollect && (
-              <g transform="translate(0, -42)" className="animate-water-bob">
-                <circle cx="0" cy="0" r="11" fill="#fffdf5" stroke="#d99726" strokeWidth="1.8" />
-                <polygon points="-3.5,9.5 0,14 3.5,9.5" fill="#fffdf5" stroke="#d99726" strokeWidth="1.4" strokeLinejoin="round" />
-                <g transform="translate(0, -0.4)">
-                  <ReadyProductIcon animalId={animal.animalId} />
+              {/* Compact floating product bubble */}
+              {animal.readyToCollect && (
+                <g transform="translate(0, -42)" className="animate-water-bob">
+                  <circle cx="0" cy="0" r="11" fill="#fffdf5" stroke="#d99726" strokeWidth="1.8" />
+                  <polygon points="-3.5,9.5 0,14 3.5,9.5" fill="#fffdf5" stroke="#d99726" strokeWidth="1.4" strokeLinejoin="round" />
+                  <g transform="translate(0, -0.4)">
+                    <ReadyProductIcon animalId={animal.animalId} />
+                  </g>
                 </g>
-              </g>
-            )}
+              )}
+            </g>
           </g>
-        </g>
-      ))}
+        );
+      })}
 
       {/* Short front flank fence rails */}
       <PenRail x1={left.x} y1={left.y} x2={frontLeftMid.x - 16} y2={frontLeftMid.y - 8} />

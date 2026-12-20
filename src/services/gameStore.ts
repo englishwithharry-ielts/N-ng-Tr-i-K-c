@@ -1,9 +1,30 @@
-import { UserProfile, SoilPlot, FarmAnimal, InventoryItem, Friend, MarketListing, Mission, Achievement, CareEventType, PondFish, PondDecorState, PondDecorId, FishingStats, FishingCatchResult, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemPayload, FarmLogEntry, ActiveTab } from '../types/game';
-import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, ORDER_CUSTOMERS, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS } from '../data/gameConfig';
+import { UserProfile, SoilPlot, FarmAnimal, InventoryItem, Friend, MarketListing, Mission, Achievement, CareEventType, PondFish, PondDecorState, PondDecorId, FishingStats, FishingCatchResult, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, PetProgressEntry, PetGrowthStage, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemPayload, FarmLogEntry, ActiveTab } from '../types/game';
+import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, ORDER_CUSTOMERS, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS, getAnimalMaxHarvests, calculateAnimalSellPrice, FACTORY_LEVELS_CONFIG, getFactoryLevelConfig, getRecipeStageDurations } from '../data/gameConfig';
 import { HOUSE_FURNITURE_CONFIG, HOUSE_ROOMS_CONFIG, createDefaultHouseDecorState } from '../data/houseDecorConfig';
 import { FORAGE_SPOTS } from '../data/openWorldConfig';
 import { DEFAULT_AVATAR_CONFIG, normalizeAvatarConfig } from '../data/avatarConfig';
 import { DEFAULT_EQUIPPED_OUTFIT, FASHION_CATEGORIES, STARTER_OWNED_OUTFITS, getFashionItem, normalizeEquippedOutfit } from '../data/fashionConfig';
+import {
+  PET_SPECIES_CONFIG,
+  PET_ACCESSORIES_CONFIG,
+  PetSpeciesConfig,
+  PetItemsState,
+  PetSkillStat,
+  PetMiniGameDifficulty,
+  PetMiniGameRank,
+  getPetSpecies,
+  getPetFood,
+  getPetToy,
+  getPetAccessory,
+  isFoodFavoriteForPet,
+  isToyFavoriteForPet,
+  isAccessoryFavoriteForPet,
+  createDefaultPetItemsState,
+  createDefaultPetProgress,
+  getPetExpForNextLevel,
+  getPetGrowthStage,
+  getPetSkillMultiplier,
+} from '../data/petsConfig';
 import { createInitialFriendFarms } from '../data/friendFarms';
 import {
   createDefaultSampleMailbox,
@@ -55,8 +76,19 @@ export interface GameState {
   pondCapacity: number; // 6 | 8 | 10 | 12
   pondDecor: PondDecorState;
   fishingStats: FishingStats;
+  pondFeedDate?: string | null;
+  pondFeedCount?: number;
   guardDog: GuardDogState;
+  ownedPets: string[];
+  petProgress: Record<string, PetProgressEntry>;
+  petTapDate: string | null;
+  petTapCount: number;
+  activePetId: string;
+  petItems: PetItemsState;
+  petHappiness: number; // 0..100
   processingJob: ActiveProcessingJob | null;
+  factoryLevel: number;
+  factoryQueue: ActiveProcessingJob[];
   friendFarms: Record<string, FriendFarmSnapshot>;
   inventory: InventoryItem[];
   feedInventory: Record<string, number>;
@@ -131,9 +163,9 @@ function createPlot(id: number): SoilPlot {
 const DEFAULT_PLOTS: SoilPlot[] = Array.from({ length: TOTAL_PLOTS }, (_, i) => createPlot(i + 1));
 
 const DEFAULT_ANIMALS: FarmAnimal[] = [
-  { id: 'a_1', animalId: 'chicken', name: 'Gà Mái Vàng', fed: true, fedAt: Date.now() - 60000, readyToCollect: true, readyAt: Date.now() },
-  { id: 'a_2', animalId: 'chicken', name: 'Gà Sơ Mi', fed: false, fedAt: null, readyToCollect: false, readyAt: null },
-  { id: 'a_3', animalId: 'duck', name: 'Vịt Bầu', fed: true, fedAt: Date.now() - 120000, readyToCollect: true, readyAt: Date.now() },
+  { id: 'a_1', animalId: 'chicken', name: 'Gà Mái Vàng', fed: true, fedAt: Date.now() - 60000, readyToCollect: true, readyAt: Date.now(), harvestCount: 0, maxHarvests: 6 },
+  { id: 'a_2', animalId: 'chicken', name: 'Gà Sơ Mi', fed: false, fedAt: null, readyToCollect: false, readyAt: null, harvestCount: 0, maxHarvests: 6 },
+  { id: 'a_3', animalId: 'duck', name: 'Vịt Bầu', fed: true, fedAt: Date.now() - 120000, readyToCollect: true, readyAt: Date.now(), harvestCount: 0, maxHarvests: 6 },
 ];
 
 const DEFAULT_INVENTORY: InventoryItem[] = [
@@ -462,9 +494,120 @@ export class GameStore {
         this.state.guardDog.guardUntil = this.state.guardDog.isGuarding ? Date.now() + 30 * 60 * 1000 : null;
       }
     }
-    if (this.state.processingJob === undefined) {
-      this.state.processingJob = null;
+    // Backfill new 30-pet system state from legacy guardDog seamlessly
+    const legacyBreed = this.state.guardDog.breedId || 'yellow_dog';
+    const validActive = PET_SPECIES_CONFIG.some(p => p.id === this.state.activePetId)
+      ? this.state.activePetId
+      : PET_SPECIES_CONFIG.some(p => p.id === legacyBreed)
+      ? legacyBreed
+      : 'yellow_dog';
+    this.state.activePetId = validActive;
+    const ownedSet = new Set<string>(Array.isArray(this.state.ownedPets) ? this.state.ownedPets : []);
+    ownedSet.add('yellow_dog');
+    ownedSet.add(validActive);
+    this.state.ownedPets = Array.from(ownedSet);
+    if (!this.state.petProgress || typeof this.state.petProgress !== 'object') {
+      this.state.petProgress = {};
     }
+    for (const pid of this.state.ownedPets) {
+      const existing = this.state.petProgress[pid];
+      const lvl = existing && typeof existing.petLevel === 'number' && Number.isFinite(existing.petLevel)
+        ? Math.max(1, Math.floor(existing.petLevel))
+        : 1;
+      const exp = existing && typeof existing.petExp === 'number' && Number.isFinite(existing.petExp)
+        ? Math.max(0, Math.floor(existing.petExp))
+        : 0;
+      this.state.petProgress[pid] = {
+        petLevel: lvl,
+        petExp: exp,
+        growthStage: getPetGrowthStage(lvl),
+      };
+    }
+    if (this.state.petTapDate === undefined) {
+      this.state.petTapDate = null;
+    }
+    if (typeof this.state.petTapCount !== 'number' || !Number.isFinite(this.state.petTapCount)) {
+      this.state.petTapCount = 0;
+    }
+    if (!this.state.petItems || typeof this.state.petItems !== 'object') {
+      const def = createDefaultPetItemsState();
+      this.state.petItems = {
+        ...def,
+        ownedAccessoryIds: [...(this.state.guardDog.ownedAccessoryIds ?? [])],
+        equippedAccessoryIds: [...(this.state.guardDog.equippedAccessoryIds ?? [])],
+      };
+    } else {
+      if (!this.state.petItems.foods || typeof this.state.petItems.foods !== 'object') {
+        this.state.petItems.foods = createDefaultPetItemsState().foods;
+      }
+      if (!this.state.petItems.toys || typeof this.state.petItems.toys !== 'object') {
+        this.state.petItems.toys = createDefaultPetItemsState().toys;
+      }
+      const accOwned = new Set<string>([
+        ...(Array.isArray(this.state.petItems.ownedAccessoryIds) ? this.state.petItems.ownedAccessoryIds : []),
+        ...(Array.isArray(this.state.guardDog.ownedAccessoryIds) ? this.state.guardDog.ownedAccessoryIds : []),
+      ]);
+      const accEq = new Set<string>([
+        ...(Array.isArray(this.state.petItems.equippedAccessoryIds) ? this.state.petItems.equippedAccessoryIds : []),
+        ...(Array.isArray(this.state.guardDog.equippedAccessoryIds) ? this.state.guardDog.equippedAccessoryIds : []),
+      ]);
+      this.state.petItems.ownedAccessoryIds = Array.from(accOwned);
+      this.state.petItems.equippedAccessoryIds = Array.from(accEq).filter(id => accOwned.has(id));
+    }
+    this.state.guardDog.ownedAccessoryIds = [...this.state.petItems.ownedAccessoryIds];
+    this.state.guardDog.equippedAccessoryIds = [...this.state.petItems.equippedAccessoryIds];
+    if (typeof this.state.petHappiness !== 'number' || !Number.isFinite(this.state.petHappiness)) {
+      this.state.petHappiness = 78;
+    }
+    // Backfill animal lifespan fields (harvestCount / maxHarvests)
+    if (!Array.isArray(this.state.animals)) {
+      this.state.animals = DEFAULT_ANIMALS.map(a => ({ ...a }));
+    } else {
+      this.state.animals = this.state.animals.map(a => {
+        const maxH = getAnimalMaxHarvests(a.animalId);
+        const used = typeof a.harvestCount === 'number' && Number.isFinite(a.harvestCount) ? Math.max(0, Math.floor(a.harvestCount)) : 0;
+        return {
+          ...a,
+          maxHarvests: typeof a.maxHarvests === 'number' && a.maxHarvests > 0 ? a.maxHarvests : maxH,
+          harvestCount: Math.min(maxH, used),
+        };
+      });
+    }
+    // Backfill Factory level (1..5) and multi-slot queue (migrating legacy processingJob)
+    if (typeof this.state.factoryLevel !== 'number' || !Number.isFinite(this.state.factoryLevel)) {
+      this.state.factoryLevel = 1;
+    } else {
+      this.state.factoryLevel = Math.min(5, Math.max(1, Math.floor(this.state.factoryLevel)));
+    }
+    if (!Array.isArray(this.state.factoryQueue)) {
+      if (this.state.processingJob) {
+        const legacy = this.state.processingJob;
+        const isReady = Boolean(legacy.readyToCollect || Date.now() >= legacy.readyAt);
+        this.state.factoryQueue = [
+          {
+            ...legacy,
+            slotIndex: 0,
+            currentStep: legacy.currentStep ?? (isReady ? 'pack_ready' : 'cook_wait'),
+            stepEndTime: legacy.stepEndTime !== undefined ? legacy.stepEndTime : isReady ? null : legacy.readyAt,
+            readyToCollect: isReady,
+          },
+        ];
+      } else {
+        this.state.factoryQueue = [];
+      }
+    } else {
+      this.state.factoryQueue = this.state.factoryQueue.map((j, idx) => {
+        const isReady = Boolean(j.readyToCollect || j.currentStep === 'pack_ready');
+        return {
+          ...j,
+          slotIndex: typeof j.slotIndex === 'number' ? j.slotIndex : idx,
+          currentStep: j.currentStep ?? (isReady ? 'pack_ready' : 'cook_wait'),
+          stepEndTime: j.stepEndTime !== undefined ? j.stepEndTime : isReady ? null : j.readyAt,
+          readyToCollect: isReady,
+        };
+      });
+    }
+    this.state.processingJob = this.state.factoryQueue[0] ?? null;
     const defaults = createInitialFriendFarms();
     if (!this.state.friendFarms || typeof this.state.friendFarms !== 'object') {
       this.state.friendFarms = defaults;
@@ -901,7 +1044,7 @@ export class GameStore {
       fishingStats: { totalCaught: 0, treasuresFound: 0, rareCaught: 0 },
       guardDog: {
         breedId: 'yellow_dog',
-        name: 'Cún Vàng',
+        name: 'Shiba Vàng',
         foodLevel: 85,
         isGuarding: true,
         lastFedAt: Date.now(),
@@ -910,7 +1053,16 @@ export class GameStore {
         ownedAccessoryIds: [],
         equippedAccessoryIds: [],
       },
+      ownedPets: ['yellow_dog'],
+      petProgress: { yellow_dog: createDefaultPetProgress() },
+      petTapDate: null,
+      petTapCount: 0,
+      activePetId: 'yellow_dog',
+      petItems: createDefaultPetItemsState(),
+      petHappiness: 82,
       processingJob: null,
+      factoryLevel: 1,
+      factoryQueue: [],
       friendFarms: createInitialFriendFarms(),
       inventory: DEFAULT_INVENTORY.map(i => ({ ...i })),
       feedInventory: { ...DEFAULT_FEED_INVENTORY },
@@ -1243,23 +1395,18 @@ export class GameStore {
     this.state.fishPond.forEach(fish => {
       if (fish.readyToCollect) return;
       const algaeHigh = (this.state.pondAlgae ?? 0) >= 60;
-      const fedUntil = fish.fedUntil ?? 0;
-      if (!algaeHigh && fedUntil > now && now >= fish.readyAt) {
+      fish.fed = (fish.fedUntil ?? 0) > now;
+      if (!algaeHigh && now >= fish.readyAt) {
         fish.readyToCollect = true;
         updated = true;
-      } else if (algaeHigh || now > fedUntil) {
-        // Keep fish growth paused while pond is dirty or fish is hungry
-        fish.fed = fedUntil > now;
-        const pausedMs = Math.min(offlineSec * 1000, Math.max(0, now - Math.max(fedUntil, now - offlineSec * 1000)));
-        if (pausedMs > 0) {
-          fish.readyAt += pausedMs;
-          updated = true;
-        }
+      } else if (algaeHigh && offlineSec > 0) {
+        // Keep fish growth paused only while pond algae is >= 60%
+        fish.readyAt += offlineSec * 1000;
+        updated = true;
       }
     });
 
-    if (this.state.processingJob && !this.state.processingJob.readyToCollect && now >= this.state.processingJob.readyAt) {
-      this.state.processingJob.readyToCollect = true;
+    if (this.advanceFactoryQueue(now)) {
       updated = true;
     }
 
@@ -1278,6 +1425,15 @@ export class GameStore {
           this.state.guardDog.isGuarding = this.state.guardDog.foodLevel > 0;
           updated = true;
         }
+      }
+    }
+
+    if (offlineSec > 0 && typeof this.state.petHappiness === 'number' && this.state.petHappiness > 15) {
+      const decayReduce = Math.min(0.6, this.getPetSkillBonus('pet_decay_reduce_pct') / 100);
+      const happyDrain = offlineSec * (100 / 7200) * (1 - decayReduce);
+      if (happyDrain > 0.5) {
+        this.state.petHappiness = Math.max(15, this.state.petHappiness - happyDrain);
+        updated = true;
       }
     }
 
@@ -1319,8 +1475,10 @@ export class GameStore {
       }
 
       const effectiveTime = getEffectiveGrowthTime(crop.growthTime, plot.soilTier);
+      const growthBoostPct = this.getPetSkillBonus('crop_growth_speed_pct');
+      const petSpeedMult = growthBoostPct > 0 ? 1 / Math.max(0.5, 1 - growthBoostPct / 100) : 1;
       // Growth rate slows to 20% while any care event is active
-      const speed = plot.careEvent || !plot.watered ? 0.2 : 1;
+      const speed = (plot.careEvent || !plot.watered ? 0.2 : 1) * petSpeedMult;
       const prevElapsed = plot.growthElapsed ?? 0;
       const nextElapsed = Math.min(effectiveTime, prevElapsed + dtSec * speed);
       plot.growthElapsed = nextElapsed;
@@ -1361,13 +1519,13 @@ export class GameStore {
     const pondTooDirty = (this.state.pondAlgae ?? 0) >= 60;
     this.state.fishPond.forEach(fish => {
       if (fish.readyToCollect) return;
-      const isHungry = !fish.fedUntil || now > fish.fedUntil;
-      if (fish.fed !== !isHungry) {
-        fish.fed = !isHungry;
+      const isFedVisual = Boolean(fish.fedUntil && now <= fish.fedUntil);
+      if (fish.fed !== isFedVisual) {
+        fish.fed = isFedVisual;
         changed = true;
       }
-      if (pondTooDirty || isHungry) {
-        // Pause growth timer while algae >= 60% or fish hasn't been fed
+      if (pondTooDirty) {
+        // Pause growth timer only while algae >= 60%; fish grow strictly on real time otherwise
         fish.readyAt += dtSec * 1000;
         changed = true;
       } else if (now >= fish.readyAt) {
@@ -1376,8 +1534,7 @@ export class GameStore {
       }
     });
 
-    if (this.state.processingJob && !this.state.processingJob.readyToCollect && now >= this.state.processingJob.readyAt) {
-      this.state.processingJob.readyToCollect = true;
+    if (this.advanceFactoryQueue(now)) {
       changed = true;
     }
 
@@ -1410,6 +1567,15 @@ export class GameStore {
           this.state.guardDog.isGuarding = nextGuarding;
           changed = true;
         }
+      }
+    }
+
+    if (typeof this.state.petHappiness === 'number' && this.state.petHappiness > 15) {
+      const decayReduce = Math.min(0.6, this.getPetSkillBonus('pet_decay_reduce_pct') / 100);
+      const prevH = Math.floor(this.state.petHappiness);
+      this.state.petHappiness = Math.max(15, this.state.petHappiness - dtSec * (100 / 5400) * (1 - decayReduce));
+      if (Math.floor(this.state.petHappiness) !== prevH) {
+        changed = true;
       }
     }
 
@@ -1558,7 +1724,14 @@ export class GameStore {
     const tierCfg = SOIL_TIERS_CONFIG[plot.soilTier ?? 'normal'];
     const baseCount = Math.floor(Math.random() * 2) + 2; // 2-3 yield
     const count = baseCount + tierCfg.yieldBonus; // Black soil grants +1 extra (+25%+)
-    const xpReward = Math.round(cropConfig.xpReward * tierCfg.xpMultiplier);
+    const baseXp = Math.round(cropConfig.xpReward * tierCfg.xpMultiplier);
+    const xpPct = this.getPetSkillBonus('harvest_xp_pct');
+    const xpReward = Math.round(baseXp * (1 + xpPct / 100));
+    const gemBonusPct = this.getPetSkillBonus('gem_drop_pct');
+    if (gemBonusPct > 0 && Math.random() < (gemBonusPct / 100) * 0.22) {
+      this.state.profile.gems += 1;
+      this.addFarmLog('harvest', '💎', `${this.getActivePetConfig().shortName} tìm thấy +1 Kim cương khi thu hoạch!`);
+    }
 
     // Add to inventory
     const existing = this.state.inventory.find(i => i.type === 'crop' && i.itemId === cropConfig.id);
@@ -1780,37 +1953,68 @@ export class GameStore {
     return true;
   }
 
-  public feedPondFish(): { ok: boolean; reason?: string; boostedCount: number } {
+  public feedPondFish(): {
+    ok: boolean;
+    reason?: string;
+    boostedCount: number;
+    xpGained: number;
+    xpRemainingToday: number;
+  } {
+    const MAX_DAILY_XP_FEEDS = 5;
     if (this.state.profile.level < POND_UNLOCK_LEVEL) {
-      return { ok: false, reason: `Ao cá mở khóa ở Cấp ${POND_UNLOCK_LEVEL}!`, boostedCount: 0 };
+      return {
+        ok: false,
+        reason: `Ao cá mở khóa ở Cấp ${POND_UNLOCK_LEVEL}!`,
+        boostedCount: 0,
+        xpGained: 0,
+        xpRemainingToday: 0,
+      };
     }
     if (!this.state.feedInventory) this.state.feedInventory = { ...DEFAULT_FEED_INVENTORY };
     const pellets = this.state.feedInventory.fish_pellet ?? 0;
     if (pellets <= 0) {
-      return { ok: false, reason: 'no_feed', boostedCount: 0 };
+      return { ok: false, reason: 'no_feed', boostedCount: 0, xpGained: 0, xpRemainingToday: 0 };
     }
+    if (this.state.fishPond.length === 0) {
+      return {
+        ok: false,
+        reason: 'Ao chưa có cá để ngắm rắc cám!',
+        boostedCount: 0,
+        xpGained: 0,
+        xpRemainingToday: 0,
+      };
+    }
+
     const now = Date.now();
-    const growing = this.state.fishPond.filter(f => !f.readyToCollect && f.readyAt > now);
-    if (growing.length === 0) {
-      return { ok: false, reason: 'Chưa có cá đang lớn để cho ăn!', boostedCount: 0 };
+    const today = getTodayDateStr();
+    if (this.state.pondFeedDate !== today) {
+      this.state.pondFeedDate = today;
+      this.state.pondFeedCount = 0;
     }
 
     this.state.feedInventory.fish_pellet = pellets - 1;
-    const fedUntil = now + 12 * 60 * 1000; // 12 minutes fullness
-    growing.forEach(fish => {
+    // Visual play/fullness indicator only — NEVER alters readyAt / growthTime
+    const visualFedUntil = now + 2 * 60 * 1000;
+    this.state.fishPond.forEach(fish => {
       fish.fed = true;
-      fish.fedUntil = fedUntil;
-      const remainMs = Math.max(0, fish.readyAt - now);
-      // Modest -10% remaining time boost to prevent spam exploits
-      fish.readyAt = now + Math.round(remainMs * 0.9);
-      if (fish.readyAt <= now + 500) {
-        fish.readyToCollect = true;
-        fish.readyAt = now;
-      }
+      fish.fedUntil = visualFedUntil;
     });
-    this.addXp(5);
+
+    const usedToday = this.state.pondFeedCount ?? 0;
+    let xpGained = 0;
+    if (usedToday < MAX_DAILY_XP_FEEDS) {
+      xpGained = 5;
+      this.state.pondFeedCount = usedToday + 1;
+      this.addXp(xpGained);
+    }
+    const xpRemainingToday = Math.max(0, MAX_DAILY_XP_FEEDS - (this.state.pondFeedCount ?? 0));
     this.save();
-    return { ok: true, boostedCount: growing.length };
+    return {
+      ok: true,
+      boostedCount: this.state.fishPond.length,
+      xpGained,
+      xpRemainingToday,
+    };
   }
 
   public cleanPondAlgae(): { ok: boolean; cleaned: number; xpBonus: number } {
@@ -1850,8 +2054,18 @@ export class GameStore {
     return { ok: true, guardHours: cfg.guardHours, xpBonus: cfg.xpBonus, name: cfg.name };
   }
 
-  public collectAnimal(animalInstanceId: string): { produceName: string; icon: string; count: number; xp: number } | null {
-    const animal = this.state.animals.find(a => a.id === animalInstanceId);
+  public collectAnimal(animalInstanceId: string): {
+    produceName: string;
+    icon: string;
+    count: number;
+    xp: number;
+    retired: boolean;
+    animalName: string;
+    harvestCount: number;
+    maxHarvests: number;
+  } | null {
+    const idx = this.state.animals.findIndex(a => a.id === animalInstanceId);
+    const animal = idx >= 0 ? this.state.animals[idx] : undefined;
     const config = ANIMALS_CONFIG.find(c => c.id === animal?.animalId);
     if (!animal || !config || !animal.readyToCollect) return null;
 
@@ -1873,9 +2087,25 @@ export class GameStore {
 
     this.addXp(config.xpReward);
 
-    animal.fed = false;
-    animal.readyToCollect = false;
-    animal.readyAt = null;
+    const maxHarvests = animal.maxHarvests ?? getAnimalMaxHarvests(animal.animalId);
+    const nextHarvestCount = (animal.harvestCount ?? 0) + 1;
+    const retired = nextHarvestCount >= maxHarvests;
+    const animalName = animal.name;
+
+    if (retired) {
+      this.state.animals.splice(idx, 1);
+      this.addFarmLog(
+        'harvest',
+        config.icon,
+        `${animalName} đã hết hạn thu hoạch (${nextHarvestCount}/${maxHarvests}) và rời chuồng.`
+      );
+    } else {
+      animal.harvestCount = nextHarvestCount;
+      animal.maxHarvests = maxHarvests;
+      animal.fed = false;
+      animal.readyToCollect = false;
+      animal.readyAt = null;
+    }
 
     this.recordCollection('animal', config.id, 1);
     this.updateMissionProgress('feed', 1);
@@ -1886,6 +2116,10 @@ export class GameStore {
       icon: config.produceIcon,
       count,
       xp: config.xpReward,
+      retired,
+      animalName,
+      harvestCount: nextHarvestCount,
+      maxHarvests,
     };
   }
 
@@ -1919,6 +2153,7 @@ export class GameStore {
     if (!config || this.state.profile.coins < config.buyPrice) return false;
 
     this.state.profile.coins -= config.buyPrice;
+    const maxHarvests = getAnimalMaxHarvests(animalId);
     this.state.animals.push({
       id: `animal_${Date.now()}`,
       animalId,
@@ -1927,6 +2162,8 @@ export class GameStore {
       fedAt: null,
       readyToCollect: false,
       readyAt: null,
+      harvestCount: 0,
+      maxHarvests,
     });
 
     this.ensureCollectionDiscovered('animal', animalId);
@@ -1939,6 +2176,10 @@ export class GameStore {
     ok: boolean;
     name?: string;
     refund?: number;
+    buyPrice?: number;
+    loss?: number;
+    remainingHarvests?: number;
+    maxHarvests?: number;
     reason?: string;
   } {
     const idx = this.state.animals.findIndex(a => a.id === animalInstanceId);
@@ -1950,12 +2191,25 @@ export class GameStore {
     if (!config) {
       return { ok: false, reason: 'Loài vật nuôi không hợp lệ!' };
     }
-    const refund = Math.round(config.buyPrice * 0.6);
+    const maxHarvests = animal.maxHarvests ?? getAnimalMaxHarvests(animal.animalId);
+    const harvestCount = animal.harvestCount ?? 0;
+    const refund = calculateAnimalSellPrice(config.buyPrice, harvestCount, maxHarvests);
+    const loss = Math.max(0, config.buyPrice - refund);
+    const remainingHarvests = Math.max(0, maxHarvests - harvestCount);
+
     this.state.animals.splice(idx, 1);
     this.state.profile.coins += refund;
     this.updateAchievementProgress('a1', this.state.profile.coins);
     this.save();
-    return { ok: true, name: animal.name, refund };
+    return {
+      ok: true,
+      name: animal.name,
+      refund,
+      buyPrice: config.buyPrice,
+      loss,
+      remainingHarvests,
+      maxHarvests,
+    };
   }
 
   public unlockPlot(plotId: number): boolean {
@@ -1993,7 +2247,8 @@ export class GameStore {
     if (!item || item.quantity < quantity || quantity <= 0) return 0;
 
     const unitPrice = this.getInventoryItemUnitPrice(item);
-    const totalCoins = unitPrice * quantity;
+    const goldMult = 1 + this.getPetSkillBonus('sell_gold_pct') / 100;
+    const totalCoins = Math.round(unitPrice * quantity * goldMult);
     item.quantity -= quantity;
     if (item.quantity <= 0) {
       this.state.inventory = this.state.inventory.filter(i => i !== item);
@@ -2011,10 +2266,11 @@ export class GameStore {
     const targets = this.state.inventory.filter(i => i.type === type && i.quantity > 0);
     if (targets.length === 0) return { totalCoins: 0, totalUnits: 0, typesCount: 0 };
 
+    const goldMult = 1 + this.getPetSkillBonus('sell_gold_pct') / 100;
     let totalCoins = 0;
     let totalUnits = 0;
     for (const item of targets) {
-      totalCoins += this.getInventoryItemUnitPrice(item) * item.quantity;
+      totalCoins += Math.round(this.getInventoryItemUnitPrice(item) * item.quantity * goldMult);
       totalUnits += item.quantity;
     }
 
@@ -2320,9 +2576,12 @@ export class GameStore {
 
     const now = Date.now();
     const roll = Math.random();
+    const rarePetPct = this.getPetSkillBonus('fishing_rare_pct');
+    const fishXpMult = 1 + this.getPetSkillBonus('fishing_xp_pct') / 100;
+    const gemPetBonus = this.getPetSkillBonus('gem_drop_pct') / 100;
     const unownedDecors = POND_DECOR_CONFIG.filter(d => !this.state.pondDecor.ownedIds.includes(d.id));
-    const decorChance = unownedDecors.length > 0 ? (baitType === 'premium' ? (isCrit ? 0.18 : 0.1) : (isCrit ? 0.08 : 0.03)) : 0;
-    const treasureChance = baitType === 'premium' ? (isCrit ? 0.34 : 0.24) : (isCrit ? 0.24 : 0.15);
+    const decorChance = unownedDecors.length > 0 ? (baitType === 'premium' ? (isCrit ? 0.18 : 0.1) : (isCrit ? 0.08 : 0.03)) + rarePetPct / 500 : 0;
+    const treasureChance = (baitType === 'premium' ? (isCrit ? 0.34 : 0.24) : (isCrit ? 0.24 : 0.15)) + rarePetPct / 200;
 
     this.state.fishingStats.totalCaught += 1;
 
@@ -2352,7 +2611,7 @@ export class GameStore {
       const coins = baitType === 'premium'
         ? Math.round((240 + Math.random() * 280) * (isCrit ? 1.35 : 1))
         : Math.round((90 + Math.random() * 130) * (isCrit ? 1.3 : 1));
-      const gems = Math.random() < (baitType === 'premium' ? (isCrit ? 0.45 : 0.25) : 0.08) ? 1 : 0;
+      const gems = Math.random() < (baitType === 'premium' ? (isCrit ? 0.45 : 0.25) : 0.08) + gemPetBonus * 0.5 ? 1 : 0;
       const bonusFeedPool = [
         { id: 'fish_pellet', name: 'Cám cá viên', qty: baitType === 'premium' ? 3 : 2 },
         { id: 'poultry_feed', name: 'Thóc gia cầm', qty: 3 },
@@ -2363,7 +2622,7 @@ export class GameStore {
       if (gems > 0) this.state.profile.gems += gems;
       this.state.feedInventory[feedPick.id] = (this.state.feedInventory[feedPick.id] ?? 0) + feedPick.qty;
       this.state.fishingStats.treasuresFound += 1;
-      const xp = isCrit ? 45 : 28;
+      const xp = Math.round((isCrit ? 45 : 28) * fishXpMult);
       this.addXp(xp);
       this.updateAchievementProgress('a1', this.state.profile.coins);
       this.save();
@@ -2386,13 +2645,14 @@ export class GameStore {
     const weightForFish = (cfg: typeof FISH_CONFIG[number]): number => {
       const rarity = cfg.rarity ?? 'common';
       const isSeafood = cfg.waterCategory === 'seafood';
+      const rareBoost = 1 + rarePetPct / 25;
       if (baitType === 'premium') {
-        if (rarity === 'special') return isCrit ? 20 : 12;
-        if (rarity === 'rare') return isSeafood ? (isCrit ? 24 : 20) : 18;
+        if (rarity === 'special') return (isCrit ? 20 : 12) * rareBoost;
+        if (rarity === 'rare') return (isSeafood ? (isCrit ? 24 : 20) : 18) * rareBoost;
         return 10;
       }
-      if (rarity === 'special') return isCrit ? 6 : 3;
-      if (rarity === 'rare') return isCrit ? 15 : 11;
+      if (rarity === 'special') return (isCrit ? 6 : 3) * rareBoost;
+      if (rarity === 'rare') return (isCrit ? 15 : 11) * rareBoost;
       return isSeafood ? 22 : 30;
     };
 
@@ -2443,7 +2703,7 @@ export class GameStore {
     }
     this.ensureCollectionDiscovered('fish', chosen.id);
     this.recordCollection('fish', chosen.id, 1);
-    const xp = Math.round((chosen.xpReward * 0.45) * (isCrit ? 1.35 : 1));
+    const xp = Math.round((chosen.xpReward * 0.45) * (isCrit ? 1.35 : 1) * fishXpMult);
     this.addXp(xp);
     this.save();
 
@@ -2469,12 +2729,16 @@ export class GameStore {
     if (!cfg) return null;
 
     let bonusGems = 0;
+    const gemBonusChance = this.getPetSkillBonus('gem_drop_pct') / 100;
     if (cfg.gemReward && cfg.gemReward > 0) {
-      const chance = cfg.gemDropChance ?? 1;
+      const chance = Math.min(1, (cfg.gemDropChance ?? 1) + gemBonusChance * 0.5);
       if (Math.random() < chance) {
         bonusGems = cfg.gemReward;
       }
     }
+
+    const goldMult = 1 + this.getPetSkillBonus('sell_gold_pct') / 100;
+    const fishSaleCoins = Math.round(cfg.sellPrice * goldMult);
 
     this.state.fishPond = this.state.fishPond.filter(f => f.id !== fishInstanceId);
     if (mode === 'store') {
@@ -2492,7 +2756,7 @@ export class GameStore {
         });
       }
     } else {
-      this.state.profile.coins += cfg.sellPrice;
+      this.state.profile.coins += fishSaleCoins;
     }
 
     if (bonusGems > 0) {
@@ -2505,7 +2769,7 @@ export class GameStore {
     return {
       fishName: cfg.name,
       icon: cfg.icon,
-      coins: mode === 'store' ? 0 : cfg.sellPrice,
+      coins: mode === 'store' ? 0 : fishSaleCoins,
       xp: cfg.xpReward,
       gems: bonusGems,
       stored: mode === 'store',
@@ -2593,16 +2857,72 @@ export class GameStore {
     };
   }
 
-  // --- Guard Dog / Pet Actions ---
+  // --- Guard Dog / 30-Pet House Actions ---
+
+  public getActivePetConfig(): PetSpeciesConfig {
+    return getPetSpecies(this.state.activePetId || this.state.guardDog?.breedId);
+  }
+
+  public getPetProgress(petId?: string): PetProgressEntry {
+    const id = petId || this.state.activePetId || this.state.guardDog?.breedId || 'yellow_dog';
+    const existing = this.state.petProgress?.[id];
+    if (!existing) return createDefaultPetProgress();
+    const lvl = Math.max(1, Math.floor(existing.petLevel || 1));
+    return {
+      petLevel: lvl,
+      petExp: Math.max(0, Math.floor(existing.petExp || 0)),
+      growthStage: getPetGrowthStage(lvl),
+    };
+  }
+
+  private addPetExp(
+    petId: string,
+    amount: number
+  ): { petExpGain: number; leveledUp: boolean; newLevel: number; newStage: PetGrowthStage } {
+    if (!this.state.petProgress || typeof this.state.petProgress !== 'object') {
+      this.state.petProgress = {};
+    }
+    const current = this.getPetProgress(petId);
+    let petLevel = current.petLevel;
+    let petExp = current.petExp + Math.max(0, Math.round(amount));
+    let leveledUp = false;
+    while (petExp >= getPetExpForNextLevel(petLevel) && petLevel < 30) {
+      petExp -= getPetExpForNextLevel(petLevel);
+      petLevel += 1;
+      leveledUp = true;
+    }
+    const growthStage = getPetGrowthStage(petLevel);
+    this.state.petProgress[petId] = {
+      petLevel,
+      petExp,
+      growthStage,
+    };
+    if (leveledUp) {
+      const petCfg = getPetSpecies(petId);
+      const stageText = growthStage === 'adult' ? 'Trưởng thành' : growthStage === 'teen' ? 'Thiếu niên' : 'Sơ sinh';
+      this.addFarmLog('dog', petCfg.icon, `Bé ${petCfg.shortName} đã lên Lv.${petLevel} (${stageText})!`);
+    }
+    return { petExpGain: Math.max(0, Math.round(amount)), leveledUp, newLevel: petLevel, newStage: growthStage };
+  }
+
+  public getPetSkillBonus(stat: PetSkillStat): number {
+    const pet = this.getActivePetConfig();
+    const base = pet.skill.effects[stat] ?? 0;
+    if (base <= 0) return 0;
+    const progress = this.getPetProgress(pet.id);
+    return Math.round(base * getPetSkillMultiplier(progress.petLevel));
+  }
 
   public getEffectivePetBiteChance(): number {
-    const breed = DOG_BREEDS.find(b => b.id === this.state.guardDog.breedId) ?? DOG_BREEDS[0];
-    const equipped = this.state.guardDog.equippedAccessoryIds ?? [];
+    const pet = this.getActivePetConfig();
+    const equipped = this.state.petItems?.equippedAccessoryIds ?? this.state.guardDog.equippedAccessoryIds ?? [];
     const bonus = equipped.reduce((sum, id) => {
-      const item = PET_ITEMS_CONFIG.find(p => p.id === id);
-      return sum + (item?.biteChanceBonus ?? 0);
+      const acc = getPetAccessory(id);
+      if (acc?.biteChanceBonus) return sum + acc.biteChanceBonus;
+      const legacy = PET_ITEMS_CONFIG.find(p => p.id === id);
+      return sum + (legacy?.biteChanceBonus ?? 0);
     }, 0);
-    return Math.min(0.95, breed.biteChance + bonus);
+    return Math.min(0.95, pet.biteChance + (pet.skill.guardBonus ?? 0) + bonus);
   }
 
   public feedGuardDog(): boolean {
@@ -2613,8 +2933,260 @@ export class GameStore {
     this.state.guardDog.isGuarding = true;
     this.state.guardDog.lastFedAt = now;
     this.state.guardDog.guardUntil = Math.max(now, this.state.guardDog.guardUntil ?? now) + 3600 * 1000;
+    this.state.petHappiness = Math.min(100, (this.state.petHappiness ?? 75) + 10);
     this.save();
     return true;
+  }
+
+  public adoptOrSelectPet(petId: string): { ok: boolean; reason?: string; adopted?: boolean; pet?: PetSpeciesConfig } {
+    const pet = PET_SPECIES_CONFIG.find(p => p.id === petId);
+    if (!pet) return { ok: false, reason: 'Không tìm thấy loài thú cưng!' };
+
+    if (!Array.isArray(this.state.ownedPets)) {
+      this.state.ownedPets = ['yellow_dog'];
+    }
+    const alreadyOwned = this.state.ownedPets.includes(pet.id);
+    if (!alreadyOwned) {
+      if (this.state.profile.level < pet.requiredLevel) {
+        return { ok: false, reason: `Cần đạt Cấp ${pet.requiredLevel} để mở khóa!` };
+      }
+      if (this.state.profile.coins < pet.upgradeCostCoins) {
+        return { ok: false, reason: 'Không đủ Vàng!' };
+      }
+      if (pet.upgradeCostGems && this.state.profile.gems < pet.upgradeCostGems) {
+        return { ok: false, reason: 'Không đủ Kim cương!' };
+      }
+      this.state.profile.coins -= pet.upgradeCostCoins;
+      if (pet.upgradeCostGems) {
+        this.state.profile.gems -= pet.upgradeCostGems;
+      }
+      this.state.ownedPets = [...this.state.ownedPets, pet.id];
+      if (!this.state.petProgress) this.state.petProgress = {};
+      if (!this.state.petProgress[pet.id]) {
+        this.state.petProgress[pet.id] = createDefaultPetProgress();
+      }
+      this.ensureCollectionDiscovered('pet', pet.id);
+    }
+
+    const now = Date.now();
+    this.state.activePetId = pet.id;
+    this.state.guardDog = {
+      ...this.state.guardDog,
+      breedId: pet.id,
+      name: pet.name,
+      isGuarding: true,
+      foodLevel: Math.max(this.state.guardDog.foodLevel ?? 80, alreadyOwned ? this.state.guardDog.foodLevel : 100),
+      lastFedAt: alreadyOwned ? this.state.guardDog.lastFedAt : now,
+      guardUntil: alreadyOwned ? this.state.guardDog.guardUntil : Math.max(now, this.state.guardDog.guardUntil ?? now) + 3600 * 1000,
+    };
+    if (!alreadyOwned) {
+      this.state.petHappiness = Math.min(100, (this.state.petHappiness ?? 80) + 15);
+      this.addFarmLog('dog', pet.icon, `Đã đón bé ${pet.name} về Nhà Thú Cưng!`);
+    }
+    this.save();
+    return { ok: true, adopted: !alreadyOwned, pet };
+  }
+
+  public buyPetFood(foodId: string, useAndBuy = true): { ok: boolean; reason?: string; isFavorite?: boolean; happinessGain?: number; friendlinessGain?: number; foodName?: string; petExpGain?: number; petLeveledUp?: boolean; petNewLevel?: number } {
+    const food = getPetFood(foodId);
+    if (!food) return { ok: false, reason: 'Món ăn không tồn tại!' };
+    if (this.state.profile.level < food.requiredLevel) {
+      return { ok: false, reason: `Cần đạt Cấp ${food.requiredLevel}!` };
+    }
+    if (this.state.profile.coins < food.buyPriceCoins) {
+      return { ok: false, reason: 'Không đủ Vàng!' };
+    }
+    if (food.buyPriceGems && this.state.profile.gems < food.buyPriceGems) {
+      return { ok: false, reason: 'Không đủ Kim cương!' };
+    }
+    this.state.profile.coins -= food.buyPriceCoins;
+    if (food.buyPriceGems) this.state.profile.gems -= food.buyPriceGems;
+    this.state.petItems.foods[food.id] = (this.state.petItems.foods[food.id] ?? 0) + 1;
+    if (useAndBuy) {
+      return this.usePetFood(food.id);
+    }
+    this.save();
+    return { ok: true, foodName: food.name };
+  }
+
+  public usePetFood(foodId: string): { ok: boolean; reason?: string; isFavorite?: boolean; happinessGain?: number; friendlinessGain?: number; foodName?: string; xpBonus?: number; petExpGain?: number; petLeveledUp?: boolean; petNewLevel?: number } {
+    const food = getPetFood(foodId);
+    if (!food) return { ok: false, reason: 'Món ăn không tồn tại!' };
+    const qty = this.state.petItems.foods[food.id] ?? 0;
+    if (qty <= 0) return { ok: false, reason: 'Hết món này, hãy mua thêm!' };
+
+    this.state.petItems.foods[food.id] = qty - 1;
+    const pet = this.getActivePetConfig();
+    const isFav = isFoodFavoriteForPet(food, pet);
+    const mult = isFav ? 1.5 : 1;
+    const happinessGain = Math.round(food.happinessGain * mult);
+    const friendlinessGain = Math.round(food.friendlinessGain * mult);
+    const petExpRes = this.addPetExp(pet.id, Math.round(14 * mult));
+
+    const now = Date.now();
+    this.state.guardDog.foodLevel = Math.min(100, (this.state.guardDog.foodLevel ?? 0) + food.hungerGain);
+    this.state.guardDog.isGuarding = true;
+    this.state.guardDog.lastFedAt = now;
+    this.state.guardDog.guardUntil = Math.max(now, this.state.guardDog.guardUntil ?? now) + food.guardHours * 3600 * 1000;
+    this.state.petHappiness = Math.min(100, (this.state.petHappiness ?? 70) + happinessGain);
+    this.state.guardDog.friendliness = Math.min(100, (this.state.guardDog.friendliness ?? 40) + friendlinessGain);
+    if (food.xpBonus && food.xpBonus > 0) {
+      this.addXp(food.xpBonus);
+    }
+    this.save();
+    return {
+      ok: true,
+      isFavorite: isFav,
+      happinessGain,
+      friendlinessGain,
+      foodName: food.name,
+      xpBonus: food.xpBonus,
+      petExpGain: petExpRes.petExpGain,
+      petLeveledUp: petExpRes.leveledUp,
+      petNewLevel: petExpRes.newLevel,
+    };
+  }
+
+  public buyPetToy(toyId: string, useAndBuy = true): { ok: boolean; reason?: string; isFavorite?: boolean; happinessGain?: number; friendlinessGain?: number; toyName?: string; petExpGain?: number; petLeveledUp?: boolean; petNewLevel?: number } {
+    const toy = getPetToy(toyId);
+    if (!toy) return { ok: false, reason: 'Đồ chơi không tồn tại!' };
+    if (this.state.profile.level < toy.requiredLevel) {
+      return { ok: false, reason: `Cần đạt Cấp ${toy.requiredLevel}!` };
+    }
+    if (this.state.profile.coins < toy.buyPriceCoins) {
+      return { ok: false, reason: 'Không đủ Vàng!' };
+    }
+    if (toy.buyPriceGems && this.state.profile.gems < toy.buyPriceGems) {
+      return { ok: false, reason: 'Không đủ Kim cương!' };
+    }
+    this.state.profile.coins -= toy.buyPriceCoins;
+    if (toy.buyPriceGems) this.state.profile.gems -= toy.buyPriceGems;
+    this.state.petItems.toys[toy.id] = (this.state.petItems.toys[toy.id] ?? 0) + 1;
+    if (useAndBuy) {
+      return this.usePetToy(toy.id);
+    }
+    this.save();
+    return { ok: true, toyName: toy.name };
+  }
+
+  public usePetToy(toyId: string): { ok: boolean; reason?: string; isFavorite?: boolean; happinessGain?: number; friendlinessGain?: number; toyName?: string; xpBonus?: number; petExpGain?: number; petLeveledUp?: boolean; petNewLevel?: number } {
+    const toy = getPetToy(toyId);
+    if (!toy) return { ok: false, reason: 'Đồ chơi không tồn tại!' };
+    const qty = this.state.petItems.toys[toy.id] ?? 0;
+    if (qty <= 0) return { ok: false, reason: 'Chưa có đồ chơi này!' };
+
+    // Keep toys reusable once owned (or just let players enjoy them happily!)
+    const pet = this.getActivePetConfig();
+    const isFav = isToyFavoriteForPet(toy, pet);
+    const mult = isFav ? 1.5 : 1;
+    const happinessGain = Math.round(toy.happinessGain * mult);
+    const friendlinessGain = Math.round(toy.friendlinessGain * mult);
+    const petExpRes = this.addPetExp(pet.id, Math.round(8 * mult));
+
+    this.state.petItems.lastToyId = toy.id;
+    this.state.petHappiness = Math.min(100, (this.state.petHappiness ?? 70) + happinessGain);
+    this.state.guardDog.friendliness = Math.min(100, (this.state.guardDog.friendliness ?? 40) + friendlinessGain);
+    if (toy.xpBonus && toy.xpBonus > 0 && qty === 1) {
+      this.addXp(Math.round(toy.xpBonus * 0.4));
+    }
+    this.save();
+    return {
+      ok: true,
+      isFavorite: isFav,
+      happinessGain,
+      friendlinessGain,
+      toyName: toy.name,
+      xpBonus: toy.xpBonus,
+      petExpGain: petExpRes.petExpGain,
+      petLeveledUp: petExpRes.leveledUp,
+      petNewLevel: petExpRes.newLevel,
+    };
+  }
+
+  public buyPetAccessory(accId: string): { ok: boolean; reason?: string; isFavorite?: boolean; accName?: string } {
+    const acc = getPetAccessory(accId);
+    if (!acc) return { ok: false, reason: 'Phụ kiện không tồn tại!' };
+    if (this.state.profile.level < acc.requiredLevel) {
+      return { ok: false, reason: `Cần đạt Cấp ${acc.requiredLevel}!` };
+    }
+    if (this.state.petItems.ownedAccessoryIds.includes(acc.id)) {
+      this.togglePetAccessoryV2(acc.id);
+      return { ok: true, accName: acc.name };
+    }
+    if (this.state.profile.coins < acc.buyPriceCoins) {
+      return { ok: false, reason: 'Không đủ Vàng!' };
+    }
+    if (acc.buyPriceGems && this.state.profile.gems < acc.buyPriceGems) {
+      return { ok: false, reason: 'Không đủ Kim cương!' };
+    }
+    this.state.profile.coins -= acc.buyPriceCoins;
+    if (acc.buyPriceGems) this.state.profile.gems -= acc.buyPriceGems;
+    this.state.petItems.ownedAccessoryIds = [...this.state.petItems.ownedAccessoryIds, acc.id];
+    this.state.guardDog.ownedAccessoryIds = [...this.state.petItems.ownedAccessoryIds];
+
+    const pet = this.getActivePetConfig();
+    const isFav = isAccessoryFavoriteForPet(acc, pet);
+    const bonusFriend = Math.round(acc.friendlinessBonus * (isFav ? 1.5 : 1));
+    this.state.guardDog.friendliness = Math.min(100, (this.state.guardDog.friendliness ?? 40) + bonusFriend);
+
+    // Equip into its slot (replacing previous item in same slot so accessories don't overlap)
+    const nextEquipped = this.state.petItems.equippedAccessoryIds.filter(existingId => {
+      const ex = getPetAccessory(existingId);
+      return !ex || ex.slot !== acc.slot;
+    });
+    nextEquipped.push(acc.id);
+    this.state.petItems.equippedAccessoryIds = nextEquipped;
+    this.state.guardDog.equippedAccessoryIds = [...nextEquipped];
+    this.save();
+    return { ok: true, isFavorite: isFav, accName: acc.name };
+  }
+
+  public togglePetAccessoryV2(accId: string): boolean {
+    if (!this.state.petItems.ownedAccessoryIds.includes(accId)) return false;
+    const acc = getPetAccessory(accId);
+    const current = this.state.petItems.equippedAccessoryIds;
+    let next: string[];
+    if (current.includes(accId)) {
+      next = current.filter(id => id !== accId);
+    } else if (acc) {
+      next = [
+        ...current.filter(existingId => {
+          const ex = getPetAccessory(existingId);
+          return !ex || ex.slot !== acc.slot;
+        }),
+        accId,
+      ];
+    } else {
+      next = [...current, accId];
+    }
+    this.state.petItems.equippedAccessoryIds = next;
+    this.state.guardDog.equippedAccessoryIds = [...next];
+    this.save();
+    return true;
+  }
+
+  public petInteractTap(): { happinessGain: number; friendlinessGain: number; petExpGain: number; petLeveledUp: boolean; petNewLevel: number } {
+    const today = getTodayDateStr();
+    if (this.state.petTapDate !== today) {
+      this.state.petTapDate = today;
+      this.state.petTapCount = 0;
+    }
+    const pet = this.getActivePetConfig();
+    let petExpRes = { petExpGain: 0, leveledUp: false, newLevel: this.getPetProgress(pet.id).petLevel, newStage: this.getPetProgress(pet.id).growthStage };
+    if ((this.state.petTapCount ?? 0) < 10) {
+      this.state.petTapCount = (this.state.petTapCount ?? 0) + 1;
+      petExpRes = this.addPetExp(pet.id, 3);
+    }
+    this.state.petHappiness = Math.min(100, (this.state.petHappiness ?? 75) + 2);
+    this.state.guardDog.friendliness = Math.min(100, (this.state.guardDog.friendliness ?? 40) + 1);
+    this.save(false);
+    return {
+      happinessGain: 2,
+      friendlinessGain: 1,
+      petExpGain: petExpRes.petExpGain,
+      petLeveledUp: petExpRes.leveledUp,
+      petNewLevel: petExpRes.newLevel,
+    };
   }
 
   public buyPetItem(itemId: string): { ok: boolean; reason?: string; item?: PetItemConfig } {
@@ -2624,7 +3196,7 @@ export class GameStore {
       return { ok: false, reason: `Cần đạt Cấp ${item.requiredLevel}!` };
     }
 
-    const owned = this.state.guardDog.ownedAccessoryIds ?? [];
+    const owned = this.state.petItems.ownedAccessoryIds ?? [];
     if (item.kind === 'accessory' && owned.includes(item.id)) {
       return { ok: false, reason: 'Bạn đã sở hữu phụ kiện này!' };
     }
@@ -2646,11 +3218,18 @@ export class GameStore {
         this.addXp(item.xpBonus);
       }
       this.state.guardDog.friendliness = Math.min(100, (this.state.guardDog.friendliness ?? 40) + 5);
+      this.state.petHappiness = Math.min(100, (this.state.petHappiness ?? 70) + 12);
     } else {
-      this.state.guardDog.ownedAccessoryIds = [...owned, item.id];
-      const equipped = this.state.guardDog.equippedAccessoryIds ?? [];
+      this.state.petItems.ownedAccessoryIds = [...owned, item.id];
+      this.state.guardDog.ownedAccessoryIds = [...this.state.petItems.ownedAccessoryIds];
+      const equipped = this.state.petItems.equippedAccessoryIds ?? [];
       if (!equipped.includes(item.id)) {
-        this.state.guardDog.equippedAccessoryIds = [...equipped, item.id];
+        const acc = PET_ACCESSORIES_CONFIG.find(a => a.id === item.id);
+        const filtered = acc
+          ? equipped.filter(exId => getPetAccessory(exId)?.slot !== acc.slot)
+          : equipped;
+        this.state.petItems.equippedAccessoryIds = [...filtered, item.id];
+        this.state.guardDog.equippedAccessoryIds = [...this.state.petItems.equippedAccessoryIds];
       }
       if (item.friendlinessBonus) {
         this.state.guardDog.friendliness = Math.min(100, (this.state.guardDog.friendliness ?? 40) + item.friendlinessBonus);
@@ -2662,39 +3241,11 @@ export class GameStore {
   }
 
   public togglePetAccessory(itemId: string): boolean {
-    const owned = this.state.guardDog.ownedAccessoryIds ?? [];
-    if (!owned.includes(itemId)) return false;
-    const equipped = this.state.guardDog.equippedAccessoryIds ?? [];
-    if (equipped.includes(itemId)) {
-      this.state.guardDog.equippedAccessoryIds = equipped.filter(id => id !== itemId);
-    } else {
-      this.state.guardDog.equippedAccessoryIds = [...equipped, itemId];
-    }
-    this.save();
-    return true;
+    return this.togglePetAccessoryV2(itemId);
   }
 
   public upgradeGuardDog(breedId: string): boolean {
-    const breed = DOG_BREEDS.find(b => b.id === breedId);
-    if (!breed) return false;
-    if (this.state.guardDog.breedId === breedId) return false;
-    if (this.state.profile.level < breed.requiredLevel) return false;
-    if (this.state.profile.coins < breed.upgradeCost) return false;
-
-    const now = Date.now();
-    this.state.profile.coins -= breed.upgradeCost;
-    this.state.guardDog = {
-      ...this.state.guardDog,
-      breedId: breed.id,
-      name: breed.name,
-      foodLevel: 100,
-      isGuarding: true,
-      lastFedAt: now,
-      guardUntil: Math.max(now, this.state.guardDog.guardUntil ?? now) + 3600 * 1000,
-    };
-    this.ensureCollectionDiscovered('pet', breed.id);
-    this.save();
-    return true;
+    return this.adoptOrSelectPet(breedId).ok;
   }
 
   // --- Pet Room Decor & Mini-Games ---
@@ -2902,40 +3453,75 @@ export class GameStore {
     };
   }
 
-  public completePetMiniGame(gameId: PetMiniGameId): {
+  public completePetMiniGame(
+    gameId: PetMiniGameId,
+    difficulty: PetMiniGameDifficulty = 'easy',
+    rank: PetMiniGameRank = 'A'
+  ): {
     rewarded: boolean;
     coins: number;
     xp: number;
+    petExpGain: number;
+    petLeveledUp: boolean;
+    petNewLevel: number;
     friendlinessGain: number;
+    happinessGain: number;
     remaining: number;
   } {
     this.ensurePetPlayDate();
     const used = this.state.petPlayCounts?.[gameId] ?? 0;
     const rewarded = used < PET_MINIGAME_DAILY_LIMIT;
 
-    const rewards: Record<PetMiniGameId, { coins: number; xp: number; friendliness: number }> = {
-      petting: { coins: 45, xp: 18, friendliness: 10 },
-      bath: { coins: 70, xp: 26, friendliness: 14 },
-      nail_trim: { coins: 65, xp: 24, friendliness: 12 },
+    const baseRewards: Record<PetMiniGameId, { coins: number; xp: number; petXp: number; friendliness: number; happiness: number }> = {
+      petting: { coins: 55, xp: 22, petXp: 20, friendliness: 10, happiness: 14 },
+      bath: { coins: 85, xp: 32, petXp: 30, friendliness: 14, happiness: 22 },
+      nail_trim: { coins: 75, xp: 28, petXp: 25, friendliness: 12, happiness: 16 },
     };
 
-    const spec = rewards[gameId];
+    const diffMult: Record<PetMiniGameDifficulty, number> = {
+      easy: 1,
+      medium: 1.45,
+      hard: 2.0,
+    };
+    const rankMult: Record<PetMiniGameRank, number> = {
+      S: 1.3,
+      A: 1.0,
+      B: 0.75,
+    };
+
+    const base = baseRewards[gameId];
+    const mult = diffMult[difficulty] * rankMult[rank];
+    const coins = Math.round(base.coins * mult);
+    const xp = Math.round(base.xp * mult);
+    const petXp = Math.round(base.petXp * mult);
+    const friendliness = Math.round(base.friendliness * mult);
+    const happiness = Math.round(base.happiness * rankMult[rank]);
+
+    const pet = this.getActivePetConfig();
+    let petExpRes = { petExpGain: 0, leveledUp: false, newLevel: this.getPetProgress(pet.id).petLevel, newStage: this.getPetProgress(pet.id).growthStage };
+
     if (rewarded) {
       this.state.petPlayCounts = { ...this.state.petPlayCounts, [gameId]: used + 1 };
-      this.state.profile.coins += spec.coins;
-      this.addXp(spec.xp);
+      this.state.profile.coins += coins;
+      this.addXp(xp);
+      petExpRes = this.addPetExp(pet.id, petXp);
       this.state.guardDog.friendliness = Math.min(
         100,
-        (this.state.guardDog.friendliness ?? 40) + spec.friendliness
+        (this.state.guardDog.friendliness ?? 40) + friendliness
       );
+      this.state.petHappiness = Math.min(100, (this.state.petHappiness ?? 70) + happiness);
       this.save();
     }
 
     return {
       rewarded,
-      coins: rewarded ? spec.coins : 0,
-      xp: rewarded ? spec.xp : 0,
-      friendlinessGain: rewarded ? spec.friendliness : 0,
+      coins: rewarded ? coins : 0,
+      xp: rewarded ? xp : 0,
+      petExpGain: rewarded ? petExpRes.petExpGain : 0,
+      petLeveledUp: rewarded ? petExpRes.leveledUp : false,
+      petNewLevel: petExpRes.newLevel,
+      friendlinessGain: rewarded ? friendliness : 0,
+      happinessGain: rewarded ? happiness : 0,
       remaining: Math.max(0, PET_MINIGAME_DAILY_LIMIT - (rewarded ? used + 1 : used)),
     };
   }
@@ -2961,15 +3547,75 @@ export class GameStore {
     this.state.inventory = this.state.inventory.filter(i => i.quantity > 0);
   }
 
-  public startProcessing(recipeId: string): boolean {
-    if (this.state.processingJob) return false;
+  private advanceFactoryQueue(now: number): boolean {
+    if (!Array.isArray(this.state.factoryQueue)) {
+      this.state.factoryQueue = [];
+      this.state.processingJob = null;
+      return false;
+    }
+    let changed = false;
+    this.state.factoryQueue.forEach(job => {
+      if (job.currentStep === 'prep_wait' && job.stepEndTime && now >= job.stepEndTime) {
+        job.currentStep = 'cook_game';
+        job.stepEndTime = null;
+        job.readyToCollect = false;
+        changed = true;
+      } else if (job.currentStep === 'cook_wait' && job.stepEndTime && now >= job.stepEndTime) {
+        job.currentStep = 'pack_ready';
+        job.stepEndTime = null;
+        job.readyToCollect = true;
+        changed = true;
+      } else if (!job.currentStep && !job.readyToCollect && now >= job.readyAt) {
+        job.currentStep = 'pack_ready';
+        job.stepEndTime = null;
+        job.readyToCollect = true;
+        changed = true;
+      }
+    });
+    this.state.processingJob = this.state.factoryQueue[0] ?? null;
+    return changed;
+  }
+
+  public upgradeFactory(): { ok: boolean; newLevel?: number; reason?: string } {
+    const current = Math.min(5, Math.max(1, this.state.factoryLevel ?? 1));
+    if (current >= 5) {
+      return { ok: false, reason: 'Nhà máy đã đạt cấp tối đa (Lv.5)!' };
+    }
+    const nextCfg = FACTORY_LEVELS_CONFIG.find(c => c.level === current + 1);
+    if (!nextCfg) return { ok: false, reason: 'Không tìm thấy cấp tiếp theo!' };
+    if (this.state.profile.level < nextCfg.requiredLevel) {
+      return { ok: false, reason: `Cần đạt cấp độ người chơi Lv.${nextCfg.requiredLevel}!` };
+    }
+    if (this.state.profile.coins < nextCfg.costCoins) {
+      return { ok: false, reason: `Cần đủ ${nextCfg.costCoins.toLocaleString()} Vàng!` };
+    }
+    if (this.state.profile.gems < nextCfg.costGems) {
+      return { ok: false, reason: `Cần đủ ${nextCfg.costGems} Kim cương!` };
+    }
+    this.state.profile.coins -= nextCfg.costCoins;
+    this.state.profile.gems -= nextCfg.costGems;
+    this.state.factoryLevel = nextCfg.level;
+    this.addFarmLog(
+      'system',
+      '🏭',
+      `Đã nâng cấp Nhà Máy Chế Biến lên Lv.${nextCfg.level} (${nextCfg.slots} ô sản xuất)!`
+    );
+    this.save(true);
+    return { ok: true, newLevel: nextCfg.level };
+  }
+
+  public startProcessing(recipeId: string): ActiveProcessingJob | null {
+    const factoryCfg = getFactoryLevelConfig(this.state.factoryLevel ?? 1);
+    if (!Array.isArray(this.state.factoryQueue)) this.state.factoryQueue = [];
+    if (this.state.factoryQueue.length >= factoryCfg.slots) return null;
+
     const recipe = PROCESSING_RECIPES.find(r => r.id === recipeId);
-    if (!recipe) return false;
-    if (this.state.profile.level < recipe.requiredLevel) return false;
+    if (!recipe) return null;
+    if (this.state.profile.level < recipe.requiredLevel) return null;
 
     for (const ing of recipe.ingredients) {
       if (this.getIngredientCount(ing.itemType, ing.itemId, ing.name) < ing.quantity) {
-        return false;
+        return null;
       }
     }
 
@@ -2978,40 +3624,124 @@ export class GameStore {
     }
 
     const now = Date.now();
-    this.state.processingJob = {
-      id: `job_${now}`,
+    const petMillSpeedPct = Math.min(30, this.getPetSkillBonus('mill_speed_pct'));
+    const totalSpeedPct = Math.min(60, factoryCfg.speedBonusPct + petMillSpeedPct);
+    const { prepDurationSec, cookDurationSec } = getRecipeStageDurations(recipe, totalSpeedPct);
+
+    const usedSlots = new Set(this.state.factoryQueue.map(j => j.slotIndex ?? 0));
+    let slotIndex = 0;
+    while (usedSlots.has(slotIndex)) slotIndex++;
+
+    const job: ActiveProcessingJob = {
+      id: `job_${now}_${Math.floor(Math.random() * 1000)}`,
       recipeId: recipe.id,
+      slotIndex,
       startedAt: now,
-      readyAt: now + recipe.processTime * 1000,
+      readyAt: now + (prepDurationSec + cookDurationSec) * 1000,
       readyToCollect: false,
+      currentStep: 'prep_game',
+      stepEndTime: null,
+      prepDurationSec,
+      cookDurationSec,
+      cookPerfect: false,
     };
-    this.save();
-    return true;
+
+    this.state.factoryQueue = [...this.state.factoryQueue, job];
+    this.state.processingJob = this.state.factoryQueue[0] ?? null;
+    this.save(true);
+    return job;
   }
 
-  public collectProcessingJob(sellImmediately: boolean): { name: string; icon: string; xp: number; coins: number; sold: boolean } | null {
-    const job = this.state.processingJob;
-    if (!job) return null;
-    const ready = job.readyToCollect || Date.now() >= job.readyAt;
+  public completeFactoryPrep(jobId: string): { ok: boolean; waitSec: number } {
+    const job = (this.state.factoryQueue ?? []).find(j => j.id === jobId);
+    if (!job || job.currentStep !== 'prep_game') return { ok: false, waitSec: 0 };
+    const recipe = PROCESSING_RECIPES.find(r => r.id === job.recipeId);
+    const waitSec = job.prepDurationSec ?? (recipe ? Math.max(15, Math.min(30, Math.round(recipe.processTime * 0.35))) : 20);
+    const now = Date.now();
+    job.currentStep = 'prep_wait';
+    job.stepEndTime = now + waitSec * 1000;
+    job.readyAt = now + (waitSec + (job.cookDurationSec ?? 45)) * 1000;
+    this.state.processingJob = this.state.factoryQueue[0] ?? null;
+    this.save(true);
+    return { ok: true, waitSec };
+  }
+
+  public completeFactoryCook(
+    jobId: string,
+    perfect: boolean
+  ): { ok: boolean; waitSec: number; bonusXp: number } {
+    const job = (this.state.factoryQueue ?? []).find(j => j.id === jobId);
+    if (!job || job.currentStep !== 'cook_game') return { ok: false, waitSec: 0, bonusXp: 0 };
+    const recipe = PROCESSING_RECIPES.find(r => r.id === job.recipeId);
+    const waitSec = job.cookDurationSec ?? (recipe ? Math.max(30, Math.min(90, recipe.processTime)) : 45);
+    const now = Date.now();
+    job.currentStep = 'cook_wait';
+    job.cookPerfect = Boolean(perfect);
+    job.stepEndTime = now + waitSec * 1000;
+    job.readyAt = job.stepEndTime;
+    const bonusXp = perfect ? 10 : 0;
+    if (bonusXp > 0) this.addXp(bonusXp);
+    this.state.processingJob = this.state.factoryQueue[0] ?? null;
+    this.save(true);
+    return { ok: true, waitSec, bonusXp };
+  }
+
+  public collectProcessingJobById(
+    jobId: string,
+    sellImmediately: boolean
+  ): {
+    name: string;
+    icon: string;
+    count: number;
+    isDouble: boolean;
+    isPerfect: boolean;
+    xp: number;
+    coins: number;
+    sold: boolean;
+  } | null {
+    const queue = this.state.factoryQueue ?? [];
+    const idx = queue.findIndex(j => j.id === jobId);
+    if (idx === -1) return null;
+    const job = queue[idx];
+    const ready = job.readyToCollect || job.currentStep === 'pack_ready' || (job.currentStep === 'cook_wait' && job.stepEndTime && Date.now() >= job.stepEndTime);
     if (!ready) return null;
 
     const recipe = PROCESSING_RECIPES.find(r => r.id === job.recipeId);
     if (!recipe) return null;
 
-    this.state.processingJob = null;
-    this.addXp(recipe.xpReward);
+    const factoryCfg = getFactoryLevelConfig(this.state.factoryLevel ?? 1);
+    const isDouble = factoryCfg.doubleChancePct > 0 && Math.random() * 100 < factoryCfg.doubleChancePct;
+    const count = isDouble ? 2 : 1;
+    const isPerfect = Boolean(job.cookPerfect);
+    const xpReward = Math.round(recipe.xpReward * (isPerfect ? 1.2 : 1)) * count;
+
+    this.state.factoryQueue = queue.filter((_, i) => i !== idx);
+    this.state.processingJob = this.state.factoryQueue[0] ?? null;
+    this.addXp(xpReward);
 
     if (sellImmediately) {
-      this.state.profile.coins += recipe.sellPrice;
-      this.updateMissionProgress('sell', 1);
+      const goldMult = 1 + this.getPetSkillBonus('sell_gold_pct') / 100;
+      const qualityMult = isPerfect ? 1.1 : 1;
+      const saleCoins = Math.round(recipe.sellPrice * count * goldMult * qualityMult);
+      this.state.profile.coins += saleCoins;
+      this.updateMissionProgress('sell', count);
       this.updateAchievementProgress('a1', this.state.profile.coins);
-      this.save();
-      return { name: recipe.name, icon: recipe.icon, xp: recipe.xpReward, coins: recipe.sellPrice, sold: true };
+      this.save(true);
+      return {
+        name: recipe.name,
+        icon: recipe.icon,
+        count,
+        isDouble,
+        isPerfect,
+        xp: xpReward,
+        coins: saleCoins,
+        sold: true,
+      };
     }
 
     const existing = this.state.inventory.find(i => i.type === 'product' && i.itemId === recipe.id);
     if (existing) {
-      existing.quantity += 1;
+      existing.quantity += count;
     } else {
       this.state.inventory.push({
         id: `craft_${recipe.id}_${Date.now()}`,
@@ -3019,11 +3749,28 @@ export class GameStore {
         itemId: recipe.id,
         name: recipe.name,
         icon: recipe.icon,
-        quantity: 1,
+        quantity: count,
       });
     }
-    this.save();
-    return { name: recipe.name, icon: recipe.icon, xp: recipe.xpReward, coins: 0, sold: false };
+    this.save(true);
+    return {
+      name: recipe.name,
+      icon: recipe.icon,
+      count,
+      isDouble,
+      isPerfect,
+      xp: xpReward,
+      coins: 0,
+      sold: false,
+    };
+  }
+
+  public collectProcessingJob(sellImmediately: boolean): { name: string; icon: string; xp: number; coins: number; sold: boolean } | null {
+    const ready = (this.state.factoryQueue ?? []).find(
+      j => j.readyToCollect || j.currentStep === 'pack_ready'
+    );
+    if (!ready) return null;
+    return this.collectProcessingJobById(ready.id, sellImmediately);
   }
 
   // Daily Pine Forest foraging (berries, mushrooms, herbs — free once per spot per day)
