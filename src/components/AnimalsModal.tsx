@@ -954,7 +954,71 @@ const PASTURE_SLOTS = [
   { left: '57%', top: '79%', roam: 'animate-zone-roam-a', flip: false },
   { left: '78%', top: '78%', roam: 'animate-zone-roam-b', flip: true },
 ];
+const LIVESTOCK_SPRITES = import.meta.glob('../assets/livestock/*.png', {
+  eager: true,
+  import: 'default',
+}) as Record<string, string>;
 
+const LIVESTOCK_SPRITE_FILES: Record<string, string> = {
+  // 24 Loài cơ bản
+  chicken: 'ga-mai-vang.png',
+  bantam: 'ga-tre.png',
+  black_chicken: 'ga-ac-den.png',
+  duck: 'vit-bau.png',
+  goose: 'ngong-trang.png',
+  mallard_duck: 'vit-troi-xanh.png',
+
+  rabbit: 'tho-trang.png',
+  lop_rabbit: 'tho-tai-cup-xam.png',
+  brown_rabbit: 'tho-nau-dong-co.png',
+  dutch_rabbit: 'tho-dom-dutch.png',
+  angora_rabbit: 'tho-angora.png',
+  snow_rabbit: 'tho-tuyet-tai-dai.png',
+
+  pig: 'heo-hong.png',
+  mini_boar: 'heo-rung-mini.png',
+  spotted_pig: 'heo-dom-khoang-den.png',
+  black_pig: 'heo-moi-bung-xe.png',
+  golden_pig: 'heo-vang-phu-quy.png',
+  jade_pig: 'heo-bach-ngoc.png',
+
+  sheep: 'cuu-trang.png',
+  cow: 'bo-sua-ha-lan.png',
+  golden_cow: 'bo-vang.png',
+  valais_sheep: 'cuu-den-mat-trang.png',
+  mountain_goat: 'de-nui-trang.png',
+  highland_cow: 'bo-highland.png',
+
+  // 10 Loài hiếm tự lai
+  rainbow_pheasant: 'ga-loi-ngu-sac.png',
+  swan_goose: 'ngong-thien-nga.png',
+  phoenix_chicken: 'ga-phung-hoang-lua.png',
+  strawberry_rabbit: 'tho-sua-dau.png',
+  latte_rabbit: 'tho-ca-phe-kem.png',
+  watermelon_pig: 'heo-soc-dua-hau.png',
+  gold_black_pig: 'heo-gam-den-vang.png',
+  cloud_sheep: 'cuu-may-bong.png',
+  snow_goat: 'de-sua-tuyet.png',
+  caramel_cow: 'bo-kem-caramel.png',
+
+  // 4 Loài huyền thoại (lai bạn bè)
+  white_peacock: 'cong-bach-ngoc.png',
+  moon_rabbit: 'tho-ngoc-anh-trang.png',
+  crystal_pig: 'heo-pha-le-cau-vong.png',
+  starry_cow: 'bo-than-tinh-tu.png',
+};
+
+function resolveLocalLivestockSprite(animalId: string): string | undefined {
+  const file = LIVESTOCK_SPRITE_FILES[animalId];
+  if (file && LIVESTOCK_SPRITES[`../assets/livestock/${file}`]) {
+    return LIVESTOCK_SPRITES[`../assets/livestock/${file}`];
+  }
+  const normalized = (animalId || '').toLowerCase().replace(/_/g, '-');
+  const found = Object.entries(LIVESTOCK_SPRITES).find(([p]) =>
+    p.toLowerCase().includes(normalized)
+  );
+  return found ? found[1] : undefined;
+}
 const AnimalVisual: React.FC<{
   animalId: string;
   imageUrl?: string;
@@ -963,11 +1027,17 @@ const AnimalVisual: React.FC<{
   className?: string;
   style?: React.CSSProperties;
 }> = ({ animalId, imageUrl, flip = false, hungry = false, className, style }) => {
+ const resolvedUrl = resolveLocalLivestockSprite(animalId) ?? imageUrl;
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
-  }, [imageUrl]);
+  }, [resolvedUrl]);
+
+  if (resolvedUrl && !imgFailed) {
+    return (
+      <img
+        src={resolvedUrl}
 
   if (imageUrl && !imgFailed) {
     return (
