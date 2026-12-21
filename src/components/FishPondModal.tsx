@@ -1118,7 +1118,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   />
 )}
         {/* Soft Digital Cartoon 2.5D Jade-Turquoise Pond Backdrop (theme-aware) */}
-        <svg viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full">
+       {!getPondBgUrl(pondTheme) && (<svg viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full">)
           <defs>
             <radialGradient id="pondJadeGrad" cx="50%" cy="48%" r="62%">
               {pondTheme === 'coral' ? (
@@ -1418,7 +1418,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
           {/* Subtle Pond Ripples */}
           <ellipse cx="480" cy="360" rx="52" ry="22" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="2" className="animate-water-ripple" />
           <ellipse cx="740" cy="400" rx="56" ry="24" fill="none" stroke="rgba(255,255,255,0.38)" strokeWidth="1.8" className="animate-water-ripple" style={{ animationDelay: '-1.5s' }} />
-        </svg>
+        </svg>)}
 
         {/* Interactive Click/Tap Ripples */}
         {clickRipples.map(r => (
@@ -2798,7 +2798,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
       </div>
 
 {/* Cụm icon phụ xếp dọc bên phải (mở rộng mặt hồ tối đa) */}
-      <div className="fixed right-2.5 sm:right-3.5 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-1.5 sm:gap-2">
+      <div className="fixed right-2.5 sm:right-3.5 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={() => {
