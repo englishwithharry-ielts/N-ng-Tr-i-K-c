@@ -1027,7 +1027,7 @@ const AnimalVisual: React.FC<{
   className?: string;
   style?: React.CSSProperties;
 }> = ({ animalId, imageUrl, flip = false, hungry = false, className, style }) => {
- const resolvedUrl = resolveLocalLivestockSprite(animalId) ?? imageUrl;
+  const resolvedUrl = resolveLocalLivestockSprite(animalId) ?? imageUrl;
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
@@ -1038,11 +1038,6 @@ const AnimalVisual: React.FC<{
     return (
       <img
         src={resolvedUrl}
-
-  if (imageUrl && !imgFailed) {
-    return (
-      <img
-        src={imageUrl}
         alt={animalId}
         className={`${className ?? ''} object-contain select-none pointer-events-none`}
         style={{
