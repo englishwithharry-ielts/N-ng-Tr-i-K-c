@@ -171,6 +171,25 @@ const getPondDecorUrl = (decorId: string): string | undefined => {
   const fileName = POND_DECOR_FILES[decorId];
   return fileName ? POND_SPRITES[`../assets/pond/${fileName}.png`] : undefined;
 };
+interface DecorTransform {
+  x: number;     // % từ trái sang phải (0 - 100)
+  y: number;     // % từ trên xuống dưới (0 - 100)
+  scale: number; // Tỉ lệ phóng to/thu nhỏ (0.5 - 1.8)
+}
+
+const DEFAULT_DECOR_TRANSFORMS: Record<string, DecorTransform> = {
+  waterfall_rockery: { x: 35, y: 12, scale: 1 },
+  lotus_cluster: { x: 30, y: 28, scale: 0.9 },
+  lantern_bridge: { x: 70, y: 65, scale: 1 },
+  floating_lanterns: { x: 32, y: 68, scale: 0.95 },
+};
+
+const DECOR_ITEMS_META = [
+  { id: 'waterfall_rockery', label: 'Thác nước', baseWidth: '24%', maxWidth: '220px' },
+  { id: 'lotus_cluster', label: 'Cụm hoa sen', baseWidth: '16%', maxWidth: '150px' },
+  { id: 'lantern_bridge', label: 'Cầu gỗ đèn lồng', baseWidth: '22%', maxWidth: '200px' },
+  { id: 'floating_lanterns', label: 'Đèn hoa đăng', baseWidth: '18%', maxWidth: '165px' },
+];
 const FISH_ID_TO_FILE: Record<string, string> = {
   // Tấm 1: Cá nước ngọt cơ bản
   carp: 'ca-chep-vang',
@@ -542,6 +561,72 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   const [buyUnlockMode, setBuyUnlockMode] = useState<UnlockFilterMode>('unlocked');
   const [buyWaterFilter, setBuyWaterFilter] = useState<'all' | FishWaterCategory>('all');
   const [showDecorDrawer, setShowDecorDrawer] = useState(false);
+  const [editDecorMode, setEditDecorMode] = useState(false);
+  const [selectedDecorId, setSelectedDecorId] = useState<string | null>(null);
+  const [draggingDecorId, setDraggingDecorId] = useState<string | null>(null);
+
+  const [decorTransforms, setDecorTransforms] = useState<Record<string, DecorTransform>>(() => {
+    try {
+      const saved = localStorage.getItem(`pond_decor_layout_${pondTheme || 'classic'}`);
+      return saved ? { ...DEFAULT_DECOR_TRANSFORMS, ...JSON.parse(saved) } : DEFAULT_DECOR_TRANSFORMS;
+    } catch {
+      return DEFAULT_DECOR_TRANSFORMS;
+    }
+  });
+
+  // Đổi nền hồ thì nạp lại bố cục riêng của nền đó
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`pond_decor_layout_${pondTheme || 'classic'}`);
+      setDecorTransforms(saved ? { ...DEFAULT_DECOR_TRANSFORMS, ...JSON.parse(saved) } : DEFAULT_DECOR_TRANSFORMS);
+    } catch {
+      setDecorTransforms(DEFAULT_DECOR_TRANSFORMS);
+    }
+  }, [pondTheme]);
+
+  // Tự động lưu mỗi khi kéo thả hoặc thu phóng xong
+  useEffect(() => {
+    try {
+      localStorage.setItem(`pond_decor_layout_${pondTheme || 'classic'}`, JSON.stringify(decorTransforms));
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
+  }, [decorTransforms, pondTheme]);
+
+  // Xử lý kéo thả mượt bằng Pointer (dùng chung cho chuột & cảm ứng điện thoại)
+  useEffect(() => {
+    if (!draggingDecorId) return;
+
+    const handleMove = (e: PointerEvent) => {
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const x = Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100));
+      const y = Math.max(5, Math.min(95, ((e.clientY - rect.top) / rect.height) * 100));
+      setDecorTransforms(prev => ({
+        ...prev,
+        [draggingDecorId]: { ...(prev[draggingDecorId] ?? { x: 50, y: 50, scale: 1 }), x, y },
+      }));
+    };
+
+    const handleUp = () => setDraggingDecorId(null);
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+  }, [draggingDecorId]);
+
+  const adjustDecorScale = (id: string, delta: number) => {
+    setDecorTransforms(prev => {
+      const current = prev[id] ?? DEFAULT_DECOR_TRANSFORMS[id] ?? { x: 50, y: 50, scale: 1 };
+      const nextScale = Math.max(0.5, Math.min(1.8, Number((current.scale + delta).toFixed(2))));
+      return { ...prev, [id]: { ...current, scale: nextScale } };
+    });
+  };
   const [decorTab, setDecorTab] = useState<'items' | 'themes'>('items');
   const [showBreedModal, setShowBreedModal] = useState(false);
   const [breedParentA, setBreedParentA] = useState<string>('');
@@ -1088,38 +1173,93 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
 })()}
 
 {/* Vật phẩm trang trí PNG tách nền (tự hiện khi bạn tải file lên src/assets/pond/) */}
-{hasActiveDecor('waterfall_rockery') && getPondDecorUrl('waterfall_rockery') && (
-  <img
-    src={getPondDecorUrl('waterfall_rockery')}
-    alt="Thác nước"
-    draggable={false}
-    className="pointer-events-none select-none absolute top-[1%] left-[26%] w-[24%] max-w-[230px] object-contain z-10 drop-shadow-md"
-  />
-)}
-{hasActiveDecor('lotus_cluster') && getPondDecorUrl('lotus_cluster') && (
-  <img
-    src={getPondDecorUrl('lotus_cluster')}
-    alt="Cụm hoa sen"
-    draggable={false}
-    className="pointer-events-none select-none absolute top-[14%] right-[14%] w-[16%] max-w-[150px] object-contain z-10 drop-shadow-sm"
-  />
-)}
-{hasActiveDecor('lantern_bridge') && getPondDecorUrl('lantern_bridge') && (
-  <img
-    src={getPondDecorUrl('lantern_bridge')}
-    alt="Cầu gỗ đèn lồng"
-    draggable={false}
-    className="pointer-events-none select-none absolute bottom-[18%] right-[10%] w-[22%] max-w-[210px] object-contain z-10 drop-shadow-md"
-  />
-)}
-{hasActiveDecor('floating_lanterns') && getPondDecorUrl('floating_lanterns') && (
-  <img
-    src={getPondDecorUrl('floating_lanterns')}
-    alt="Đèn hoa đăng"
-    draggable={false}
-    className="pointer-events-none select-none absolute bottom-[22%] left-[16%] w-[18%] max-w-[165px] object-contain z-10 animate-water-bob"
-  />
-)}
+{DECOR_ITEMS_META.map(item => {
+          const url = getPondDecorUrl(item.id);
+          if (!hasActiveDecor(item.id) || !url) return null;
+          const tf = decorTransforms[item.id] ?? DEFAULT_DECOR_TRANSFORMS[item.id];
+          const isSelected = editDecorMode && selectedDecorId === item.id;
+
+          return (
+            <div
+              key={item.id}
+              onPointerDown={e => {
+                if (!editDecorMode) return;
+                e.stopPropagation();
+                setSelectedDecorId(item.id);
+                setDraggingDecorId(item.id);
+              }}
+              onClick={e => {
+                if (editDecorMode) e.stopPropagation();
+              }}
+              style={{
+                left: `${tf.x}%`,
+                top: `${tf.y}%`,
+                width: item.baseWidth,
+                maxWidth: item.maxWidth,
+                transform: `translate(-50%, -50%) scale(${tf.scale})`,
+                touchAction: editDecorMode ? 'none' : 'auto',
+              }}
+              className={`absolute z-10 select-none ${
+                editDecorMode ? 'cursor-grab active:cursor-grabbing' : 'pointer-events-none'
+              } ${
+                isSelected ? 'ring-2 ring-amber-300 rounded-xl bg-white/15' : ''
+              } ${item.id === 'floating_lanterns' && !draggingDecorId ? 'animate-water-bob' : ''}`}
+            >
+              <img
+                src={url}
+                alt={item.label}
+                draggable={false}
+                className="w-full h-auto object-contain pointer-events-none drop-shadow-md"
+              />
+            </div>
+          );
+        })}
+
+        {/* Nút bật/tắt chế độ Sắp xếp & Thanh thu phóng */}
+        <div
+          onClick={e => e.stopPropagation()}
+          className="absolute top-14 left-3 z-30 flex flex-col gap-1.5"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              setEditDecorMode(v => {
+                if (v) setSelectedDecorId(null);
+                return !v;
+              });
+            }}
+            className={`px-3 py-1.5 rounded-2xl text-xs font-extrabold border-2 shadow-md transition active:scale-95 ${
+              editDecorMode
+                ? 'bg-amber-400 text-amber-950 border-amber-700'
+                : 'bg-[#fffaf0]/90 text-[#5b310d] border-[#d49a3a]'
+            }`}
+          >
+            {editDecorMode ? '✅ Xong' : '✋ Sắp xếp'}
+          </button>
+
+          {editDecorMode && selectedDecorId && (
+            <div className="flex items-center gap-1 bg-[#0e3e4d]/85 backdrop-blur-md text-white px-2.5 py-1.5 rounded-2xl border border-cyan-200/50 shadow-lg text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => adjustDecorScale(selectedDecorId, -0.1)}
+                className="w-6 h-6 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-base leading-none"
+              >
+                −
+              </button>
+              <span className="min-w-[40px] text-center">
+                {Math.round((decorTransforms[selectedDecorId]?.scale ?? 1) * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => adjustDecorScale(selectedDecorId, 0.1)}
+                className="w-6 h-6 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-base leading-none"
+              >
+                +
+              </button>
+            </div>
+          )}
+        </div>
         {/* Soft Digital Cartoon 2.5D Jade-Turquoise Pond Backdrop (theme-aware) */}
        {!getPondBgUrl(pondTheme) && (<svg viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full">)
           <defs>
