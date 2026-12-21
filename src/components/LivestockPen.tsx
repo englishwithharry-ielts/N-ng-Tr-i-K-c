@@ -76,7 +76,115 @@ const ReadyProductIcon: React.FC<{ animalId: string }> = ({ animalId }) => {
       return <circle cx="0" cy="0" r="5" fill="#fde047" stroke="#c49421" strokeWidth="1.2" />;
   }
 };
+const LIVESTOCK_SPRITES = import.meta.glob('../assets/livestock/*.png', {
+  eager: true,
+  import: 'default',
+}) as Record<string, string>;
 
+const LIVESTOCK_SPRITE_FILES: Record<string, string> = {
+  // 24 Loài cơ bản
+  chicken: 'ga-mai-vang.png',
+  bantam: 'ga-tre.png',
+  black_chicken: 'ga-ac-den.png',
+  duck: 'vit-bau.png',
+  goose: 'ngong-trang.png',
+  mallard_duck: 'vit-troi-xanh.png',
+
+  rabbit: 'tho-trang.png',
+  lop_rabbit: 'tho-tai-cup-xam.png',
+  brown_rabbit: 'tho-nau-dong-co.png',
+  dutch_rabbit: 'tho-dom-dutch.png',
+  angora_rabbit: 'tho-angora.png',
+  snow_rabbit: 'tho-tuyet-tai-dai.png',
+
+  pig: 'heo-hong.png',
+  mini_boar: 'heo-rung-mini.png',
+  spotted_pig: 'heo-dom-khoang-den.png',
+  black_pig: 'heo-moi-bung-xe.png',
+  golden_pig: 'heo-vang-phu-quy.png',
+  jade_pig: 'heo-bach-ngoc.png',
+
+  sheep: 'cuu-trang.png',
+  cow: 'bo-sua-ha-lan.png',
+  golden_cow: 'bo-vang.png',
+  valais_sheep: 'cuu-den-mat-trang.png',
+  mountain_goat: 'de-nui-trang.png',
+  highland_cow: 'bo-highland.png',
+
+  // 10 Loài hiếm tự lai
+  rainbow_pheasant: 'ga-loi-ngu-sac.png',
+  swan_goose: 'ngong-thien-nga.png',
+  phoenix_chicken: 'ga-phung-hoang-lua.png',
+  strawberry_rabbit: 'tho-sua-dau.png',
+  latte_rabbit: 'tho-ca-phe-kem.png',
+  watermelon_pig: 'heo-soc-dua-hau.png',
+  gold_black_pig: 'heo-gam-den-vang.png',
+  cloud_sheep: 'cuu-may-bong.png',
+  snow_goat: 'de-sua-tuyet.png',
+  caramel_cow: 'bo-kem-caramel.png',
+
+  // 4 Loài huyền thoại (lai bạn bè)
+  white_peacock: 'cong-bach-ngoc.png',
+  moon_rabbit: 'tho-ngoc-anh-trang.png',
+  crystal_pig: 'heo-pha-le-cau-vong.png',
+  starry_cow: 'bo-than-tinh-tu.png',
+};
+
+const LIVESTOCK_SCALE: Record<string, number> = {
+  // Nhóm nhỏ (0.85 - 0.95)
+  chicken: 0.88,
+  bantam: 0.84,
+  black_chicken: 0.86,
+  duck: 0.9,
+  rabbit: 0.88,
+  lop_rabbit: 0.88,
+  brown_rabbit: 0.88,
+  dutch_rabbit: 0.9,
+  angora_rabbit: 0.95,
+  snow_rabbit: 0.94,
+  strawberry_rabbit: 0.92,
+  latte_rabbit: 0.92,
+  // Nhóm vừa (1.0 - 1.08)
+  goose: 1.04,
+  mallard_duck: 0.94,
+  rainbow_pheasant: 1.06,
+  swan_goose: 1.08,
+  phoenix_chicken: 1.08,
+  pig: 1.02,
+  mini_boar: 1.04,
+  spotted_pig: 1.02,
+  black_pig: 1.02,
+  golden_pig: 1.05,
+  jade_pig: 1.05,
+  watermelon_pig: 1.05,
+  gold_black_pig: 1.06,
+  sheep: 1.06,
+  valais_sheep: 1.08,
+  cloud_sheep: 1.1,
+  mountain_goat: 1.04,
+  snow_goat: 1.06,
+  // Nhóm lớn & Huyền thoại (1.14 - 1.28)
+  cow: 1.18,
+  golden_cow: 1.2,
+  highland_cow: 1.22,
+  caramel_cow: 1.22,
+  white_peacock: 1.22,
+  moon_rabbit: 1.12,
+  crystal_pig: 1.18,
+  starry_cow: 1.28,
+};
+
+function resolveLocalLivestockSprite(animalId: string): string | undefined {
+  const file = LIVESTOCK_SPRITE_FILES[animalId];
+  if (file && LIVESTOCK_SPRITES[`../assets/livestock/${file}`]) {
+    return LIVESTOCK_SPRITES[`../assets/livestock/${file}`];
+  }
+  const normalized = (animalId || '').toLowerCase().replace(/_/g, '-');
+  const found = Object.entries(LIVESTOCK_SPRITES).find(([p]) =>
+    p.toLowerCase().includes(normalized)
+  );
+  return found ? found[1] : undefined;
+}
 // Cozy Hay-Day / Adorable-Home 2.5D SVG sprites for all 12 farm animals with gradients & visible mood states
 const AnimalSprite: React.FC<{
   animalId: string;
@@ -110,7 +218,9 @@ const AnimalSprite: React.FC<{
     </g>
   ) : null;
 
-  const imageUrl = ANIMALS_CONFIG.find(a => a.id === animalId)?.imageUrl;
+ const imageUrl =
+    resolveLocalLivestockSprite(animalId) ??
+    ANIMALS_CONFIG.find(a => a.id === animalId)?.imageUrl;
   const [imgFailed, setImgFailed] = React.useState(false);
 
   React.useEffect(() => {
@@ -118,14 +228,17 @@ const AnimalSprite: React.FC<{
   }, [imageUrl]);
 
   if (imageUrl && !imgFailed) {
+    const s = LIVESTOCK_SCALE[animalId] ?? 1;
+    const w = 48 * s;
+    const h = 44 * s;
     return (
       <g transform={`scale(${dir}, 1)`}>
         <image
           href={imageUrl}
-          x={-24}
-          y={-38}
-          width={48}
-          height={42}
+          x={-w / 2}
+          y={-h + 4}
+          width={w}
+          height={h}
           preserveAspectRatio="xMidYMax meet"
           onError={() => setImgFailed(true)}
         />
