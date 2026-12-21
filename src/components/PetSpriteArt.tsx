@@ -57,6 +57,97 @@ function mixColors(hexA: string, hexB: string, ratioB: number): string {
  * - Soft crown/chest fluff tufts and tiny pink paw pads
  * - 3 growth stages (`baby` 0.72, `teen` 0.92, `adult` 1.12 + golden star aura) scaled together with accessories so outfits always hug cleanly
  */
+const PET_SPRITES = import.meta.glob('../assets/pets/*.png', {
+  eager: true,
+  import: 'default',
+}) as Record<string, string>;
+
+const PET_SPRITE_FILES: Record<string, string> = {
+  // Nhóm Chó
+  shiba: 'shiba-vang.png',
+  corgi: 'corgi-mong-to.png',
+  shepherd: 'becgie-canh-gac.png',
+  poodle: 'poodle-nau.png',
+  husky: 'husky-tuyet.png',
+  golden_retriever: 'golden-retriever.png',
+  // Nhóm Mèo
+  tabby_cat: 'meo-muop.png',
+  british_shorthair: 'meo-anh-long-ngan.png',
+  calico_cat: 'meo-tam-the.png',
+  munchkin_cat: 'meo-munchkin.png',
+  persian_cat: 'meo-ba-tu.png',
+  black_cat: 'meo-mun.png',
+  // Nhóm Rừng & Đáng Yêu
+  panda: 'gau-truc-panda.png',
+  red_panda: 'gau-truc-do.png',
+  snow_fox: 'cao-tuyet.png',
+  squirrel: 'soc-bong.png',
+  hedgehog: 'nhim-kieng.png',
+  koala: 'gau-koala.png',
+  // Nhóm Đồng Cỏ
+  lop_rabbit: 'tho-lop-tai-cup.png',
+  hamster: 'hamster-ma-phong.png',
+  guinea_pig: 'chuot-lang.png',
+  capybara: 'capybara.png',
+  river_otter: 'rai-ca-song.png',
+  alpaca: 'lac-da-alpaca.png',
+  // Nhóm Chim & Thần Thoại
+  cockatiel: 'vet-cockatiel.png',
+  penguin: 'chim-canh-cut.png',
+  snowy_owl: 'cu-tuyet.png',
+  mini_dragon: 'rong-con-mini.png',
+  mini_unicorn: 'ky-lan-mini.png',
+  kitsune: 'ho-ly-9-duoi.png',
+};
+
+const PET_SCALE_OVERRIDES: Record<string, number> = {
+  // Tí hon (0.68 - 0.78)
+  hamster: 0.68,
+  hedgehog: 0.72,
+  squirrel: 0.74,
+  guinea_pig: 0.76,
+  cockatiel: 0.78,
+  // Nhỏ vừa (0.84 - 0.95)
+  munchkin_cat: 0.84,
+  lop_rabbit: 0.86,
+  tabby_cat: 0.88,
+  calico_cat: 0.90,
+  poodle: 0.92,
+  corgi: 0.92,
+  penguin: 0.92,
+  river_otter: 0.94,
+  snowy_owl: 0.95,
+  // Trung bình (1.0 - 1.1)
+  british_shorthair: 1.0,
+  black_cat: 1.0,
+  persian_cat: 1.02,
+  shiba: 1.02,
+  red_panda: 1.02,
+  snow_fox: 1.05,
+  koala: 1.05,
+  capybara: 1.06,
+  husky: 1.08,
+  golden_retriever: 1.08,
+  shepherd: 1.10,
+  // Lớn & Thần thoại (1.16 - 1.28)
+  panda: 1.18,
+  alpaca: 1.22,
+  mini_dragon: 1.18,
+  kitsune: 1.22,
+  mini_unicorn: 1.26,
+};
+
+function resolveLocalPetSprite(petId: string): string | undefined {
+  const file = PET_SPRITE_FILES[petId];
+  if (file && PET_SPRITES[`../assets/pets/${file}`]) {
+    return PET_SPRITES[`../assets/pets/${file}`];
+  }
+  const normalized = petId.toLowerCase().replace(/_/g, '-');
+  const found = Object.entries(PET_SPRITES).find(([p]) =>
+    p.toLowerCase().includes(normalized)
+  );
+  return found ? found[1] : undefined;
+}
 export const PetSpriteArt: React.FC<PetSpriteArtProps> = ({
   breed,
   equippedIds = [],
@@ -80,7 +171,7 @@ export const PetSpriteArt: React.FC<PetSpriteArtProps> = ({
   const accent = anatomy.accentColor ?? earColor;
   const secondary = anatomy.secondaryColor ?? bellyColor;
 
-  const resolvedImageUrl = imageUrl ?? species.imageUrl;
+ const resolvedImageUrl = imageUrl ?? resolveLocalPetSprite(id) ?? species.imageUrl;
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
@@ -860,7 +951,7 @@ export const PetSpriteArt: React.FC<PetSpriteArtProps> = ({
     );
   };
 
-  const baseSpeciesScale = anatomy.scale ?? 1;
+ const baseSpeciesScale = PET_SCALE_OVERRIDES[id] ?? anatomy.scale ?? 1;
   const totalScale = baseSpeciesScale * stageScale;
   const scaleTransform = `translate(100, 166) scale(${totalScale}) translate(-100, -166)`;
   const headScaleTransform =
