@@ -267,6 +267,60 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
   );
 };
 
+const FishSpeciesEffect: React.FC<{ fishId: string }> = ({ fishId }) => {
+  if (fishId === 'mini_whale') {
+    return (
+      <>
+        <span
+          className="pointer-events-none absolute left-[46%] top-[6%] text-sm leading-none animate-whale-spout"
+          style={{ animationDelay: '0s' }}
+        >
+          💦
+        </span>
+        <span
+          className="pointer-events-none absolute left-[48%] top-[8%] text-[10px] leading-none animate-whale-spout"
+          style={{ animationDelay: '1.1s' }}
+        >
+          🫧
+        </span>
+      </>
+    );
+  }
+
+  if (fishId === 'dragon_carp' || fishId === 'golden_turtle' || fishId === 'koi') {
+    return (
+      <>
+        <span className="pointer-events-none absolute top-[10%] left-[22%] text-[11px] animate-fish-sparkle">✨</span>
+        <span
+          className="pointer-events-none absolute bottom-[22%] right-[16%] text-[10px] animate-fish-sparkle"
+          style={{ animationDelay: '0.9s' }}
+        >
+          ✨
+        </span>
+      </>
+    );
+  }
+
+  if (fishId === 'deep_pearl') {
+    return (
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div className="w-[44%] h-[44%] rounded-full bg-indigo-200/50 blur-sm animate-pulse" />
+        <span className="absolute top-[16%] right-[22%] text-[11px] animate-fish-sparkle">✨</span>
+      </div>
+    );
+  }
+
+  // Các loài cá/tôm/cua khác: bong bóng nhỏ nổi lên từ gần miệng
+  return (
+    <span
+      className="pointer-events-none absolute right-[10%] top-[24%] text-[10px] leading-none animate-fish-bubble"
+      style={{ animationDelay: '0.6s' }}
+    >
+      🫧
+    </span>
+  );
+};
+
 const FishVisual: React.FC<{
   fishId: string;
   imageUrl?: string;
@@ -281,6 +335,11 @@ const FishVisual: React.FC<{
     setImgFailed(false);
   }, [resolvedUrl]);
 
+  const animClass =
+    fishId === 'mini_octopus' || fishId === 'squid'
+      ? 'animate-octopus-pulse'
+      : 'animate-fish-png-swim';
+
   if (resolvedUrl && !imgFailed) {
     return (
       <div className={`relative flex items-center justify-center ${className ?? ''}`}>
@@ -289,9 +348,10 @@ const FishVisual: React.FC<{
           src={resolvedUrl}
           alt={fishId}
           draggable={false}
-          className="relative w-full h-full object-contain select-none pointer-events-none"
+          className={`relative w-full h-full object-contain select-none pointer-events-none ${animClass}`}
           onError={() => setImgFailed(true)}
         />
+        <FishSpeciesEffect fishId={fishId} />
       </div>
     );
   }
