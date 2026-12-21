@@ -157,12 +157,7 @@ function resolveLocalPetSprite(petId: string): string | undefined {
   );
   return found ? found[1] : undefined;
 }
-  const normalized = petId.toLowerCase().replace(/_/g, '-');
-  const found = Object.entries(PET_SPRITES).find(([p]) =>
-    p.toLowerCase().includes(normalized)
-  );
-  return found ? found[1] : undefined;
-}
+ 
 export const PetSpriteArt: React.FC<PetSpriteArtProps> = ({
   breed,
   equippedIds = [],
