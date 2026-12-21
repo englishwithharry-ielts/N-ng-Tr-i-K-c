@@ -268,57 +268,166 @@ const DetailedFishSVG: React.FC<{ fishId: string; bodyColor: string; finColor: s
 };
 
 const FishSpeciesEffect: React.FC<{ fishId: string }> = ({ fishId }) => {
-  if (fishId === 'mini_whale') {
-    return (
-      <>
-        <span
-          className="pointer-events-none absolute left-[46%] top-[6%] text-sm leading-none animate-whale-spout"
-          style={{ animationDelay: '0s' }}
-        >
-          💦
-        </span>
-        <span
-          className="pointer-events-none absolute left-[48%] top-[8%] text-[10px] leading-none animate-whale-spout"
-          style={{ animationDelay: '1.1s' }}
-        >
-          🫧
-        </span>
-      </>
-    );
-  }
+  switch (fishId) {
+    // === TẤM 1: Cá nước ngọt ===
+    case 'carp':
+    case 'veil_goldfish':
+      return (
+        <>
+          <span className="pointer-events-none absolute top-[8%] right-[12%] text-[10px] animate-fish-bubble">🫧</span>
+          <span className="pointer-events-none absolute bottom-[18%] left-[12%] text-[9px] animate-fish-sparkle">✨</span>
+        </>
+      );
+    case 'tilapia':
+      return (
+        <span className="pointer-events-none absolute right-[10%] top-[22%] text-[10px] animate-fish-bubble">🫧</span>
+      );
+    case 'guppy':
+      return (
+        <>
+          <span className="pointer-events-none absolute left-[10%] top-[18%] text-[9px] animate-float-up-fade">💖</span>
+          <span className="pointer-events-none absolute left-[24%] bottom-[16%] text-[8px] animate-fish-sparkle" style={{ animationDelay: '0.7s' }}>✨</span>
+        </>
+      );
+    case 'snakehead':
+      return (
+        <span className="pointer-events-none absolute right-[8%] top-[16%] text-[10px] animate-float-up-fade">💨</span>
+      );
+    case 'catfish':
+      return (
+        <span className="pointer-events-none absolute right-[12%] bottom-[22%] text-[10px] animate-fish-bubble">🫧</span>
+      );
+    case 'giant_prawn':
+      return (
+        <>
+          <span className="pointer-events-none absolute right-[8%] top-[14%] text-[10px] animate-fish-bubble">🫧</span>
+          <span className="pointer-events-none absolute left-[14%] bottom-[14%] text-[9px] animate-float-up-fade" style={{ animationDelay: '0.8s' }}>💧</span>
+        </>
+      );
 
-  if (fishId === 'dragon_carp' || fishId === 'golden_turtle' || fishId === 'koi') {
-    return (
-      <>
-        <span className="pointer-events-none absolute top-[10%] left-[22%] text-[11px] animate-fish-sparkle">✨</span>
-        <span
-          className="pointer-events-none absolute bottom-[22%] right-[16%] text-[10px] animate-fish-sparkle"
-          style={{ animationDelay: '0.9s' }}
-        >
-          ✨
-        </span>
-      </>
-    );
-  }
+    // === TẤM 2: Hải sản & Đặc sản ===
+    case 'field_crab':
+      return (
+        <span className="pointer-events-none absolute left-[18%] top-[6%] text-[10px] animate-fish-bubble">🫧</span>
+      );
+    case 'squid':
+      return (
+        <span className="pointer-events-none absolute left-[16%] bottom-[12%] text-[10px] animate-float-up-fade">💧</span>
+      );
+    case 'scallop':
+      return (
+        <span className="pointer-events-none absolute top-[12%] left-1/2 -translate-x-1/2 text-[10px] animate-fish-sparkle">✨</span>
+      );
+    case 'salmon':
+    case 'tuna':
+      return (
+        <>
+          <span className="pointer-events-none absolute left-[4%] top-[42%] text-[9px] animate-float-up-fade">💨</span>
+          <span className="pointer-events-none absolute right-[10%] top-[20%] text-[10px] animate-fish-bubble" style={{ animationDelay: '0.5s' }}>🫧</span>
+        </>
+      );
+    case 'crayfish':
+      return (
+        <span className="pointer-events-none absolute right-[8%] top-[12%] text-[10px] animate-float-up-fade">💢</span>
+      );
 
-  if (fishId === 'deep_pearl') {
-    return (
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <div className="w-[44%] h-[44%] rounded-full bg-indigo-200/50 blur-sm animate-pulse" />
-        <span className="absolute top-[16%] right-[22%] text-[11px] animate-fish-sparkle">✨</span>
-      </div>
-    );
-  }
+    // === TẤM 3: Loài hiếm & Huyền thoại ===
+    case 'mini_octopus':
+      return (
+        <>
+          <span className="pointer-events-none absolute top-[6%] right-[14%] text-[10px] animate-fish-bubble">🫧</span>
+          <span className="pointer-events-none absolute top-[14%] left-[12%] text-[9px] animate-float-up-fade" style={{ animationDelay: '0.9s' }}>🫧</span>
+        </>
+      );
+    case 'king_crab':
+      return (
+        <>
+          <span className="pointer-events-none absolute top-[2%] left-[18%] text-[10px] animate-fish-sparkle">✨</span>
+          <span className="pointer-events-none absolute top-[6%] right-[16%] text-[10px] animate-fish-sparkle" style={{ animationDelay: '0.8s' }}>✨</span>
+        </>
+      );
+    case 'dragon_carp':
+      return (
+        <>
+          <span className="pointer-events-none absolute top-[6%] left-[20%] text-[11px] animate-fish-sparkle">✨</span>
+          <span className="pointer-events-none absolute bottom-[18%] right-[14%] text-[10px] animate-fish-sparkle" style={{ animationDelay: '0.7s' }}>✨</span>
+          <span className="pointer-events-none absolute top-[22%] right-[10%] text-[9px] animate-float-up-fade" style={{ animationDelay: '0.3s' }}>🌟</span>
+        </>
+      );
+    case 'golden_turtle':
+      return (
+        <>
+          <span className="pointer-events-none absolute top-[10%] left-[24%] text-[11px] animate-fish-sparkle">✨</span>
+          <span className="pointer-events-none absolute bottom-[20%] right-[16%] text-[10px] animate-fish-bubble" style={{ animationDelay: '1s' }}>🫧</span>
+        </>
+      );
+    case 'deep_pearl':
+      return (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="w-[46%] h-[46%] rounded-full bg-indigo-200/55 blur-sm animate-pulse" />
+          <span className="absolute top-[14%] right-[20%] text-[11px] animate-fish-sparkle">✨</span>
+          <span className="absolute bottom-[20%] left-[18%] text-[10px] animate-fish-sparkle" style={{ animationDelay: '0.9s' }}>⭐</span>
+        </div>
+      );
+    case 'mini_whale':
+      return (
+        <>
+          <span className="pointer-events-none absolute left-[46%] top-[6%] text-sm leading-none animate-whale-spout">💦</span>
+          <span className="pointer-events-none absolute left-[48%] top-[8%] text-[10px] leading-none animate-whale-spout" style={{ animationDelay: '1.1s' }}>🫧</span>
+        </>
+      );
 
-  // Các loài cá/tôm/cua khác: bong bóng nhỏ nổi lên từ gần miệng
-  return (
-    <span
-      className="pointer-events-none absolute right-[10%] top-[24%] text-[10px] leading-none animate-fish-bubble"
-      style={{ animationDelay: '0.6s' }}
-    >
-      🫧
-    </span>
-  );
+    // === TẤM 4: Bổ sung ===
+    case 'koi':
+      return (
+        <>
+          <span className="pointer-events-none absolute top-[10%] left-[22%] text-[10px] animate-fish-sparkle">✨</span>
+          <span className="pointer-events-none absolute bottom-[20%] right-[18%] text-[9px] animate-float-up-fade" style={{ animationDelay: '0.8s' }}>🌸</span>
+        </>
+      );
+    case 'clownfish':
+      return (
+        <span className="pointer-events-none absolute right-[10%] top-[20%] text-[10px] animate-fish-bubble">🫧</span>
+      );
+    case 'starlight_seahorse':
+      return (
+        <>
+          <span className="pointer-events-none absolute top-[8%] right-[16%] text-[11px] animate-fish-sparkle">🌟</span>
+          <span className="pointer-events-none absolute bottom-[18%] left-[14%] text-[9px] animate-fish-sparkle" style={{ animationDelay: '0.9s' }}>✨</span>
+        </>
+      );
+
+    default:
+      return (
+        <span className="pointer-events-none absolute right-[10%] top-[24%] text-[10px] animate-fish-bubble">🫧</span>
+      );
+  }
+};
+
+const getFishAnimClass = (fishId: string): string => {
+  switch (fishId) {
+    case 'field_crab':
+    case 'king_crab':
+      return 'animate-crab-scuttle';
+    case 'giant_prawn':
+    case 'crayfish':
+      return 'animate-shrimp-dart';
+    case 'mini_octopus':
+    case 'squid':
+      return 'animate-octopus-pulse';
+    case 'scallop':
+    case 'deep_pearl':
+      return 'animate-shell-float';
+    case 'golden_turtle':
+      return 'animate-turtle-glide';
+    case 'salmon':
+    case 'tuna':
+      return 'animate-fish-fast-swim';
+    case 'starlight_seahorse':
+      return 'animate-seahorse-bob';
+    default:
+      return 'animate-fish-png-swim';
+  }
 };
 
 const FishVisual: React.FC<{
@@ -335,10 +444,7 @@ const FishVisual: React.FC<{
     setImgFailed(false);
   }, [resolvedUrl]);
 
-  const animClass =
-    fishId === 'mini_octopus' || fishId === 'squid'
-      ? 'animate-octopus-pulse'
-      : 'animate-fish-png-swim';
+  const animClass = getFishAnimClass(fishId);
 
   if (resolvedUrl && !imgFailed) {
     return (
