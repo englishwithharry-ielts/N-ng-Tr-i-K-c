@@ -1432,3 +1432,69 @@ body,
 .animate-fish-bubble {
   animation: fish-bubble 2.4s ease-out infinite;
 }
+/* Cua: lắc qua lại kiểu bò ngang */
+@keyframes crab-scuttle {
+  0%, 100% { transform: translateX(0px) rotate(0deg); }
+  25%      { transform: translateX(-4px) rotate(-3deg); }
+  75%      { transform: translateX(4px) rotate(3deg); }
+}
+.animate-crab-scuttle {
+  animation: crab-scuttle 2.1s ease-in-out infinite;
+}
+
+/* Tôm: búng giật nhẹ rồi lướt */
+@keyframes shrimp-dart {
+  0%, 70%, 100% { transform: translateX(0px) translateY(0px) rotate(0deg); }
+  78%           { transform: translateX(6px) translateY(-4px) rotate(-4deg); }
+  88%           { transform: translateX(-2px) translateY(1px) rotate(1deg); }
+}
+.animate-shrimp-dart {
+  animation: shrimp-dart 2.8s ease-in-out infinite;
+}
+
+/* Sò điệp / Ngọc trai: hé mở/lơ lửng nhẹ nhàng */
+@keyframes shell-float {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50%      { transform: translateY(-5px) scale(1.03, 0.97); }
+}
+.animate-shell-float {
+  animation: shell-float 3s ease-in-out infinite;
+}
+
+/* Rùa vàng: bơi chậm rãi, chắc nhịp */
+@keyframes turtle-glide {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50%      { transform: translateY(-3px) rotate(2deg); }
+}
+.animate-turtle-glide {
+  animation: turtle-glide 3.8s ease-in-out infinite;
+}
+
+/* Cá hồi / Cá ngừ: bơi vút nhanh */
+@keyframes fish-fast-swim {
+  0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); }
+  25%      { transform: translateY(-3px) rotate(-2deg) scale(1.03, 0.97); }
+  75%      { transform: translateY(3px) rotate(2deg) scale(1.03, 0.97); }
+}
+.animate-fish-fast-swim {
+  animation: fish-fast-swim 1.6s ease-in-out infinite;
+}
+
+/* Cá ngựa: lơ lửng thẳng đứng */
+@keyframes seahorse-bob {
+  0%, 100% { transform: translateY(0px) rotate(-2deg); }
+  50%      { transform: translateY(-7px) rotate(2deg); }
+}
+.animate-seahorse-bob {
+  animation: seahorse-bob 2.6s ease-in-out infinite;
+}
+
+/* Nốt nhạc / kim tuyến bay lên */
+@keyframes float-up-fade {
+  0%   { transform: translateY(0) scale(0.4); opacity: 0; }
+  25%  { opacity: 1; }
+  100% { transform: translateY(-22px) scale(1.1); opacity: 0; }
+}
+.animate-float-up-fade {
+  animation: float-up-fade 2.2s ease-out infinite;
+}
