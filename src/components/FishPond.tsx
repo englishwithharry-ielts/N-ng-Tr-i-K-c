@@ -20,7 +20,72 @@ const SWIM_SLOTS: Array<{ x: number; y: number; scale: number; delay: string; du
   { x: -20, y: 6, scale: 0.82, delay: '-2.4s', dur: '5.8s' },
   { x: 2, y: -12, scale: 0.76, delay: '-4.0s', dur: '6.0s' },
 ];
+const FISH_SPRITES = import.meta.glob('../assets/fish/*.png', {
+  eager: true,
+  import: 'default',
+}) as Record<string, string>;
 
+const FISH_SPRITE_FILES: Record<string, string> = {
+  carp: 'ca-chep-vang.png',
+  tilapia: 'ca-ro-phi.png',
+  guppy: 'ca-bay-mau.png',
+  snakehead: 'ca-loc.png',
+  catfish: 'ca-tre.png',
+  giant_prawn: 'tom-cang-xanh.png',
+  sweet_snail: 'oc-huong.png',
+  koi: 'ca-koi.png',
+  veil_goldfish: 'ca-vang-duoi-voan.png',
+  field_crab: 'cua-dong.png',
+  squid: 'muc-ong.png',
+  scallop: 'so-diep.png',
+  salmon: 'ca-hoi.png',
+  tuna: 'ca-ngu.png',
+  crayfish: 'tom-hum-dat.png',
+  mini_octopus: 'bach-tuoc-mini.png',
+  king_crab: 'cua-hoang-de.png',
+  dragon_carp: 'ca-rong-kim-long.png',
+  golden_turtle: 'rua-vang.png',
+  deep_pearl: 'ngoc-trai.png',
+  mini_whale: 'ca-voi-mini.png',
+  golden_koi: 'ca-koi-hoang-kim.png',
+};
+
+const FISH_SCALE: Record<string, number> = {
+  guppy: 0.78,
+  sweet_snail: 0.78,
+  scallop: 0.82,
+  deep_pearl: 0.85,
+  field_crab: 0.88,
+  tilapia: 0.9,
+  carp: 0.95,
+  veil_goldfish: 0.95,
+  catfish: 0.98,
+  snakehead: 1.0,
+  giant_prawn: 1.0,
+  mini_octopus: 0.96,
+  squid: 1.0,
+  crayfish: 1.02,
+  koi: 1.08,
+  golden_koi: 1.15,
+  salmon: 1.05,
+  tuna: 1.1,
+  king_crab: 1.12,
+  golden_turtle: 1.06,
+  dragon_carp: 1.2,
+  mini_whale: 1.24,
+};
+
+function resolveLocalFishSprite(fishId: string): string | undefined {
+  const file = FISH_SPRITE_FILES[fishId];
+  if (file && FISH_SPRITES[`../assets/fish/${file}`]) {
+    return FISH_SPRITES[`../assets/fish/${file}`];
+  }
+  const normalized = (fishId || '').toLowerCase().replace(/_/g, '-');
+  const found = Object.entries(FISH_SPRITES).find(([p]) =>
+    p.toLowerCase().includes(normalized)
+  );
+  return found ? found[1] : undefined;
+}
 export const FishPond: React.FC<FishPondProps> = ({
   fish,
   ownerLevel,
@@ -227,6 +292,8 @@ export const FishPond: React.FC<FishPondProps> = ({
             const bodyColor = cfg?.bodyColor ?? '#f59e0b';
             const finColor = cfg?.finColor ?? '#fde68a';
             const fishGradId = `fpFish_${idx}_${f.fishId.replace(/[^a-zA-Z0-9]/g, '')}`;
+      const spriteUrl = resolveLocalFishSprite(f.fishId) ?? cfg?.imageUrl;
+            const s = FISH_SCALE[f.fishId] ?? 1;
             return (
               <g key={f.id} transform={`translate(${slot.x}, ${slot.y}) scale(${slot.scale})`}>
                 <defs>
@@ -240,7 +307,19 @@ export const FishPond: React.FC<FishPondProps> = ({
                   className="animate-fish-swim"
                   style={{ animationDelay: slot.delay, animationDuration: slot.dur }}
                 >
-                  {f.fishId === 'golden_turtle' ? (
+                  {spriteUrl ? (
+                    <g>
+                      <ellipse cx="0" cy="4.8" rx="9.5" ry="3.2" fill="rgba(10,58,62,0.28)" />
+                      <image
+                        href={spriteUrl}
+                        x={-16 * s}
+                        y={-13 * s}
+                        width={32 * s}
+                        height={24 * s}
+                        preserveAspectRatio="xMidYMid meet"
+                      />
+                    </g>
+                  ) : f.fishId === 'golden_turtle' ? (
                     <g>
                       <ellipse cx="0" cy="4.8" rx="9.5" ry="4.2" fill="rgba(10,58,62,0.3)" />
                       <ellipse cx="-6" cy="-4.5" rx="3.5" ry="2" fill="url(#fpTurtleSkin)" stroke="#15803d" strokeWidth="0.8" transform="rotate(-25 -6 -4.5)" />
