@@ -138,10 +138,25 @@ const PET_SCALE_OVERRIDES: Record<string, number> = {
 };
 
 function resolveLocalPetSprite(petId: string): string | undefined {
+  const raw = (petId || '').toLowerCase();
+
+  if (raw.includes('shiba')) {
+    const shibaEntry = Object.entries(PET_SPRITES).find(([p]) =>
+      p.toLowerCase().includes('shiba')
+    );
+    if (shibaEntry) return shibaEntry[1];
+  }
+
   const file = PET_SPRITE_FILES[petId];
   if (file && PET_SPRITES[`../assets/pets/${file}`]) {
     return PET_SPRITES[`../assets/pets/${file}`];
   }
+  const normalized = raw.replace(/_/g, '-');
+  const found = Object.entries(PET_SPRITES).find(([p]) =>
+    p.toLowerCase().includes(normalized)
+  );
+  return found ? found[1] : undefined;
+}
   const normalized = petId.toLowerCase().replace(/_/g, '-');
   const found = Object.entries(PET_SPRITES).find(([p]) =>
     p.toLowerCase().includes(normalized)
