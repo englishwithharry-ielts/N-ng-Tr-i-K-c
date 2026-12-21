@@ -499,6 +499,7 @@ export const CROPS_CONFIG: CropConfig[] = [
 ];
 
 export const ANIMALS_CONFIG: AnimalConfig[] = [
+  // ================= 1. CHUỒNG GIA CẦM (6 CƠ BẢN) =================
   {
     id: 'chicken',
     name: 'Gà mái vàng',
@@ -600,6 +601,28 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     description: 'Cho Lông ngỗng trắng mềm; trưởng thành xuất chuồng nhận Vàng + Thịt Vịt.'
   },
   {
+    id: 'mallard_duck',
+    name: 'Vịt trời xanh',
+    icon: '🦆',
+    rarity: 'rare',
+    buyPrice: 720,
+    produceName: 'Lông vịt trời',
+    produceIcon: '🪶',
+    produceSellPrice: 245,
+    productionTime: 140,
+    xpReward: 95,
+    requiredLevel: 5,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Vịt',
+    meatIcon: '🍖',
+    meatQty: 3,
+    meatSellPrice: 120,
+    marketXpReward: 95,
+    description: 'Vịt trời nhanh nhẹn cho Lông vịt trời óng xanh; dùng lai Gà Lôi Ngũ Sắc.'
+  },
+
+  // ================= 2. CHUỒNG THỎ (6 CƠ BẢN) =================
+  {
     id: 'rabbit',
     name: 'Thỏ trắng',
     icon: '🐰',
@@ -640,6 +663,88 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     description: 'Cho Len thỏ xám mượt; trưởng thành xuất chuồng nhận Vàng + Thịt Thỏ.'
   },
   {
+    id: 'brown_rabbit',
+    name: 'Thỏ nâu đồng cỏ',
+    icon: '🐇',
+    rarity: 'common',
+    buyPrice: 540,
+    produceName: 'Lông thỏ nâu',
+    produceIcon: '🧶',
+    produceSellPrice: 175,
+    productionTime: 170,
+    xpReward: 72,
+    requiredLevel: 4,
+    adultFeedsRequired: 2,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 2,
+    meatSellPrice: 160,
+    marketXpReward: 76,
+    description: 'Thỏ đồng cỏ hoạt bát dễ nuôi; dùng lai Thỏ Cà Phê Kem.'
+  },
+  {
+    id: 'dutch_rabbit',
+    name: 'Thỏ đốm bò sữa',
+    icon: '🐰',
+    rarity: 'common',
+    buyPrice: 680,
+    produceName: 'Len thỏ đốm',
+    produceIcon: '🧶',
+    produceSellPrice: 220,
+    productionTime: 185,
+    xpReward: 88,
+    requiredLevel: 5,
+    adultFeedsRequired: 2,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 2,
+    meatSellPrice: 160,
+    marketXpReward: 90,
+    description: 'Thỏ Dutch hai màu đen trắng đáng yêu; dùng lai Thỏ Sữa Dâu.'
+  },
+  {
+    id: 'angora_rabbit',
+    name: 'Thỏ Angora bông xù',
+    icon: '☁️',
+    rarity: 'rare',
+    buyPrice: 980,
+    produceName: 'Len Angora siêu mềm',
+    produceIcon: '🧶',
+    produceSellPrice: 315,
+    productionTime: 220,
+    xpReward: 132,
+    requiredLevel: 6,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 3,
+    meatSellPrice: 160,
+    marketXpReward: 125,
+    description: 'Bộ lông xù như mây cho Len Angora quý; điều kiện lai Thỏ Ngọc Ánh Trăng.'
+  },
+  {
+    id: 'snow_rabbit',
+    name: 'Thỏ tuyết tai dài',
+    icon: '❄️',
+    rarity: 'special',
+    buyPrice: 1250,
+    produceName: 'Bông tuyết may mắn',
+    produceIcon: '❄️',
+    produceSellPrice: 395,
+    productionTime: 240,
+    xpReward: 165,
+    requiredLevel: 7,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 4,
+    meatSellPrice: 160,
+    marketXpReward: 155,
+    description: 'Giống thỏ tuyết quý hiếm mang lại may mắn và điều kiện lai huyền thoại.'
+  },
+
+  // ================= 3. CHUỒNG HEO (6 CƠ BẢN) =================
+  {
     id: 'pig',
     name: 'Heo hồng',
     icon: '🐷',
@@ -679,6 +784,88 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     marketXpReward: 210,
     description: 'Nuôi lấy Thịt Heo Rừng hảo hạng; xuất chuồng nhận Vàng + Thịt Heo giá trị cao!'
   },
+  {
+    id: 'spotted_pig',
+    name: 'Heo đốm khoang đen',
+    icon: '🐷',
+    rarity: 'common',
+    buyPrice: 920,
+    produceName: 'Thịt vai heo',
+    produceIcon: '🥓',
+    produceSellPrice: 310,
+    productionTime: 290,
+    xpReward: 128,
+    requiredLevel: 6,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 3,
+    meatSellPrice: 260,
+    marketXpReward: 140,
+    description: 'Giống heo đốm thân thiện; dùng lai Heo Gấm Đen Vàng.'
+  },
+  {
+    id: 'black_pig',
+    name: 'Heo mọi bụng xệ',
+    icon: '🐖',
+    rarity: 'common',
+    buyPrice: 1120,
+    produceName: 'Sườn non heo mọi',
+    produceIcon: '🥓',
+    produceSellPrice: 375,
+    productionTime: 300,
+    xpReward: 155,
+    requiredLevel: 7,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 3,
+    meatSellPrice: 260,
+    marketXpReward: 165,
+    description: 'Heo mọi đen mũm mĩm cho sườn non thơm mềm.'
+  },
+  {
+    id: 'golden_pig',
+    name: 'Heo vàng phú quý',
+    icon: '🪙',
+    rarity: 'rare',
+    buyPrice: 1680,
+    produceName: 'Nấm Truffle vàng',
+    produceIcon: '🍄',
+    produceSellPrice: 540,
+    productionTime: 320,
+    xpReward: 245,
+    requiredLevel: 8,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 4,
+    meatSellPrice: 260,
+    marketXpReward: 235,
+    description: 'Heo vàng chiêu tài chuyên tìm Nấm Truffle vàng quý giá!'
+  },
+  {
+    id: 'jade_pig',
+    name: 'Heo bạch ngọc',
+    icon: '💎',
+    rarity: 'special',
+    buyPrice: 2150,
+    produceName: 'Ngọc Truffle trắng',
+    produceIcon: '🍄',
+    produceSellPrice: 680,
+    productionTime: 330,
+    xpReward: 310,
+    requiredLevel: 9,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 4,
+    meatSellPrice: 260,
+    marketXpReward: 290,
+    description: 'Giống heo quý màu trắng ngọc; điều kiện lai Heo Pha Lê Cầu Vồng.'
+  },
+
+  // ================= 4. ĐỒNG CỎ GIA SÚC (6 CƠ BẢN) =================
   {
     id: 'sheep',
     name: 'Cừu trắng',
@@ -739,6 +926,365 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     meatSellPrice: 620,
     marketXpReward: 480,
     description: 'Giống bò vàng quý cho Sữa vàng; xuất chuồng nhận Vàng + Thịt Bò thượng hạng!'
+  },
+  {
+    id: 'valais_sheep',
+    name: 'Cừu đen mặt trắng',
+    icon: '🐑',
+    rarity: 'rare',
+    buyPrice: 2200,
+    produceName: 'Len đen cao cấp',
+    produceIcon: '🧶',
+    produceSellPrice: 740,
+    productionTime: 490,
+    xpReward: 295,
+    requiredLevel: 9,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Cừu',
+    meatIcon: '🍖',
+    meatQty: 3,
+    meatSellPrice: 380,
+    marketXpReward: 280,
+    description: 'Giống cừu Valais mặt đen cực dễ thương; dùng lai Cừu Mây Bông.'
+  },
+  {
+    id: 'mountain_goat',
+    name: 'Dê núi trắng',
+    icon: '🐐',
+    rarity: 'common',
+    buyPrice: 1950,
+    produceName: 'Sữa dê tươi',
+    produceIcon: '🥛',
+    produceSellPrice: 660,
+    productionTime: 460,
+    xpReward: 265,
+    requiredLevel: 9,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Cừu',
+    meatIcon: '🍖',
+    meatQty: 3,
+    meatSellPrice: 380,
+    marketXpReward: 255,
+    description: 'Dê núi khỏe mạnh cho Sữa dê tươi thơm béo; dùng lai Dê Sữa Tuyết.'
+  },
+  {
+    id: 'highland_cow',
+    name: 'Bò Highland lông xù',
+    icon: '🐂',
+    rarity: 'special',
+    buyPrice: 4800,
+    produceName: 'Sữa kem Highland',
+    produceIcon: '🥛',
+    produceSellPrice: 1820,
+    productionTime: 580,
+    xpReward: 620,
+    requiredLevel: 12,
+    maxHarvests: 10,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Bò',
+    meatIcon: '🥩',
+    meatQty: 4,
+    meatSellPrice: 620,
+    marketXpReward: 540,
+    description: 'Bò cao nguyên lông xù ấm áp; điều kiện lai Bò Kem Caramel & Bò Thần Tinh Tú.'
+  },
+
+  // ================= 5. 10 LOÀI HIẾM (CHỈ TỰ LAI) =================
+  {
+    id: 'rainbow_pheasant',
+    name: 'Gà Lôi Ngũ Sắc',
+    icon: '🦚',
+    rarity: 'rare',
+    buyPrice: 0,
+    produceName: 'Lông ngũ sắc',
+    produceIcon: '🪶',
+    produceSellPrice: 420,
+    productionTime: 130,
+    xpReward: 165,
+    requiredLevel: 1,
+    maxHarvests: 10,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Gà',
+    meatIcon: '🍗',
+    meatQty: 4,
+    meatSellPrice: 85,
+    marketXpReward: 170,
+    description: 'Loài hiếm tự lai: Gà tre × Vịt trời xanh (~18%). Không bán trong shop!'
+  },
+  {
+    id: 'swan_goose',
+    name: 'Ngỗng Thiên Nga',
+    icon: '🦢',
+    rarity: 'rare',
+    buyPrice: 0,
+    produceName: 'Lông thiên nga mịn',
+    produceIcon: '🪶',
+    produceSellPrice: 480,
+    productionTime: 145,
+    xpReward: 190,
+    requiredLevel: 1,
+    maxHarvests: 10,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Vịt',
+    meatIcon: '🍖',
+    meatQty: 4,
+    meatSellPrice: 120,
+    marketXpReward: 195,
+    description: 'Loài hiếm tự lai: Ngỗng trắng × Vịt bầu (~15%). Không bán trong shop!'
+  },
+  {
+    id: 'phoenix_chicken',
+    name: 'Gà Phụng Hoàng Lửa',
+    icon: '🔥',
+    rarity: 'special',
+    buyPrice: 0,
+    produceName: 'Trứng lửa vàng',
+    produceIcon: '🥚',
+    produceSellPrice: 560,
+    productionTime: 135,
+    xpReward: 220,
+    requiredLevel: 1,
+    maxHarvests: 12,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Gà',
+    meatIcon: '🍗',
+    meatQty: 5,
+    meatSellPrice: 85,
+    marketXpReward: 230,
+    description: 'Loài hiếm tự lai: Gà ác đen × Gà mái vàng (~12%). Không bán trong shop!'
+  },
+  {
+    id: 'strawberry_rabbit',
+    name: 'Thỏ Sữa Dâu',
+    icon: '🍓',
+    rarity: 'rare',
+    buyPrice: 0,
+    produceName: 'Len hồng pastel',
+    produceIcon: '🧶',
+    produceSellPrice: 520,
+    productionTime: 190,
+    xpReward: 210,
+    requiredLevel: 1,
+    maxHarvests: 10,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 4,
+    meatSellPrice: 160,
+    marketXpReward: 210,
+    description: 'Loài hiếm tự lai: Thỏ trắng × Thỏ đốm Dutch (~18%). Không bán trong shop!'
+  },
+  {
+    id: 'latte_rabbit',
+    name: 'Thỏ Cà Phê Kem',
+    icon: '☕',
+    rarity: 'rare',
+    buyPrice: 0,
+    produceName: 'Len nâu latte',
+    produceIcon: '🧶',
+    produceSellPrice: 590,
+    productionTime: 205,
+    xpReward: 235,
+    requiredLevel: 1,
+    maxHarvests: 10,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 4,
+    meatSellPrice: 160,
+    marketXpReward: 235,
+    description: 'Loài hiếm tự lai: Thỏ nâu đồng cỏ × Thỏ tai cụp xám (~15%).'
+  },
+  {
+    id: 'watermelon_pig',
+    name: 'Heo Sọc Dưa Hấu',
+    icon: '🍉',
+    rarity: 'rare',
+    buyPrice: 0,
+    produceName: 'Thịt hảo hạng',
+    produceIcon: '🥓',
+    produceSellPrice: 780,
+    productionTime: 280,
+    xpReward: 320,
+    requiredLevel: 1,
+    maxHarvests: 10,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 5,
+    meatSellPrice: 260,
+    marketXpReward: 310,
+    description: 'Loài hiếm tự lai: Heo hồng × Heo rừng mini (~18%).'
+  },
+  {
+    id: 'gold_black_pig',
+    name: 'Heo Gấm Đen Vàng',
+    icon: '✨',
+    rarity: 'special',
+    buyPrice: 0,
+    produceName: 'Nấm Truffle đen',
+    produceIcon: '🍄',
+    produceSellPrice: 980,
+    productionTime: 300,
+    xpReward: 390,
+    requiredLevel: 1,
+    maxHarvests: 12,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 5,
+    meatSellPrice: 260,
+    marketXpReward: 375,
+    description: 'Loài hiếm tự lai: Heo đốm khoang đen × Heo vàng phú quý (~12%).'
+  },
+  {
+    id: 'cloud_sheep',
+    name: 'Cừu Mây Bông',
+    icon: '☁️',
+    rarity: 'rare',
+    buyPrice: 0,
+    produceName: 'Len mây siêu xốp',
+    produceIcon: '🧶',
+    produceSellPrice: 1180,
+    productionTime: 460,
+    xpReward: 460,
+    requiredLevel: 1,
+    maxHarvests: 10,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Cừu',
+    meatIcon: '🍖',
+    meatQty: 4,
+    meatSellPrice: 380,
+    marketXpReward: 440,
+    description: 'Loài hiếm tự lai: Cừu trắng × Cừu đen mặt trắng (~16%).'
+  },
+  {
+    id: 'snow_goat',
+    name: 'Dê Sữa Tuyết',
+    icon: '❄️',
+    rarity: 'rare',
+    buyPrice: 0,
+    produceName: 'Phô mai tuyết',
+    produceIcon: '🧀',
+    produceSellPrice: 1420,
+    productionTime: 490,
+    xpReward: 520,
+    requiredLevel: 1,
+    maxHarvests: 10,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Cừu',
+    meatIcon: '🍖',
+    meatQty: 4,
+    meatSellPrice: 380,
+    marketXpReward: 510,
+    description: 'Loài hiếm tự lai: Dê núi trắng × Bò sữa Hà Lan (~14%).'
+  },
+  {
+    id: 'caramel_cow',
+    name: 'Bò Kem Caramel',
+    icon: '🍮',
+    rarity: 'special',
+    buyPrice: 0,
+    produceName: 'Sữa kem caramel',
+    produceIcon: '🥛',
+    produceSellPrice: 2250,
+    productionTime: 540,
+    xpReward: 740,
+    requiredLevel: 1,
+    maxHarvests: 12,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Bò',
+    meatIcon: '🥩',
+    meatQty: 5,
+    meatSellPrice: 620,
+    marketXpReward: 690,
+    description: 'Loài hiếm tự lai: Bò vàng × Bò Highland lông xù (~12%).'
+  },
+
+  // ================= 6. 4 LOÀI HUYỀN THOẠI (CHỈ LAI CÙNG BẠN BÈ) =================
+  {
+    id: 'white_peacock',
+    name: 'Công Bạch Ngọc',
+    icon: '🦚',
+    rarity: 'special',
+    buyPrice: 0,
+    produceName: 'Lông công ngọc',
+    produceIcon: '💎',
+    produceSellPrice: 1450,
+    productionTime: 180,
+    xpReward: 480,
+    requiredLevel: 1,
+    maxHarvests: 14,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Gà',
+    meatIcon: '🍗',
+    meatQty: 6,
+    meatSellPrice: 85,
+    marketXpReward: 480,
+    description: 'HUYỀN THOẠI lai bạn bè (~5%): Ngỗng trắng × Gà ác đen khác nhà.'
+  },
+  {
+    id: 'moon_rabbit',
+    name: 'Thỏ Ngọc Ánh Trăng',
+    icon: '🌙',
+    rarity: 'special',
+    buyPrice: 0,
+    produceName: 'Bông ngọc ánh trăng',
+    produceIcon: '🌙',
+    produceSellPrice: 1680,
+    productionTime: 220,
+    xpReward: 540,
+    requiredLevel: 1,
+    maxHarvests: 14,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 6,
+    meatSellPrice: 160,
+    marketXpReward: 540,
+    description: 'HUYỀN THOẠI lai bạn bè (~5%): Thỏ tuyết tai dài × Thỏ Angora khác nhà.'
+  },
+  {
+    id: 'crystal_pig',
+    name: 'Heo Pha Lê Cầu Vồng',
+    icon: '🌈',
+    rarity: 'special',
+    buyPrice: 0,
+    produceName: 'Nấm Truffle cầu vồng',
+    produceIcon: '🌈',
+    produceSellPrice: 2450,
+    productionTime: 300,
+    xpReward: 780,
+    requiredLevel: 1,
+    maxHarvests: 14,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 6,
+    meatSellPrice: 260,
+    marketXpReward: 760,
+    description: 'HUYỀN THOẠI lai bạn bè (~4%): Heo bạch ngọc × Heo vàng phú quý khác nhà.'
+  },
+  {
+    id: 'starry_cow',
+    name: 'Bò Thần Tinh Tú',
+    icon: '🌌',
+    rarity: 'special',
+    buyPrice: 0,
+    produceName: 'Sữa sao băng',
+    produceIcon: '✨',
+    produceSellPrice: 3600,
+    productionTime: 520,
+    xpReward: 1150,
+    requiredLevel: 1,
+    maxHarvests: 15,
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Bò',
+    meatIcon: '🥩',
+    meatQty: 6,
+    meatSellPrice: 620,
+    marketXpReward: 1080,
+    description: 'HUYỀN THOẠI lai bạn bè (~3%): Bò Highland lông xù × Bò vàng khác nhà.'
   }
 ];
 
@@ -3035,46 +3581,136 @@ export const BARN_ZONES_CONFIG: BarnZoneConfig[] = [
     label: 'Chuồng Gia Cầm',
     shortLabel: 'Gia cầm',
     icon: '🐔',
-    animalIds: ['chicken', 'bantam', 'black_chicken', 'duck', 'goose'],
+    animalIds: ['chicken', 'bantam', 'black_chicken', 'duck', 'goose', 'mallard_duck'],
     feedId: 'poultry_feed',
-    subtitle: 'Gà vàng · Gà tre · Gà ác · Vịt · Ngỗng',
+    subtitle: 'Gà vàng · Gà tre · Gà ác · Vịt bầu · Ngỗng · Vịt trời',
   },
   {
     id: 'rabbit',
     label: 'Chuồng Thỏ',
     shortLabel: 'Thỏ',
     icon: '🐰',
-    animalIds: ['rabbit', 'lop_rabbit'],
+    animalIds: ['rabbit', 'lop_rabbit', 'brown_rabbit', 'dutch_rabbit', 'angora_rabbit', 'snow_rabbit'],
     feedId: 'grass_carrot',
-    subtitle: 'Thỏ trắng · Thỏ tai cụp xám',
+    subtitle: 'Thỏ trắng · Tai cụp · Nâu · Dutch · Angora · Thỏ tuyết',
   },
   {
     id: 'pig',
     label: 'Chuồng Heo',
     shortLabel: 'Heo',
     icon: '🐷',
-    animalIds: ['pig', 'mini_boar'],
+    animalIds: ['pig', 'mini_boar', 'spotted_pig', 'black_pig', 'golden_pig', 'jade_pig'],
     feedId: 'pig_feed',
-    subtitle: 'Heo hồng · Heo rừng mini',
+    subtitle: 'Heo hồng · Rừng mini · Đốm · Mọi · Vàng · Bạch ngọc',
   },
   {
     id: 'livestock',
     label: 'Đồng Cỏ Gia Súc',
     shortLabel: 'Bò & Cừu',
     icon: '🐄',
-    animalIds: ['sheep', 'cow', 'golden_cow'],
+    animalIds: ['sheep', 'cow', 'golden_cow', 'valais_sheep', 'mountain_goat', 'highland_cow'],
     feedId: 'grass_carrot',
-    subtitle: 'Cừu trắng · Bò Hà Lan · Bò vàng',
+    subtitle: 'Cừu trắng · Cừu đen · Dê núi · Bò Hà Lan · Bò vàng · Highland',
   },
 ];
 
 export function getBarnZoneForAnimal(animalId: string): 'poultry' | 'rabbit' | 'pig' | 'livestock' {
-  if (animalId === 'rabbit' || animalId === 'lop_rabbit') return 'rabbit';
-  if (animalId === 'pig' || animalId === 'mini_boar') return 'pig';
-  if (animalId === 'cow' || animalId === 'golden_cow' || animalId === 'sheep') return 'livestock';
+  if (
+    [
+      'rabbit',
+      'lop_rabbit',
+      'brown_rabbit',
+      'dutch_rabbit',
+      'angora_rabbit',
+      'snow_rabbit',
+      'strawberry_rabbit',
+      'latte_rabbit',
+      'moon_rabbit',
+    ].includes(animalId)
+  ) {
+    return 'rabbit';
+  }
+  if (
+    [
+      'pig',
+      'mini_boar',
+      'spotted_pig',
+      'black_pig',
+      'golden_pig',
+      'jade_pig',
+      'watermelon_pig',
+      'gold_black_pig',
+      'crystal_pig',
+    ].includes(animalId)
+  ) {
+    return 'pig';
+  }
+  if (
+    [
+      'sheep',
+      'cow',
+      'golden_cow',
+      'valais_sheep',
+      'mountain_goat',
+      'highland_cow',
+      'cloud_sheep',
+      'snow_goat',
+      'caramel_cow',
+      'starry_cow',
+    ].includes(animalId)
+  ) {
+    return 'livestock';
+  }
   return 'poultry';
 }
+export interface LivestockBreedRecipe {
+  resultId: string;
+  zoneId: 'poultry' | 'rabbit' | 'pig' | 'livestock';
+  parentA: string;
+  parentB: string;
+  chancePct: number; // % thành công
+  coopFriendOnly: boolean; // true = chỉ lai được với bạn bè
+}
 
+export const LIVESTOCK_BREED_RECIPES: LivestockBreedRecipe[] = [
+  // 10 loài hiếm tự lai tại chuồng nhà
+  { resultId: 'rainbow_pheasant', zoneId: 'poultry', parentA: 'bantam', parentB: 'mallard_duck', chancePct: 18, coopFriendOnly: false },
+  { resultId: 'swan_goose', zoneId: 'poultry', parentA: 'goose', parentB: 'duck', chancePct: 15, coopFriendOnly: false },
+  { resultId: 'phoenix_chicken', zoneId: 'poultry', parentA: 'black_chicken', parentB: 'chicken', chancePct: 12, coopFriendOnly: false },
+
+  { resultId: 'strawberry_rabbit', zoneId: 'rabbit', parentA: 'rabbit', parentB: 'dutch_rabbit', chancePct: 18, coopFriendOnly: false },
+  { resultId: 'latte_rabbit', zoneId: 'rabbit', parentA: 'brown_rabbit', parentB: 'lop_rabbit', chancePct: 15, coopFriendOnly: false },
+
+  { resultId: 'watermelon_pig', zoneId: 'pig', parentA: 'pig', parentB: 'mini_boar', chancePct: 18, coopFriendOnly: false },
+  { resultId: 'gold_black_pig', zoneId: 'pig', parentA: 'spotted_pig', parentB: 'golden_pig', chancePct: 12, coopFriendOnly: false },
+
+  { resultId: 'cloud_sheep', zoneId: 'livestock', parentA: 'sheep', parentB: 'valais_sheep', chancePct: 16, coopFriendOnly: false },
+  { resultId: 'snow_goat', zoneId: 'livestock', parentA: 'mountain_goat', parentB: 'cow', chancePct: 14, coopFriendOnly: false },
+  { resultId: 'caramel_cow', zoneId: 'livestock', parentA: 'golden_cow', parentB: 'highland_cow', chancePct: 12, coopFriendOnly: false },
+
+  // 4 loài huyền thoại — CHỈ lai được với bạn bè
+  { resultId: 'white_peacock', zoneId: 'poultry', parentA: 'goose', parentB: 'black_chicken', chancePct: 5, coopFriendOnly: true },
+  { resultId: 'moon_rabbit', zoneId: 'rabbit', parentA: 'snow_rabbit', parentB: 'angora_rabbit', chancePct: 5, coopFriendOnly: true },
+  { resultId: 'crystal_pig', zoneId: 'pig', parentA: 'jade_pig', parentB: 'golden_pig', chancePct: 4, coopFriendOnly: true },
+  { resultId: 'starry_cow', zoneId: 'livestock', parentA: 'highland_cow', parentB: 'golden_cow', chancePct: 3, coopFriendOnly: true },
+];
+
+export function rollLivestockBreedResult(
+  parentAId: string,
+  parentBId: string,
+  isFriendCoop: boolean
+): string | null {
+  const matched = LIVESTOCK_BREED_RECIPES.find(r => {
+    const pairMatch =
+      (r.parentA === parentAId && r.parentB === parentBId) ||
+      (r.parentA === parentBId && r.parentB === parentAId);
+    if (!pairMatch) return false;
+    if (r.coopFriendOnly && !isFriendCoop) return false;
+    return true;
+  });
+  if (!matched) return null;
+  return Math.random() * 100 < matched.chancePct ? matched.resultId : null;
+}
 export const BARN_CAPACITY_TIERS: Array<{
   level: 1 | 2 | 3;
   capacity: number;
