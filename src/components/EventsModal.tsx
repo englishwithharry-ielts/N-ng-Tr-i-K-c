@@ -411,50 +411,56 @@ export const EventsModal: React.FC<EventsModalProps> = ({
                     <Heart size={14} className="text-rose-500 fill-rose-500" />
                     Bình chọn Nhà & Vườn Đẹp Tuần Này
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {showcaseEntries.map(entry => {
-                      const voted = votedShowcaseIds.includes(entry.id);
-                      return (
-                        <div
-                          key={entry.id}
-                          className="rounded-2xl bg-white border-2 border-pink-200 p-3 flex items-start justify-between gap-2"
-                        >
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-pink-50 border border-pink-200 flex items-center justify-center text-2xl shrink-0">
-                              {entry.icon}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-xs font-black text-rose-950 truncate">{entry.title}</div>
-                              <div className="text-[10.5px] font-bold text-rose-700">
-                                {entry.ownerName} ({entry.ownerClass}) · {entry.roomType === 'house' ? 'Nhà' : 'Vườn'}
-                              </div>
-                              <p className="text-[10.5px] text-stone-600 mt-0.5 leading-snug">{entry.themeDesc}</p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={voted}
-                            onClick={() => {
-                              const res = onVoteShowcase(entry.id);
-                              if (res.ok) {
-                                soundService.playCoin();
-                                onShowToast(`Cảm ơn bạn đã bình chọn! +${res.coins} 🪙 & +${res.xp} XP`, 'success');
-                              } else {
-                                onShowToast(res.reason ?? 'Đã bình chọn rồi!', 'info');
-                              }
-                            }}
-                            className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-black border-2 transition ${
-                              voted
-                                ? 'bg-pink-100 text-pink-700 border-pink-300 cursor-default'
-                                : 'bg-rose-500 hover:bg-rose-600 text-white border-rose-900 shadow-[0_2px_0_#881337]'
-                            }`}
+                  {showcaseEntries.length === 0 ? (
+                    <div className="rounded-2xl bg-white/80 border-2 border-dashed border-pink-300 p-4 text-center text-xs font-bold text-rose-900/75">
+                      Chưa có bài dự thi nào hôm nay — hãy trang trí nhà/vườn đẹp để cùng bạn bè chia sẻ nhé!
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {showcaseEntries.map(entry => {
+                        const voted = votedShowcaseIds.includes(entry.id);
+                        return (
+                          <div
+                            key={entry.id}
+                            className="rounded-2xl bg-white border-2 border-pink-200 p-3 flex items-start justify-between gap-2"
                           >
-                            {voted ? `♥ ${entry.votes}` : `♡ ${entry.votes}`}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-pink-50 border border-pink-200 flex items-center justify-center text-2xl shrink-0">
+                                {entry.icon}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-black text-rose-950 truncate">{entry.title}</div>
+                                <div className="text-[10.5px] font-bold text-rose-700">
+                                  {entry.ownerName} ({entry.ownerClass}) · {entry.roomType === 'house' ? 'Nhà' : 'Vườn'}
+                                </div>
+                                <p className="text-[10.5px] text-stone-600 mt-0.5 leading-snug">{entry.themeDesc}</p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={voted}
+                              onClick={() => {
+                                const res = onVoteShowcase(entry.id);
+                                if (res.ok) {
+                                  soundService.playCoin();
+                                  onShowToast(`Cảm ơn bạn đã bình chọn! +${res.coins} 🪙 & +${res.xp} XP`, 'success');
+                                } else {
+                                  onShowToast(res.reason ?? 'Đã bình chọn rồi!', 'info');
+                                }
+                              }}
+                              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-black border-2 transition ${
+                                voted
+                                  ? 'bg-pink-100 text-pink-700 border-pink-300 cursor-default'
+                                  : 'bg-rose-500 hover:bg-rose-600 text-white border-rose-900 shadow-[0_2px_0_#881337]'
+                              }`}
+                            >
+                              {voted ? `♥ ${entry.votes}` : `♡ ${entry.votes}`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -513,14 +519,14 @@ export const EventsModal: React.FC<EventsModalProps> = ({
                       <span className="text-2xl">🔑</span>
                       <div>
                         <h3 className="text-sm font-black text-amber-950">Gia Nhập Bằng Mã Nhóm</h3>
-                        <p className="text-[11px] font-bold text-amber-700">Thử ngay mã mẫu: HTX-SEN1, HTX-MAY2</p>
+                        <p className="text-[11px] font-bold text-amber-700">Nhập mã do bạn bè cùng lớp chia sẻ</p>
                       </div>
                     </div>
                     <input
                       type="text"
                       value={joinCode}
                       onChange={e => setJoinCode(e.target.value.toUpperCase())}
-                      placeholder="Nhập mã nhóm (VD: HTX-SEN1)"
+                      placeholder="Nhập mã nhóm (VD: HTX-ABCD)"
                       className="w-full bg-amber-50/60 border-2 border-amber-300 rounded-xl px-3 py-2 text-xs font-black uppercase tracking-wider focus:outline-none focus:border-amber-600"
                     />
                     <button
@@ -710,33 +716,39 @@ export const EventsModal: React.FC<EventsModalProps> = ({
                   <Trophy size={14} className="text-amber-500" /> Bảng Xếp Hạng Top Hợp Tác Xã Tuần {weekNumber}
                 </h4>
                 <div className="space-y-1.5">
-                  {teamLeaderboard.map((t, idx) => (
-                    <div
-                      key={t.teamId}
-                      className={`flex items-center justify-between px-3 py-2 rounded-xl border ${
-                        t.isSelfTeam
-                          ? 'bg-emerald-50 border-emerald-500 ring-1 ring-emerald-300'
-                          : idx === 0
-                          ? 'bg-amber-50 border-amber-400'
-                          : 'bg-stone-50 border-stone-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-lg shrink-0">{t.badge}</span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-black text-amber-950 truncate">
-                            {t.teamName} {t.isSelfTeam && <span className="text-emerald-700">(Nhóm bạn)</span>}
-                          </div>
-                          <div className="text-[10px] font-bold text-stone-600">
-                            Mã: {t.teamId} · {t.memberCount} thành viên
+                  {teamLeaderboard.length === 0 ? (
+                    <div className="rounded-xl bg-amber-50/70 border-2 border-dashed border-amber-300 p-4 text-center text-xs font-bold text-amber-900/75">
+                      Chưa có Hợp Tác Xã nào trên bảng xếp hạng tuần này — hãy tạo nhóm đầu tiên nhé!
+                    </div>
+                  ) : (
+                    teamLeaderboard.map((t, idx) => (
+                      <div
+                        key={t.teamId}
+                        className={`flex items-center justify-between px-3 py-2 rounded-xl border ${
+                          t.isSelfTeam
+                            ? 'bg-emerald-50 border-emerald-500 ring-1 ring-emerald-300'
+                            : idx === 0
+                            ? 'bg-amber-50 border-amber-400'
+                            : 'bg-stone-50 border-stone-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-lg shrink-0">{t.badge}</span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-amber-950 truncate">
+                              {t.teamName} {t.isSelfTeam && <span className="text-emerald-700">(Nhóm bạn)</span>}
+                            </div>
+                            <div className="text-[10px] font-bold text-stone-600">
+                              Mã: {t.teamId} · {t.memberCount} thành viên
+                            </div>
                           </div>
                         </div>
+                        <span className="text-xs font-black text-amber-900 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-full tabular-nums">
+                          {t.score.toLocaleString()} đ
+                        </span>
                       </div>
-                      <span className="text-xs font-black text-amber-900 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-full tabular-nums">
-                        {t.score.toLocaleString()} đ
-                      </span>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             </div>

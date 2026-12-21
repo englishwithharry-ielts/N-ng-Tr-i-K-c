@@ -10,9 +10,12 @@ import {
 } from '../types/game';
 import {
   FACTORY_LEVELS_CONFIG,
+  FEED_MILL_RECIPES,
   PROCESSING_MACHINES_CONFIG,
   PROCESSING_RECIPES,
+  formatDurationVi,
   getFactoryLevelConfig,
+  getFeedMillSlotsForLevel,
   getRecipeSteps,
   groupItemsByTier,
 } from '../data/gameConfig';
@@ -69,6 +72,34 @@ interface ProcessingMillModalProps {
     coins: number;
     sold: boolean;
   } | null;
+  onCollectAllJobs?: (sellImmediately?: boolean) => {
+    collectedCount: number;
+    totalUnits: number;
+    totalXp: number;
+    totalCoins: number;
+    doubleCount: number;
+    premiumCount: number;
+    items: Array<{ name: string; icon: string; count: number }>;
+  };
+  hasGoldenOven?: boolean;
+  getRecipeDurationSec?: (recipeId: string) => number;
+  initialMode?: 'recipes' | 'feed';
+  feedMillQueue?: ActiveProcessingJob[];
+  onStartFeedMill?: (recipeId: string) => ActiveProcessingJob | null;
+  onCollectFeedMillJob?: (jobId: string) => {
+    recipeId: string;
+    name: string;
+    icon: string;
+    outputTarget: 'feedInventory' | 'petFood';
+    qty: number;
+    xp: number;
+  } | null;
+  onCollectAllFeedMillJobs?: () => {
+    collectedCount: number;
+    totalXp: number;
+    items: Array<{ name: string; icon: string; qty: number }>;
+  };
+  getFeedMillDurationSec?: (recipeId: string) => number;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -186,25 +217,58 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   onCompletePrep,
   onCompleteCook,
   onCollectJobById,
+  onCollectAllJobs,
+  hasGoldenOven = false,
+  getRecipeDurationSec,
+  initialMode = 'recipes',
+  feedMillQueue = [],
+  onStartFeedMill,
+  onCollectFeedMillJob,
+  onCollectAllFeedMillJobs,
+  getFeedMillDurationSec,
   onShowToast,
   onClose,
 }) => {
+  const [millMode, setMillMode] = useState<'recipes' | 'feed'>(initialMode);
   const [selectedMachine, setSelectedMachine] = useState<ProcessingMachineCategory>('bakery');
   const [unlockMode, setUnlockMode] = useState<UnlockFilterMode>('unlocked');
   const [showUpgradePanel, setShowUpgradePanel] = useState(false);
 
-  // Active interactive overlay state
+  // Active interactive overlay state (optional mini-game quality boost!)
   const [activeGameJobId, setActiveGameJobId] = useState<string | null>(null);
   const [activeGameMode, setActiveGameMode] = useState<'play_step' | 'pack_ready' | null>(null);
   const [playingStepIndex, setPlayingStepIndex] = useState<number>(0);
 
-  const hasActiveJobs = factoryQueue.some(j => !j.readyToCollect && (j.isWaitingStep || j.readyAt > 0));
+  // Single shared 1s timer ONLY while this modal is open and at least 1 job is unfinished in either queue
+  const hasActiveJobs =
+    factoryQueue.some(j => j.status !== 'done' && !j.readyToCollect) ||
+    feedMillQueue.some(j => j.status !== 'done' && !j.readyToCollect);
   const now = useSharedClock(hasActiveJobs);
   const factoryCfg = getFactoryLevelConfig(factoryLevel);
   const nextFactoryCfg =
     factoryLevel < 5 ? FACTORY_LEVELS_CONFIG.find(c => c.level === factoryLevel + 1) ?? null : null;
   const slots = factoryCfg.slots;
   const queueFull = factoryQueue.length >= slots;
+  const readyCount = factoryQueue.filter(
+    j => j.status === 'done' || j.readyToCollect || now >= (j.finishAt ?? j.readyAt)
+  ).length;
+  const feedSlots = getFeedMillSlotsForLevel(factoryLevel);
+  const feedQueueFull = feedMillQueue.length >= feedSlots;
+  const feedReadyCount = feedMillQueue.filter(
+    j => j.status === 'done' || j.readyToCollect || now >= (j.finishAt ?? j.readyAt)
+  ).length;
+  const getFeedDurationSec = (recipeId: string, fallbackSec: number) => {
+    if (getFeedMillDurationSec) return getFeedMillDurationSec(recipeId);
+    const speedMult = Math.max(0.6, 1 - factoryCfg.speedBonusPct / 100);
+    return Math.max(30, Math.round(fallbackSec * speedMult * (hasGoldenOven ? 0.85 : 1)));
+  };
+
+  const getEffectiveDurationSec = (recipe: ProcessingRecipe) => {
+    if (getRecipeDurationSec) return getRecipeDurationSec(recipe.id);
+    const baseSec = recipe.craftTime ?? recipe.processTime;
+    const speedMult = Math.max(0.55, 1 - factoryCfg.speedBonusPct / 100);
+    return Math.max(60, Math.round(baseSec * speedMult * (hasGoldenOven ? 0.85 : 1)));
+  };
 
   const openStepOverlay = (job: ActiveProcessingJob, stepIdx: number) => {
     soundService.playClick();
@@ -260,22 +324,35 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
     const starLabel = stars === 3 ? 'Hoàn hảo ⭐⭐⭐' : stars === 2 ? 'Tốt ⭐⭐' : 'Đạt ⭐';
     if (isFinalStep && isPremiumQuality) {
       onShowToast(
-        `${stepName}: ${starLabel} (+${bonusXp} XP) · 👑 Đạt Thượng Hạng (+20% Vàng & XP)! Chờ ${waitSec}s để đóng gói.`,
+        `${stepName}: ${starLabel} (+${bonusXp} XP) · 👑 ${recipe.name} đạt Thượng Hạng (+20% Vàng & XP)!`,
         'success'
       );
     } else if (isFinalStep) {
       onShowToast(
-        `${stepName}: ${starLabel} (+${bonusXp} XP) · Chờ ${waitSec}s để hoàn tất ${recipe.name}!`,
+        `${stepName}: ${starLabel} (+${bonusXp} XP) · Hàng đợi vẫn chạy bình thường!`,
         stars >= 2 ? 'success' : 'info'
       );
     } else {
       onShowToast(
-        `${stepName}: ${starLabel} (+${bonusXp} XP) · Chờ ${waitSec}s rồi chuyển sang công đoạn tiếp theo.`,
+        `${stepName}: ${starLabel} (+${bonusXp} XP) · Bạn có thể làm bước tiếp bất kỳ lúc nào.`,
         stars >= 2 ? 'success' : 'info'
       );
     }
 
     closeOverlay();
+  };
+
+  const handleCollectAll = () => {
+    if (!onCollectAllJobs || readyCount === 0) return;
+    const res = onCollectAllJobs(false);
+    if (res.collectedCount === 0) return;
+    soundService.playHarvest();
+    const listText = res.items.map(i => `${i.icon} x${i.count} ${i.name}`).join(', ');
+    const extras: string[] = [];
+    if (res.doubleCount > 0) extras.push(`${res.doubleCount} lần x2`);
+    if (res.premiumCount > 0) extras.push(`${res.premiumCount} Thượng Hạng`);
+    const extraStr = extras.length > 0 ? ` (${extras.join(' · ')})` : '';
+    onShowToast(`Đã thu hoạch ${res.totalUnits} món: ${listText} (+${res.totalXp} XP)${extraStr}`, 'success');
   };
 
   const handleCollectWithFeedback = (jobId: string, sellImmediately: boolean) => {
@@ -334,8 +411,13 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                   Nhà Máy Chế Biến · Lv.{factoryLevel}
                 </h2>
                 <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-orange-600 text-white tabular-nums">
-                  {factoryQueue.length}/{slots} ô
+                  {factoryQueue.length}/{slots} ô chờ
                 </span>
+                {hasGoldenOven && (
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 border border-amber-700">
+                    🍳 Lò Nướng Vàng -15%
+                  </span>
+                )}
               </div>
               <p className="text-[10.5px] sm:text-[11px] font-bold text-orange-800 truncate">
                 {factoryCfg.label} · Tốc độ +{factoryCfg.speedBonusPct}% · Tỷ lệ x2: {factoryCfg.doubleChancePct}%
@@ -464,7 +546,52 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
           </div>
         )}
 
-        {/* 4 Dedicated Machine Tabs */}
+        {/* Top-level Mode Switcher: Chế Biến Món | Xưởng Thức Ăn */}
+        <div className="shrink-0 grid grid-cols-2 gap-1.5 px-3.5 py-2 bg-amber-100/80 border-b border-orange-200">
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              setMillMode('recipes');
+            }}
+            className={`py-2 px-3 rounded-2xl text-xs font-black border-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+              millMode === 'recipes'
+                ? 'bg-orange-600 text-white border-orange-950 shadow-[0_2px_0_#431407]'
+                : 'bg-white text-orange-950 border-orange-300 hover:bg-orange-50'
+            }`}
+          >
+            <span>🏭 Chế Biến Món</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full tabular-nums ${millMode === 'recipes' ? 'bg-white/25 text-white' : 'bg-orange-100 text-orange-800'}`}>
+              {factoryQueue.length}/{slots}
+            </span>
+            {readyCount > 0 && (
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-white shrink-0" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              setMillMode('feed');
+            }}
+            className={`py-2 px-3 rounded-2xl text-xs font-black border-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+              millMode === 'feed'
+                ? 'bg-emerald-600 text-white border-emerald-950 shadow-[0_2px_0_#052e16]'
+                : 'bg-white text-emerald-950 border-emerald-300 hover:bg-emerald-50'
+            }`}
+          >
+            <span>🌾 Xưởng Thức Ăn</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full tabular-nums ${millMode === 'feed' ? 'bg-white/25 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+              {feedMillQueue.length}/{feedSlots}
+            </span>
+            {feedReadyCount > 0 && (
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-300 ring-2 ring-white shrink-0" />
+            )}
+          </button>
+        </div>
+
+        {/* 4 Dedicated Machine Tabs (only in Recipes mode) */}
+        {millMode === 'recipes' && (
         <div className="shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-1.5 px-3.5 py-2 bg-orange-100/90 border-b border-orange-200">
           {PROCESSING_MACHINES_CONFIG.map(machine => {
             const active = selectedMachine === machine.id;
@@ -499,52 +626,324 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
             );
           })}
         </div>
+        )}
 
         {/* Scrollable Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3.5">
-          {/* Active Queue Slots Grid */}
+          {millMode === 'feed' ? (
+            <div className="space-y-4">
+              {/* Feed Mill Queue */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h3 className="text-xs font-black text-emerald-950 uppercase tracking-wide">
+                      🌾 Cối Xay Cám ({feedMillQueue.length}/{feedSlots} ô chờ)
+                    </h3>
+                    <p className="text-[10.5px] font-bold text-emerald-800/85">
+                      Trồng cây → Xay thức ăn → Cho Thú cưng & Cá ăn · Tắt web vẫn chạy tiếp
+                    </p>
+                  </div>
+                  {feedReadyCount > 0 && onCollectAllFeedMillJobs && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = onCollectAllFeedMillJobs();
+                        if (res.collectedCount > 0) {
+                          soundService.playHarvest();
+                          const listStr = res.items.map(i => `${i.icon} x${i.qty} ${i.name}`).join(', ');
+                          onShowToast(`Đã thu hoạch: ${listStr} (+${res.totalXp} XP)!`, 'success');
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl text-[11px] font-black bg-gradient-to-b from-emerald-500 to-green-600 text-white border-2 border-emerald-900 shadow-[0_2px_0_#065f46] active:translate-y-0.5 flex items-center gap-1 cursor-pointer"
+                    >
+                      <CheckCircle2 size={13} /> Thu hoạch tất cả ({feedReadyCount})
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(() => {
+                    const sorted = [...feedMillQueue].sort((a, b) => a.startedAt - b.startedAt);
+                    return Array.from({ length: feedSlots }, (_, i) => sorted[i] ?? null);
+                  })().map((slotJob, slotIdx) => {
+                    if (!slotJob) {
+                      return (
+                        <div
+                          key={`fm-empty-${slotIdx}`}
+                          className="rounded-2xl border-2 border-dashed border-emerald-300 bg-white/75 p-3 flex items-center gap-2.5 text-emerald-800/80 min-h-[84px]"
+                        >
+                          <div className="w-10 h-10 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-sm font-black text-emerald-600 shrink-0">
+                            #{slotIdx + 1}
+                          </div>
+                          <div className="text-[11px] font-bold leading-snug">
+                            Ô trống — Chọn công thức cám bên dưới để xay!
+                          </div>
+                        </div>
+                      );
+                    }
+                    const recipe = FEED_MILL_RECIPES.find(r => r.id === slotJob.recipeId);
+                    if (!recipe) return null;
+                    const finishAt = slotJob.finishAt ?? slotJob.readyAt;
+                    const isDone = slotJob.status === 'done' || slotJob.readyToCollect || now >= finishAt;
+                    const isQueued = !isDone && now < slotJob.startedAt;
+                    const isProducing = !isDone && !isQueued;
+                    const durationMs = Math.max(1000, slotJob.durationMs ?? finishAt - slotJob.startedAt);
+                    const remainSec = isDone ? 0 : Math.max(0, Math.ceil((finishAt - now) / 1000));
+                    const pct = isDone
+                      ? 100
+                      : isProducing
+                      ? Math.min(100, Math.max(4, ((now - slotJob.startedAt) / durationMs) * 100))
+                      : 0;
+
+                    return (
+                      <div
+                        key={slotJob.id}
+                        className={`rounded-2xl border-2 p-3 flex flex-col justify-between gap-2 transition ${
+                          isDone
+                            ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200 shadow-md'
+                            : isProducing
+                            ? 'bg-white border-amber-500 shadow-sm'
+                            : 'bg-lime-50/70 border-lime-300'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <div
+                            className={`w-11 h-11 rounded-xl border flex items-center justify-center text-2xl shrink-0 ${
+                              isDone
+                                ? 'bg-emerald-100 border-emerald-400 animate-bounce'
+                                : isProducing
+                                ? 'bg-amber-100 border-amber-400'
+                                : 'bg-white border-lime-200'
+                            }`}
+                          >
+                            {recipe.icon}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <h4 className="font-black text-xs text-emerald-950 truncate">
+                                {recipe.name} (x{recipe.outputQty})
+                              </h4>
+                              <span className="text-[9.5px] font-black text-emerald-600 shrink-0">#{slotIdx + 1}</span>
+                            </div>
+                            <div className="mt-1">
+                              {isDone ? (
+                                <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-emerald-100 text-emerald-800 border-emerald-400">
+                                  ✓ Xay xong!
+                                </span>
+                              ) : isProducing ? (
+                                <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-amber-100 text-amber-800 border-amber-300">
+                                  ⚙️ Đang xay
+                                </span>
+                              ) : (
+                                <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-slate-100 text-slate-700 border-slate-300">
+                                  ⏳ Đang chờ
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        {isDone ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!onCollectFeedMillJob) return;
+                              const res = onCollectFeedMillJob(slotJob.id);
+                              if (res) {
+                                soundService.playHarvest();
+                                onShowToast(
+                                  `Đã nhận ${res.icon} x${res.qty} ${res.name} (+${res.xp} XP)!`,
+                                  'success'
+                                );
+                              }
+                            }}
+                            className="w-full py-1.5 rounded-xl text-[11px] font-black bg-gradient-to-b from-emerald-500 to-green-600 text-white border-2 border-emerald-900 shadow-[0_2px_0_#065f46] active:translate-y-0.5 flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Package size={13} /> Thu hoạch x{recipe.outputQty}
+                          </button>
+                        ) : isProducing ? (
+                          <div>
+                            <div className="flex items-center justify-between text-[10px] font-extrabold text-emerald-900 mb-0.5">
+                              <span>Còn lại</span>
+                              <span className="tabular-nums font-black">{formatDurationVi(remainSec)}</span>
+                            </div>
+                            <div className="h-2 bg-emerald-100 rounded-full overflow-hidden border border-emerald-200">
+                              <div
+                                className="h-full bg-gradient-to-r from-lime-400 to-emerald-500 transition-all duration-300"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-[10px] font-bold text-slate-600 flex items-center justify-between bg-white/80 rounded-xl px-2.5 py-1.5 border border-lime-200">
+                            <span>Đang chờ lượt</span>
+                            <span className="tabular-nums text-emerald-800 font-extrabold">
+                              Xong sau ~{formatDurationVi(remainSec)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* 4 Feed Mill Recipes */}
+              <section className="space-y-2.5 pt-2 border-t border-emerald-200">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wide">
+                    Công thức xay thức ăn ({FEED_MILL_RECIPES.length})
+                  </h4>
+                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
+                    Nâng cấp Nhà Máy để mở thêm ô chờ (2 → 4 ô)
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {FEED_MILL_RECIPES.map(recipe => {
+                    const meetsLevel = playerLevel >= recipe.requiredLevel;
+                    const ingChecks = recipe.ingredients.map(ing => {
+                      const owned = getIngredientCount(ing.itemType, ing.itemId, ing.name);
+                      return { ...ing, owned, ok: owned >= ing.quantity };
+                    });
+                    const hasAll = ingChecks.every(c => c.ok);
+                    const durSec = getFeedDurationSec(recipe.id, recipe.craftTime);
+                    const hasQueueAhead = feedMillQueue.some(
+                      j => j.status !== 'done' && !j.readyToCollect && now < (j.finishAt ?? j.readyAt)
+                    );
+                    const canMill = Boolean(onStartFeedMill) && meetsLevel && hasAll && !feedQueueFull;
+
+                    return (
+                      <div
+                        key={recipe.id}
+                        className={`rounded-2xl border-2 p-3 flex flex-col justify-between bg-white shadow-sm ${
+                          meetsLevel ? 'border-emerald-300' : 'border-stone-300 opacity-85'
+                        }`}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start gap-2.5">
+                            <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-2xl shrink-0">
+                              {recipe.icon}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1 flex-wrap">
+                                <h5 className="font-black text-sm text-emerald-950 leading-tight">{recipe.name}</h5>
+                                <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full border border-amber-300 shrink-0 tabular-nums">
+                                  ⏱ {formatDurationVi(durSec)}
+                                </span>
+                              </div>
+                              <p className="text-[10.5px] font-extrabold text-emerald-700 mt-0.5">
+                                {recipe.benefitTag}
+                              </p>
+                              <p className="text-[10px] font-semibold text-slate-600 mt-0.5 leading-snug">
+                                {recipe.description}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {ingChecks.map((ing, i) => (
+                              <span
+                                key={`${recipe.id}-ing-${i}`}
+                                className={`text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg border flex items-center gap-1 tabular-nums ${
+                                  ing.ok
+                                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                    : 'bg-rose-50 text-rose-700 border-rose-300'
+                                }`}
+                              >
+                                <span>{ing.icon}</span>
+                                <span>{ing.name}</span>
+                                <span className="font-black">{ing.owned}/{ing.quantity}</span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={!canMill}
+                          onClick={() => {
+                            if (!onStartFeedMill) return;
+                            const job = onStartFeedMill(recipe.id);
+                            if (job) {
+                              soundService.playClick();
+                              onShowToast(
+                                hasQueueAhead
+                                  ? `Đã thêm ${recipe.name} vào hàng đợi Cối Xay!`
+                                  : `Bắt đầu xay ${recipe.name} (${formatDurationVi(durSec)})!`,
+                                'success'
+                              );
+                            } else if (feedQueueFull) {
+                              onShowToast('Hàng đợi Cối Xay đã đầy!', 'info');
+                            } else if (!meetsLevel) {
+                              onShowToast(`Cần đạt Cấp ${recipe.requiredLevel}!`, 'error');
+                            } else {
+                              onShowToast('Chưa đủ nguyên liệu trong Túi đồ!', 'error');
+                            }
+                          }}
+                          className={`mt-2.5 w-full py-2 rounded-xl text-xs font-black border-2 transition active:translate-y-0.5 ${
+                            canMill
+                              ? 'bg-gradient-to-b from-emerald-500 to-green-600 hover:brightness-105 text-white border-emerald-900 shadow-[0_3px_0_#065f46] cursor-pointer'
+                              : 'bg-slate-200 text-slate-500 border-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          {feedQueueFull
+                            ? `Đầy ${feedSlots}/${feedSlots} ô chờ`
+                            : !meetsLevel
+                            ? `🔒 Mở ở Lv.${recipe.requiredLevel}`
+                            : !hasAll
+                            ? 'Thiếu nguyên liệu'
+                            : hasQueueAhead
+                            ? `➕ Thêm vào hàng đợi (+${recipe.xpReward} XP)`
+                            : `🌾 Xay ngay · x${recipe.outputQty} (+${recipe.xpReward} XP)`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          ) : (
+            <>
+          {/* Hay Day Sequential Production Queue */}
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h3 className="text-xs font-black text-orange-950 uppercase tracking-wide">
-                Dây chuyền đang chạy ({factoryQueue.length}/{slots} ô)
-              </h3>
-              <span className="text-[10.5px] font-bold text-orange-700">
-                Công đoạn riêng theo món · Đạt đa số 3⭐ nhận 👑 Thượng Hạng (+20%)
-              </span>
+              <div>
+                <h3 className="text-xs font-black text-orange-950 uppercase tracking-wide">
+                  Hàng đợi sản xuất ({factoryQueue.length}/{slots} ô)
+                </h3>
+                <p className="text-[10px] font-bold text-orange-700">
+                  Chạy nối tiếp theo thời gian thực · Tắt game vẫn tính chính xác
+                </p>
+              </div>
+              {readyCount > 0 && onCollectAllJobs && (
+                <button
+                  type="button"
+                  onClick={handleCollectAll}
+                  className="px-3 py-1.5 rounded-xl text-[11px] font-black bg-gradient-to-b from-emerald-500 to-green-600 text-white border-2 border-emerald-900 shadow-[0_2px_0_#065f46] active:translate-y-0.5 flex items-center gap-1 cursor-pointer"
+                >
+                  <CheckCircle2 size={13} /> Thu hoạch tất cả ({readyCount})
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {(() => {
-                const slotJobs: Array<ActiveProcessingJob | null> = Array.from({ length: slots }, () => null);
-                const unassigned: ActiveProcessingJob[] = [];
-                for (const j of factoryQueue) {
-                  if (
-                    typeof j.slotIndex === 'number' &&
-                    j.slotIndex >= 0 &&
-                    j.slotIndex < slots &&
-                    !slotJobs[j.slotIndex]
-                  ) {
-                    slotJobs[j.slotIndex] = j;
-                  } else {
-                    unassigned.push(j);
-                  }
-                }
-                for (let i = 0; i < slots && unassigned.length > 0; i++) {
-                  if (!slotJobs[i]) slotJobs[i] = unassigned.shift() ?? null;
-                }
-                return slotJobs;
+                // Sort queue logically by startedAt / finishAt while keeping empty slots after
+                const sorted = [...factoryQueue].sort((a, b) => a.startedAt - b.startedAt);
+                const list: Array<ActiveProcessingJob | null> = Array.from({ length: slots }, (_, i) => sorted[i] ?? null);
+                return list;
               })().map((slotJob, slotIdx) => {
                 if (!slotJob) {
                   return (
                     <div
                       key={`empty-${slotIdx}`}
-                      className="rounded-2xl border-2 border-dashed border-orange-300 bg-white/70 p-3 flex items-center gap-2.5 text-orange-700/80 min-h-[88px]"
+                      className="rounded-2xl border-2 border-dashed border-orange-300 bg-white/70 p-3 flex items-center gap-2.5 text-orange-700/80 min-h-[92px]"
                     >
                       <div className="w-10 h-10 rounded-xl bg-orange-100 border border-orange-200 flex items-center justify-center text-sm font-black text-orange-500 shrink-0">
                         #{slotIdx + 1}
                       </div>
                       <div className="text-[11px] font-bold leading-snug">
-                        Ô trống — Chọn công thức bên dưới để bắt đầu!
+                        Ô trống — Chọn món bên dưới để xếp hàng!
                       </div>
                     </div>
                   );
@@ -552,23 +951,47 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
 
                 const recipe = PROCESSING_RECIPES.find(r => r.id === slotJob.recipeId);
                 if (!recipe) return null;
-                const state = resolveJobState(slotJob, recipe, now, factoryCfg.speedBonusPct);
-                const totalSteps = state.steps.length;
-                const pct = state.isWaiting
-                  ? Math.min(100, Math.max(4, ((state.waitSec - state.remainSec) / Math.max(1, state.waitSec)) * 100))
-                  : 100;
+                const finishAt = slotJob.finishAt ?? slotJob.readyAt;
+                const isDone =
+                  slotJob.status === 'done' ||
+                  slotJob.readyToCollect ||
+                  slotJob.currentStep === 'pack_ready' ||
+                  now >= finishAt;
+                const isQueued = !isDone && now < slotJob.startedAt;
+                const isProducing = !isDone && !isQueued;
+                const durationMs = Math.max(1000, slotJob.durationMs ?? finishAt - slotJob.startedAt);
+                const remainSec = isDone ? 0 : Math.max(0, Math.ceil((finishAt - now) / 1000));
+                const pct = isDone
+                  ? 100
+                  : isProducing
+                  ? Math.min(100, Math.max(3, ((now - slotJob.startedAt) / durationMs) * 100))
+                  : 0;
+                const isPremium = Boolean(slotJob.quality === 'premium' || slotJob.isPremiumQuality || slotJob.cookPerfect);
+                const steps = getRecipeSteps(recipe);
+                const nextStepIdx = Math.min(steps.length, slotJob.activeStepIndex ?? 0);
+                const canPlayBoost = !isDone && !isPremium && nextStepIdx < steps.length;
 
                 return (
                   <div
                     key={slotJob.id}
-                    className={`rounded-2xl border-2 p-3 bg-white shadow-sm flex flex-col justify-between gap-2 ${
-                      !state.isWaiting
-                        ? 'border-amber-500 ring-2 ring-amber-200/80'
-                        : 'border-orange-300'
+                    className={`rounded-2xl border-2 p-3 flex flex-col justify-between gap-2 transition ${
+                      isDone
+                        ? 'bg-emerald-50/90 border-emerald-500 ring-2 ring-emerald-200 shadow-md'
+                        : isProducing
+                        ? 'bg-white border-amber-500 shadow-sm'
+                        : 'bg-orange-50/70 border-orange-200'
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
-                      <div className="w-11 h-11 rounded-xl bg-orange-100 border border-orange-300 flex items-center justify-center text-2xl shrink-0">
+                      <div
+                        className={`w-11 h-11 rounded-xl border flex items-center justify-center text-2xl shrink-0 ${
+                          isDone
+                            ? 'bg-emerald-100 border-emerald-400 animate-bounce'
+                            : isProducing
+                            ? 'bg-amber-100 border-amber-400'
+                            : 'bg-white border-orange-200 opacity-85'
+                        }`}
+                      >
                         {recipe.icon}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -577,82 +1000,77 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                           <span className="text-[9.5px] font-black text-orange-500 shrink-0">#{slotIdx + 1}</span>
                         </div>
                         <div className="flex items-center gap-1 mt-1 flex-wrap">
-                          {state.isReady ? (
+                          {isDone ? (
                             <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-emerald-100 text-emerald-800 border-emerald-400">
-                              ✓ Sẵn sàng đóng gói
+                              ✓ Hoàn thành!
                             </span>
-                          ) : state.isWaiting ? (
-                            <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-sky-100 text-sky-800 border-sky-300">
-                              {state.currentStep?.icon ?? '⏳'} Chờ bước {state.curIdx + 1}/{totalSteps}
+                          ) : isProducing ? (
+                            <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-amber-100 text-amber-800 border-amber-300">
+                              ⚙️ Đang chế biến
                             </span>
                           ) : (
-                            <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-amber-100 text-amber-800 border-amber-300">
-                              {state.currentStep?.icon} Bước {state.curIdx + 1}/{totalSteps}: {state.currentStep?.stepName}
+                            <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded-md border bg-slate-100 text-slate-700 border-slate-300">
+                              ⏳ Đang chờ
                             </span>
                           )}
-
-                          {state.isPremium && (
+                          {isPremium && (
                             <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-500 to-yellow-500 text-white">
                               👑 Thượng Hạng
                             </span>
                           )}
                         </div>
-
-                        {/* Earned step stars progress */}
-                        {state.stepScores.length > 0 && (
-                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                            {state.steps.map((s, idx) => {
-                              const sc = state.stepScores[idx];
-                              return (
-                                <span
-                                  key={`${slotJob.id}-st-${idx}`}
-                                  title={`${s.stepName}${sc ? `: ${sc} sao` : ''}`}
-                                  className={`inline-flex items-center gap-0.5 text-[9px] font-bold px-1 py-0.5 rounded ${
-                                    sc ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'text-stone-400'
-                                  }`}
-                                >
-                                  <span>{s.icon}</span>
-                                  {sc ? <MiniStars count={sc} max={3} /> : <span className="text-[8px]">•</span>}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        )}
                       </div>
                     </div>
 
-                    {state.isWaiting ? (
-                      <div>
-                        <div className="flex items-center justify-between text-[10px] font-extrabold text-orange-800 mb-1">
-                          <span>Đang hoàn tất: {state.currentStep?.stepName ?? 'chế biến'}...</span>
-                          <span className="tabular-nums">{state.remainSec}s</span>
-                        </div>
-                        <div className="h-2 bg-orange-100 rounded-full overflow-hidden border border-orange-200">
-                          <div
-                            className="h-full bg-gradient-to-r from-sky-400 to-orange-500 transition-all duration-300"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
+                    {isDone ? (
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCollectWithFeedback(slotJob.id, false)}
+                          className="flex-1 py-1.5 rounded-xl text-[11px] font-black bg-gradient-to-b from-emerald-500 to-green-600 text-white border-2 border-emerald-900 shadow-[0_2px_0_#065f46] active:translate-y-0.5 flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Package size={13} /> Thu hoạch
+                        </button>
+                        <button
+                          type="button"
+                          title="Bán ngay lấy Vàng"
+                          onClick={() => handleCollectWithFeedback(slotJob.id, true)}
+                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-black bg-amber-400 hover:bg-amber-500 text-amber-950 border-2 border-amber-800 shadow-[0_2px_0_#92400e] active:translate-y-0.5 cursor-pointer"
+                        >
+                          🪙
+                        </button>
                       </div>
-                    ) : state.isReady ? (
-                      <button
-                        type="button"
-                        onClick={() => openPackOverlay(slotJob)}
-                        className="w-full py-1.5 rounded-xl text-xs font-black bg-gradient-to-b from-emerald-500 to-green-600 text-white border-2 border-emerald-900 shadow-[0_2px_0_#065f46] active:translate-y-0.5 flex items-center justify-center gap-1.5"
-                      >
-                        <CheckCircle2 size={14} /> Đóng gói & nhận hàng
-                      </button>
+                    ) : isProducing ? (
+                      <div className="space-y-1.5">
+                        <div>
+                          <div className="flex items-center justify-between text-[10px] font-extrabold text-orange-800 mb-0.5">
+                            <span>Còn lại</span>
+                            <span className="tabular-nums font-black">{formatDurationVi(remainSec)}</span>
+                          </div>
+                          <div className="h-2 bg-orange-100 rounded-full overflow-hidden border border-orange-200">
+                            <div
+                              className="h-full bg-gradient-to-r from-amber-400 to-emerald-500 transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                        {canPlayBoost && (
+                          <button
+                            type="button"
+                            onClick={() => openStepOverlay(slotJob, nextStepIdx)}
+                            className="w-full py-1 rounded-lg text-[10px] font-black bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 transition cursor-pointer"
+                          >
+                            ⭐ Chế tác tay (+20%): {steps[nextStepIdx]?.stepName}
+                          </button>
+                        )}
+                      </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => openStepOverlay(slotJob, state.curIdx)}
-                        className="w-full py-1.5 rounded-xl text-xs font-black bg-gradient-to-b from-amber-400 to-orange-500 text-white border-2 border-orange-900 shadow-[0_2px_0_#7c2d12] active:translate-y-0.5 flex items-center justify-center gap-1.5"
-                      >
-                        <span>{state.currentStep?.icon ?? '✨'}</span>
-                        <span>
-                          Bước {state.curIdx + 1}: {state.currentStep?.stepName}
+                      <div className="text-[10px] font-bold text-slate-600 flex items-center justify-between bg-white/80 rounded-xl px-2.5 py-1.5 border border-orange-200/80">
+                        <span>Đang chờ lượt</span>
+                        <span className="tabular-nums text-orange-800 font-extrabold">
+                          Xong sau ~{formatDurationVi(remainSec)}
                         </span>
-                      </button>
+                      </div>
                     )}
                   </div>
                 );
@@ -708,7 +1126,10 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                     );
                     const canCraft = !queueFull && meetsLevel && hasAll;
                     const recipeSteps = getRecipeSteps(recipe, factoryCfg.speedBonusPct);
-                    const totalWaitSec = recipeSteps.reduce((acc, s) => acc + s.waitSeconds, 0);
+                    const effectiveDurationSec = getEffectiveDurationSec(recipe);
+                    const hasActiveQueueAhead = factoryQueue.some(
+                      j => j.status !== 'done' && !j.readyToCollect && now < (j.finishAt ?? j.readyAt)
+                    );
 
                     return (
                       <div
@@ -768,7 +1189,7 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                               <React.Fragment key={`${recipe.id}-pipe-${idx}`}>
                                 <span
                                   className="text-[10px] font-extrabold text-orange-900 whitespace-nowrap"
-                                  title={`${s.stepName} (${s.waitSeconds}s)`}
+                                  title={s.stepName}
                                 >
                                   {s.icon} {s.stepName}
                                 </span>
@@ -780,8 +1201,13 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                           </div>
 
                           <div className="flex items-center gap-2.5 mt-2 text-[11px] font-extrabold text-orange-900 flex-wrap">
-                            <span className="flex items-center gap-0.5" title="Tổng thời gian chờ các công đoạn">
-                              <Clock size={11} /> {totalWaitSec}s ({recipeSteps.length} bước)
+                            <span className="flex items-center gap-1" title="Thời gian chế biến (đã tính tốc độ nhà máy & Lò Nướng Vàng)">
+                              <Clock size={11} /> {formatDurationVi(effectiveDurationSec)}
+                              {hasGoldenOven && (
+                                <span className="text-[9.5px] font-black text-amber-700 bg-amber-100 px-1 rounded">
+                                  -15%
+                                </span>
+                              )}
                             </span>
                             <span className="text-emerald-700 flex items-center gap-0.5">
                               <Sparkles size={11} /> {recipe.sellPrice.toLocaleString()} 🪙
@@ -797,9 +1223,19 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                             const createdJob = onStartProcessing(recipe.id);
                             if (createdJob) {
                               soundService.playPlant();
-                              openStepOverlay(createdJob, 0);
+                              if (hasActiveQueueAhead) {
+                                onShowToast(
+                                  `Đã thêm ${recipe.name} vào hàng đợi! (Chạy nối tiếp sau món trước)`,
+                                  'success'
+                                );
+                              } else {
+                                onShowToast(
+                                  `Bắt đầu chế biến ${recipe.name} (${formatDurationVi(effectiveDurationSec)})!`,
+                                  'success'
+                                );
+                              }
                             } else if (queueFull) {
-                              onShowToast('Tất cả ô sản xuất đều đang bận! Nâng cấp Nhà Máy để mở thêm ô.', 'info');
+                              onShowToast('Hàng đợi đã đầy! Thu hoạch hoặc nâng cấp Nhà Máy để mở thêm ô.', 'info');
                             } else if (!meetsLevel) {
                               onShowToast(`Cần đạt Cấp ${recipe.requiredLevel}!`, 'error');
                             } else {
@@ -813,12 +1249,14 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                           }`}
                         >
                           {queueFull
-                            ? `Đầy ${slots}/${slots} ô sản xuất`
+                            ? `Đầy ${slots}/${slots} ô chờ`
                             : !meetsLevel
                             ? `🔒 Mở ở Lv.${recipe.requiredLevel}`
                             : !hasAll
                             ? 'Thiếu nguyên liệu'
-                            : `Bắt đầu (${recipeSteps[0].icon} ${recipeSteps[0].stepName})`}
+                            : hasActiveQueueAhead
+                            ? '➕ Thêm vào hàng đợi'
+                            : '▶ Chế biến ngay'}
                         </button>
                       </div>
                     );
@@ -826,6 +1264,8 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                 </div>
               </section>
             ))
+          )}
+            </>
           )}
         </div>
 

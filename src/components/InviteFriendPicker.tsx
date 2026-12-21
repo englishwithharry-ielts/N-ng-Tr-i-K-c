@@ -132,7 +132,7 @@ export const InviteFriendPicker: React.FC<InviteFriendPickerProps> = ({
               type="text"
               value={customId}
               onChange={e => setCustomId(e.target.value)}
-              placeholder="VD: 10C8_MinhAnh"
+              placeholder="VD: 10A1_TenBan"
               className="w-full bg-white border-2 border-amber-300 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-emerald-500"
             />
           </div>

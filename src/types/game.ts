@@ -29,6 +29,12 @@ export interface AnimalConfig {
   xpReward: number;
   requiredLevel: number;
   maxHarvests?: number;
+  adultFeedsRequired?: number;
+  meatName?: string;
+  meatIcon?: string;
+  meatQty?: number;
+  meatSellPrice?: number;
+  marketXpReward?: number;
   description: string;
 }
 
@@ -50,6 +56,8 @@ export interface SoilPlot {
   soilTier?: SoilTier;
 }
 
+export type AnimalVariantRarity = 'common' | 'uncommon' | 'rare' | 'mythic';
+
 export interface FarmAnimal {
   id: string;
   animalId: string;
@@ -60,6 +68,39 @@ export interface FarmAnimal {
   readyAt: number | null;
   harvestCount?: number;
   maxHarvests?: number;
+  growthFeedCount?: number;
+  growthStage?: 'baby' | 'adult';
+  pettedAt?: number | null;
+  variantId?: string;
+  variantName?: string;
+  variantRarity?: AnimalVariantRarity;
+  bredFromFriend?: string | null;
+}
+
+export interface BreedingJob {
+  id: string;
+  zoneId: BarnZoneId;
+  parentAId: string;
+  parentAName: string;
+  parentBId: string;
+  parentBName: string;
+  friendUid?: string | null;
+  friendName?: string | null;
+  offspringAnimalId: string;
+  variantId: string;
+  variantName: string;
+  variantRarity: AnimalVariantRarity;
+  startedAt: number;
+  finishAt: number;
+}
+
+export interface BarnMess {
+  id: string;
+  zoneId: BarnZoneId;
+  kind: 'mud' | 'bug';
+  x: number;
+  y: number;
+  createdAt: number;
 }
 
 export interface InventoryItem {
@@ -160,6 +201,65 @@ export interface Mission {
   claimed: boolean;
 }
 
+export type DailyQuestCategory =
+  | 'farming'
+  | 'animals_pets'
+  | 'pond'
+  | 'factory'
+  | 'economy'
+  | 'social';
+
+export type DailyQuestDifficulty = 'easy' | 'medium' | 'hard';
+
+export type DailyQuestAction =
+  | 'plant_crop'
+  | 'harvest_crop'
+  | 'water_plot'
+  | 'harvest_rare'
+  | 'feed_animal'
+  | 'collect_animal'
+  | 'market_animal'
+  | 'pet_interact'
+  | 'pet_play'
+  | 'pet_feed'
+  | 'release_fish'
+  | 'collect_fish'
+  | 'feed_pond'
+  | 'craft_recipe'
+  | 'craft_3star'
+  | 'deliver_order'
+  | 'deliver_vip'
+  | 'earn_gold'
+  | 'visit_friend'
+  | 'help_friend'
+  | 'send_mail';
+
+export interface DailyQuest {
+  id: string;
+  dateStr: string;
+  category: DailyQuestCategory;
+  difficulty: DailyQuestDifficulty;
+  action: DailyQuestAction;
+  targetItemId?: string;
+  targetItemName?: string;
+  icon: string;
+  title: string;
+  description: string;
+  target: number;
+  progress: number;
+  rewardCoins: number;
+  rewardXp: number;
+  rewardGems: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export interface DailyQuestsState {
+  dateStr: string;
+  quests: DailyQuest[];
+  bonusClaimed: boolean;
+}
+
 export interface Achievement {
   id: string;
   title: string;
@@ -169,6 +269,22 @@ export interface Achievement {
   progress: number;
   rewardGems: number;
   claimed: boolean;
+  category?: 'general' | 'exclusive';
+  exclusiveLabel?: string;
+  exclusiveBadgeType?: 'achievement' | 'event';
+  rewardSummary?: string;
+  rewardPetId?: string;
+  rewardFishId?: string;
+  rewardItemKey?: 'goldenWateringCan' | 'goldenOven' | 'neighborTitle' | 'chefBadge' | 'goldenKoi';
+}
+
+export interface ExclusiveRewardsState {
+  goldenWateringCan?: boolean; // +15% crop growth speed
+  goldenOven?: boolean;        // -15% factory wait time
+  neighborTitle?: boolean;     // Special title & name frame
+  chefBadge?: boolean;         // Chef badge
+  goldenKoi?: boolean;         // Unlocked golden_koi fish
+  autoPestDate?: string | null; // Tracks 1/day auto pest-catch passive
 }
 
 export interface UserProfile {
@@ -203,7 +319,13 @@ export interface FishConfig {
   gemDropChance?: number; // 0..1 chance to drop gemReward on harvest
   requiredLevel: number;
   description: string;
+  exclusiveBadge?: 'achievement' | 'event';
+  exclusiveHint?: string;
 }
+
+export type PondThemeId = 'classic' | 'coral' | 'night_aquarium' | 'sunken_castle';
+
+export type FishVariantRarity = 'common' | 'uncommon' | 'rare' | 'mythic';
 
 export interface PondFish {
   id: string;
@@ -214,6 +336,52 @@ export interface PondFish {
   readyToCollect: boolean;
   fed?: boolean;
   fedUntil?: number;
+  weightKg?: number;
+  variantId?: string;
+  variantName?: string;
+  variantRarity?: FishVariantRarity;
+  bredFromFriend?: string;
+  lastBubbleAt?: number;
+}
+
+export interface FishBreedJob {
+  id: string;
+  parentAId: string;
+  parentAFishId: string;
+  parentBId: string;
+  parentBFishId: string;
+  parentBName?: string;
+  fromFriendUid?: string;
+  fromFriendName?: string;
+  startedAt: number;
+  finishAt: number;
+  resultFishId: string;
+  resultVariantId: string;
+  resultVariantName: string;
+  resultRarity: FishVariantRarity;
+}
+
+export interface PondTreasureBubble {
+  id: string;
+  fishInstanceId: string;
+  fishName: string;
+  x: number; // % left on pond
+  y: number; // % top on pond
+  rewardKind: 'coins' | 'xp' | 'gem' | 'shard';
+  amount: number;
+  spawnedAt: number;
+  stolenByMe?: boolean;
+}
+
+export interface PondIntruderState {
+  kind: 'cat' | 'crab';
+  name: string;
+  icon: string;
+  hp: number; // starts at 3 taps
+  maxHp: number;
+  x: number;
+  y: number;
+  spawnedAt: number;
 }
 
 export type PondDecorId =
@@ -241,7 +409,11 @@ export interface FishingStats {
   totalCaught: number;
   treasuresFound: number;
   rareCaught: number;
+  bestWeightKg?: number;
+  fishWeightRecords?: Record<string, number>;
 }
+
+export type FishingShadowKind = 'common' | 'rare' | 'treasure';
 
 export type FishingCatchResult =
   | {
@@ -253,6 +425,9 @@ export type FishingCatchResult =
       placedInPond: boolean;
       xp: number;
       isCrit: boolean;
+      weightKg?: number;
+      isNewRecord?: boolean;
+      prevRecordKg?: number;
     }
   | {
       kind: 'treasure';
@@ -377,10 +552,27 @@ export interface ProcessingRecipe {
   craftGroup?: RecipeCraftGroup;
   steps?: RecipeStepConfig[];
   ingredients: RecipeIngredient[];
-  processTime: number; // seconds
+  processTime: number; // legacy base seconds
+  craftTime?: number;  // balanced Hay Day queue duration in seconds (10m–5h)
   sellPrice: number;
   xpReward: number;
   requiredLevel: number;
+  description: string;
+}
+
+export interface FeedMillRecipe {
+  id: string;
+  name: string;
+  icon: string;
+  outputTarget: 'feedInventory' | 'petFood';
+  outputId: string;
+  outputName: string;
+  outputQty: number;
+  ingredients: RecipeIngredient[];
+  craftTime: number; // seconds
+  xpReward: number;
+  requiredLevel: number;
+  benefitTag: string;
   description: string;
 }
 
@@ -408,6 +600,10 @@ export interface ActiveProcessingJob {
   slotIndex?: number;
   startedAt: number;
   readyAt: number;
+  finishAt?: number;
+  durationMs?: number;
+  status?: 'producing' | 'done';
+  quality?: 'normal' | 'premium';
   readyToCollect: boolean;
   currentStep?: ProcessingJobStep;
   stepEndTime?: number | null;
@@ -420,6 +616,29 @@ export interface ActiveProcessingJob {
   isPremiumQuality?: boolean;
 }
 
+export type HouseRoofStyle = 'classic_red' | 'mint_green' | 'cream_gold' | 'pastel_pink';
+export type FenceStyle = 'rustic_wood' | 'classic_white' | 'green_bamboo';
+export type PetRugStyle = 'plain_cream' | 'pastel_check' | 'green_grass';
+
+export interface FarmDecorationsState {
+  roofStyle: HouseRoofStyle;
+  fenceStyle: FenceStyle;
+  petRugStyle: PetRugStyle;
+}
+
+export type WeatherType = 'sunny' | 'rain' | 'fog';
+
+export interface WeatherState {
+  type: WeatherType;
+  expiresAt: number;
+}
+
+export interface SurpriseVisitorState {
+  kind: 'cat' | 'bird';
+  greeting: string;
+  expiresAt: number;
+}
+
 export interface FriendFarmSnapshot {
   uid: string;
   name: string;
@@ -428,8 +647,11 @@ export interface FriendFarmSnapshot {
   plots: SoilPlot[];
   animals: FarmAnimal[];
   fish: PondFish[];
+  pondAlgae?: number;
+  pondTheme?: PondThemeId;
   guardDog?: GuardDogState;
   guardDogChance?: number; // 0.3..0.4 default when friend's dog guards
+  decorations?: FarmDecorationsState;
 }
 
 export type ActiveTab = 'farm' | 'shop' | 'inventory' | 'animals' | 'pond' | 'dog' | 'house' | 'mill' | 'friends' | 'market' | 'missions' | 'admin';
@@ -483,12 +705,18 @@ export interface DailyOrder {
   id: string;
   customerName: string;
   customerEmoji: string;
+  customerRole?: string;
+  customerDialogue?: string;
+  isNpc?: boolean;
   items: OrderItemRequirement[];
   rewardCoins: number;
   rewardXp: number;
   rewardGems?: number;
   expiresAt?: number;
   isFactoryOrder?: boolean;
+  isVip?: boolean;
+  slotKind?: 'normal' | 'vip';
+  rewardShards?: number;
   createdAt: number;
 }
 

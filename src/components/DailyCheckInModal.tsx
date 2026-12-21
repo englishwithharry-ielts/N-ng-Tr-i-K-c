@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Calendar, Check, Gift, Sparkles, X } from 'lucide-react';
+import { Calendar, Check, Gift, Sparkles, X, Flame } from 'lucide-react';
 import { DAILY_CHECKIN_REWARDS, DailyRewardConfig, LUCKY_WHEEL_PRIZES } from '../data/gameConfig';
 import { LuckyWheelPrize } from '../types/game';
 import { soundService } from '../services/sound';
@@ -8,6 +8,7 @@ interface DailyCheckInModalProps {
   checkInStreak: number;
   canCheckIn: boolean;
   canSpinWheel?: boolean;
+  clockTampered?: boolean;
   initialTab?: 'checkin' | 'wheel';
   onClaim: () => DailyRewardConfig | null;
   onSpinWheel?: () => {
@@ -24,7 +25,7 @@ interface DailyCheckInModalProps {
 }
 
 const SLICE_COUNT = LUCKY_WHEEL_PRIZES.length;
-const SLICE_ANGLE = 360 / SLICE_COUNT; // 60deg per slice
+const SLICE_ANGLE = 360 / SLICE_COUNT;
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -42,6 +43,7 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
   checkInStreak,
   canCheckIn,
   canSpinWheel = false,
+  clockTampered = false,
   initialTab = 'checkin',
   onClaim,
   onSpinWheel,
@@ -68,11 +70,14 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
   }, []);
 
   const claimedCount = canCheckIn
-    ? checkInStreak >= 7
+    ? checkInStreak >= 14
       ? 0
       : checkInStreak
     : Math.max(1, checkInStreak);
   const nextClaimDay = canCheckIn ? claimedCount + 1 : null;
+
+  const week1 = DAILY_CHECKIN_REWARDS.filter(r => r.day <= 7);
+  const week2 = DAILY_CHECKIN_REWARDS.filter(r => r.day >= 8);
 
   const handleSpin = () => {
     if (isSpinning || !onSpinWheel) return;
@@ -91,10 +96,8 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
     setLastResult(null);
     setIsSpinning(true);
 
-    // Slice `prizeIndex` has center at (prizeIndex * SLICE_ANGLE + SLICE_ANGLE / 2) degrees clockwise from 12 o'clock.
-    // To land that slice under the fixed pointer at 12 o'clock (0deg), rotate clockwise by (360 - centerAngle).
     const centerAngle = res.prizeIndex * SLICE_ANGLE + SLICE_ANGLE / 2;
-    const jitter = (Math.random() - 0.5) * 14; // small natural landing offset inside the slice
+    const jitter = (Math.random() - 0.5) * 14;
     const targetMod = (360 - centerAngle + jitter + 360) % 360;
     const nextRotation = rotation + 360 * 5 + ((targetMod - (rotation % 360) + 360) % 360);
     setRotation(nextRotation);
@@ -113,9 +116,66 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
     }, 4100);
   };
 
+  const renderRewardGrid = (items: DailyRewardConfig[]) => (
+    <div className="grid grid-cols-4 gap-2">
+      {items.map(reward => {
+        const isClaimed = reward.day <= claimedCount;
+        const isToday = nextClaimDay === reward.day;
+        const isDay7 = reward.day === 7;
+        const isDay14 = reward.day === 14;
+        const isGrand = isDay7 || isDay14;
+
+        return (
+          <div
+            key={reward.day}
+            className={`relative rounded-2xl border-2 p-2 flex flex-col items-center justify-center text-center transition ${
+              isGrand ? 'col-span-2 py-2.5' : ''
+            } ${
+              isClaimed
+                ? 'bg-emerald-100/90 border-emerald-600 text-emerald-950'
+                : isToday
+                ? 'bg-gradient-to-b from-amber-200 to-yellow-300 border-amber-700 ring-2 ring-rose-400 shadow-[0_4px_0_#b45309] scale-[1.02]'
+                : isDay14
+                ? 'bg-gradient-to-br from-purple-100 via-pink-100 to-amber-100 border-purple-500 text-purple-950'
+                : isDay7
+                ? 'bg-gradient-to-br from-amber-100 to-orange-100 border-amber-500 text-amber-950'
+                : 'bg-white/90 border-amber-300 text-amber-900 opacity-90'
+            }`}
+          >
+            {isClaimed && (
+              <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-600 text-white border-2 border-white flex items-center justify-center shadow">
+                <Check size={11} strokeWidth={3.5} />
+              </span>
+            )}
+            {isToday && (
+              <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black border border-white whitespace-nowrap shadow">
+                Hôm nay
+              </span>
+            )}
+            {isDay14 && !isClaimed && (
+              <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-purple-600 text-white text-[8px] font-black border border-white whitespace-nowrap shadow">
+                Độc Quyền
+              </span>
+            )}
+
+            <span className={`text-[9.5px] font-black uppercase tracking-wide ${isClaimed ? 'text-emerald-800' : isDay14 ? 'text-purple-800' : 'text-amber-700'}`}>
+              Ngày {reward.day}
+            </span>
+            <span className={`my-0.5 ${isGrand ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'} leading-none`}>
+              {reward.icon}
+            </span>
+            <span className={`font-black leading-tight ${isGrand ? 'text-[10px]' : 'text-[9.5px]'}`}>
+              {reward.label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
-      <div className="bg-[#fffaf0] rounded-3xl max-w-md w-full shadow-[0_14px_38px_rgba(0,0,0,0.42)] border-4 border-amber-900 overflow-hidden flex flex-col max-h-[88vh]">
+      <div className="bg-[#fffaf0] rounded-3xl max-w-lg w-full shadow-[0_14px_38px_rgba(0,0,0,0.42)] border-4 border-amber-900 overflow-hidden flex flex-col max-h-[89vh]">
         {/* Header */}
         <div className="shrink-0 glossy-bar bg-gradient-to-b from-rose-400 to-rose-600 px-5 py-3 border-b-4 border-amber-900 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -124,10 +184,15 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-lg font-black text-white drop-shadow-[0_2px_0_rgba(0,0,0,0.3)] leading-tight truncate">
-                Quà Hàng Ngày
+                Điểm Danh 14 Ngày &amp; Vòng Quay
               </h3>
-              <p className="text-[11px] font-bold text-rose-100 truncate flex items-center gap-1">
-                <Calendar size={11} /> Chuỗi: {checkInStreak}/7 ngày · Quay miễn phí 1/ngày
+              <p className="text-[11px] font-bold text-rose-100 truncate flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-0.5 bg-amber-300 text-amber-950 px-1.5 py-0.2 rounded-full font-black">
+                  <Flame size={11} className="text-orange-600" /> Chuỗi {checkInStreak} ngày
+                </span>
+                <span className="inline-flex items-center gap-0.5">
+                  <Calendar size={11} /> Mốc 14 nhận Kỳ Lân Mini
+                </span>
               </p>
             </div>
           </div>
@@ -144,7 +209,7 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
           </button>
         </div>
 
-        {/* Raised 3D Tabs */}
+        {/* Tabs */}
         <div className="shrink-0 px-4 pt-3 pb-2.5 bg-[#f5ebd4] border-b-2 border-amber-900/20 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -159,7 +224,7 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
                 : 'bg-white text-amber-900 border-amber-800/35 hover:border-amber-800'
             }`}
           >
-            🎁 Điểm Danh 7 Ngày
+            🎁 Chuỗi 14 Ngày
             {canCheckIn && (
               <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500 border-2 border-white" />
             )}
@@ -185,71 +250,75 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
           </button>
         </div>
 
-        {/* Scrollable Body */}
+        {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4">
           {activeTab === 'checkin' ? (
-            <>
-              {/* 7-Day Reward Grid */}
-              <div className="grid grid-cols-4 gap-2 mb-4">
-                {DAILY_CHECKIN_REWARDS.map(reward => {
-                  const isClaimed = reward.day <= claimedCount;
-                  const isToday = nextClaimDay === reward.day;
-                  const isGrandPrize = reward.day === 7;
-
-                  return (
-                    <div
-                      key={reward.day}
-                      className={`relative rounded-2xl border-2 p-2.5 flex flex-col items-center justify-center text-center transition ${
-                        isGrandPrize ? 'col-span-2 py-3' : ''
-                      } ${
-                        isClaimed
-                          ? 'bg-emerald-100/90 border-emerald-600 text-emerald-950'
-                          : isToday
-                          ? 'bg-gradient-to-b from-amber-200 to-yellow-300 border-amber-700 ring-2 ring-rose-400 shadow-[0_4px_0_#b45309] scale-[1.03]'
-                          : 'bg-white/90 border-amber-300 text-amber-900 opacity-85'
-                      }`}
-                    >
-                      {isClaimed && (
-                        <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-600 text-white border-2 border-white flex items-center justify-center shadow">
-                          <Check size={11} strokeWidth={3.5} />
-                        </span>
-                      )}
-                      {isToday && (
-                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black border border-white whitespace-nowrap shadow">
-                          Hôm nay
-                        </span>
-                      )}
-
-                      <span className={`text-[10px] font-black uppercase tracking-wide ${isClaimed ? 'text-emerald-800' : 'text-amber-700'}`}>
-                        Ngày {reward.day}
-                      </span>
-                      <span className={`my-1 ${isGrandPrize ? 'text-3xl' : 'text-2xl'} leading-none`}>
-                        {reward.icon}
-                      </span>
-                      <span className={`text-[10px] font-black leading-tight ${isGrandPrize ? 'text-xs' : ''}`}>
-                        {reward.label}
-                      </span>
+            <div className="space-y-3.5">
+              {/* Prominent Streak Banner */}
+              <div className="bg-gradient-to-r from-orange-100 via-amber-100 to-purple-100 border-2 border-amber-400 rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl leading-none">🔥</span>
+                  <div>
+                    <div className="text-xs font-black text-amber-950">
+                      Chuỗi {checkInStreak} ngày liên tiếp
                     </div>
-                  );
-                })}
+                    <div className="text-[10px] font-bold text-amber-800">
+                      {checkInStreak < 7
+                        ? `Còn ${7 - checkInStreak} ngày đến Rương Quà Hiếm (Ngày 7)!`
+                        : checkInStreak < 14
+                        ? `Còn ${14 - checkInStreak} ngày nhận Kỳ Lân Mini Độc Quyền!`
+                        : 'Chúc mừng bạn đã hoàn tất chuỗi 14 ngày!'}
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[11px] font-black bg-white/90 text-amber-900 px-2.5 py-1 rounded-full border border-amber-300 tabular-nums">
+                  {Math.min(14, claimedCount)}/14
+                </span>
               </div>
+
+              <div>
+                <div className="text-[10.5px] font-black uppercase text-amber-800 mb-1.5 flex items-center justify-between">
+                  <span>Tuần 1 (Ngày 1 – 7)</span>
+                  <span className="text-amber-600">👑 Ngày 7: Rương Quà Hiếm</span>
+                </div>
+                {renderRewardGrid(week1)}
+              </div>
+
+              <div>
+                <div className="text-[10.5px] font-black uppercase text-purple-800 mb-1.5 flex items-center justify-between">
+                  <span>Tuần 2 (Ngày 8 – 14)</span>
+                  <span className="text-purple-700">🦄 Ngày 14: Kỳ Lân Mini Độc Quyền</span>
+                </div>
+                {renderRewardGrid(week2)}
+              </div>
+
+              {clockTampered && (
+                <div className="rounded-2xl bg-rose-50 border-2 border-rose-300 px-3.5 py-2 text-xs font-bold text-rose-800 text-center">
+                  ⏰ Vui lòng đồng bộ lại đúng ngày giờ thiết bị để nhận thưởng.
+                </div>
+              )}
 
               <button
                 type="button"
-                disabled={!canCheckIn}
+                disabled={!canCheckIn || clockTampered}
                 onClick={() => {
                   soundService.playClick();
+                  if (clockTampered) {
+                    onShowToast('Vui lòng đồng bộ lại đúng ngày giờ thiết bị để nhận thưởng.', 'error');
+                    return;
+                  }
                   const claimed = onClaim();
                   if (claimed) {
                     soundService.playLevelUp();
                     onCelebrate();
-                    onShowToast(`Điểm danh Ngày ${claimed.day}: nhận ${claimed.label}!`, 'success');
+                    const petMsg = claimed.exclusivePetId ? ' · Mở khóa thú cưng ĐỘC QUYỀN Kỳ Lân Mini! 🦄' : '';
+                    onShowToast(`Điểm danh Ngày ${claimed.day}: nhận ${claimed.label}!${petMsg}`, 'success');
                   } else {
                     onShowToast('Hôm nay bạn đã điểm danh rồi!', 'info');
                   }
                 }}
                 className={`w-full py-3 rounded-2xl border-2 font-black text-base flex items-center justify-center gap-2 transition active:translate-y-0.5 ${
-                  canCheckIn
+                  canCheckIn && !clockTampered
                     ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700 text-white border-emerald-900 shadow-[0_4px_0_#064e3b]'
                     : 'bg-stone-200 text-stone-500 border-stone-400 cursor-not-allowed'
                 }`}
@@ -260,20 +329,14 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
                   </>
                 ) : (
                   <>
-                    <Check size={18} strokeWidth={3} /> Đã điểm danh hôm nay
+                    <Check size={18} strokeWidth={3} /> Đã điểm danh hôm nay (🔥 Chuỗi {checkInStreak} ngày)
                   </>
                 )}
               </button>
-
-              <p className="text-[11px] font-bold text-amber-800 text-center mt-2.5">
-                Đừng quên sang tab <strong>Vòng Quay May Mắn</strong> để quay miễn phí mỗi ngày nhé!
-              </p>
-            </>
+            </div>
           ) : (
             <div className="flex flex-col items-center">
-              {/* Wheel Container with fixed 12-o'clock pointer */}
               <div className="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center my-1">
-                {/* Pointer Arrow */}
                 <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-20 drop-shadow-[0_3px_3px_rgba(0,0,0,0.35)]">
                   <svg width="34" height="34" viewBox="0 0 34 34">
                     <path
@@ -287,7 +350,6 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
                   </svg>
                 </div>
 
-                {/* Outer decorative wood-gold ring */}
                 <div className="w-full h-full rounded-full p-2.5 bg-gradient-to-b from-amber-400 via-amber-600 to-amber-800 border-4 border-amber-950 shadow-[0_8px_18px_rgba(69,26,3,0.35)] relative">
                   <div
                     className="w-full h-full rounded-full overflow-hidden"
@@ -340,14 +402,12 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
                     </svg>
                   </div>
 
-                  {/* Fixed Center Hub */}
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-gradient-to-b from-amber-100 to-amber-300 border-3 border-amber-900 shadow-[0_3px_6px_rgba(0,0,0,0.3)] flex items-center justify-center text-lg font-black text-amber-950 pointer-events-none">
                     ⭐
                   </div>
                 </div>
               </div>
 
-              {/* Reward Celebration Banner */}
               {lastResult && !isSpinning && (
                 <div className="w-full mt-3 mb-1 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-100 via-yellow-100 to-emerald-100 border-2 border-emerald-600 text-center shadow-sm animate-fade-in">
                   <div className="text-[11px] font-black uppercase text-emerald-800">Phần thưởng vừa nhận</div>
@@ -361,7 +421,6 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
                 </div>
               )}
 
-              {/* Spin Button */}
               <button
                 type="button"
                 disabled={isSpinning || !canSpinWheel}

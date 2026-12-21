@@ -244,92 +244,27 @@ export function generateTeamCode(): string {
 export function createSampleTeamMembers(
   self: { uid: string; name: string; avatar: string; level: number; contribution: number }
 ): TeamMemberEntry[] {
-  return [
-    { ...self, isSelf: true },
-    { uid: 'sample_minh_anh', name: 'Minh Anh', avatar: '👧', level: Math.max(2, self.level), contribution: 6 },
-    { uid: 'sample_gia_huy', name: 'Gia Huy', avatar: '👦', level: Math.max(1, self.level - 1), contribution: 4 },
-  ];
+  return [{ ...self, isSelf: true }];
 }
 
 export function getSampleTeamLeaderboard(
   selfTeam: { teamId: string; teamName: string; score: number; memberCount: number } | null
 ): WeekendTeamLeaderboardEntry[] {
-  const list: WeekendTeamLeaderboardEntry[] = [
-    { teamId: 'HTX-SEN1', teamName: 'Hương Sen Xanh', score: 185, memberCount: 5, badge: '🥇' },
-    { teamId: 'HTX-MAY2', teamName: 'Gió Mùa Thu', score: 142, memberCount: 4, badge: '🥈' },
-    { teamId: 'HTX-NAI3', teamName: 'Mầm Non 10A', score: 118, memberCount: 4, badge: '🥉' },
-    { teamId: 'HTX-SAO4', teamName: 'Sao Mai Nông Trại', score: 86, memberCount: 3, badge: '🌾' },
+  if (!selfTeam) return [];
+  return [
+    {
+      teamId: selfTeam.teamId,
+      teamName: selfTeam.teamName,
+      score: selfTeam.score,
+      memberCount: selfTeam.memberCount,
+      badge: '🥇',
+      isSelfTeam: true,
+    },
   ];
-
-  if (selfTeam) {
-    const existing = list.find(t => t.teamId === selfTeam.teamId);
-    if (existing) {
-      existing.score = Math.max(existing.score, selfTeam.score);
-      existing.memberCount = selfTeam.memberCount;
-      existing.isSelfTeam = true;
-    } else {
-      list.push({
-        teamId: selfTeam.teamId,
-        teamName: selfTeam.teamName,
-        score: selfTeam.score,
-        memberCount: selfTeam.memberCount,
-        badge: '⭐',
-        isSelfTeam: true,
-      });
-    }
-  }
-
-  return list
-    .sort((a, b) => b.score - a.score)
-    .map((entry, idx) => ({
-      ...entry,
-      badge: idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '🌾',
-    }));
 }
 
 export function getSampleShowcaseEntries(): ShowcaseEntry[] {
-  return [
-    {
-      id: 'sc_pastel_room',
-      ownerName: 'Thảo Vy',
-      ownerClass: '10C2',
-      title: 'Phòng Trà Pastel Ấm Áp',
-      roomType: 'house',
-      icon: '🍵',
-      votes: 34,
-      themeDesc: 'Tông kem bơ kết hợp thảm hoa cúc và góc đọc sách đầy nắng.',
-    },
-    {
-      id: 'sc_strawberry_garden',
-      ownerName: 'Nhật Minh',
-      ownerClass: '10C8',
-      title: 'Vườn Dâu Đường Đá',
-      roomType: 'garden',
-      icon: '🍓',
-      votes: 29,
-      themeDesc: '20 ô đất đen trồng kín dâu tây viền đèn lồng lung linh.',
-    },
-    {
-      id: 'sc_koi_pond',
-      ownerName: 'Bảo Ngọc',
-      ownerClass: '10C5',
-      title: 'Ao Cá Koi & Cầu Đèn',
-      roomType: 'garden',
-      icon: '🏮',
-      votes: 25,
-      themeDesc: 'Cầu gỗ bắc ngang hồ sen kết hợp đèn hoa đăng buổi tối.',
-    },
-    {
-      id: 'sc_pet_loft',
-      ownerName: 'Khánh Duy',
-      ownerClass: '10C1',
-      title: 'Gác Nhỏ Của Panda',
-      roomType: 'house',
-      icon: '🐼',
-      votes: 21,
-      themeDesc: 'Phòng thú cưng tông xanh bạc hà cùng đủ bộ đồ chơi bóng.',
-    },
-  ];
+  return [];
 }
 
 export const MINI_EVENT_CATALOG: Array<{

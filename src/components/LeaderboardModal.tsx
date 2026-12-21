@@ -13,18 +13,6 @@ interface LeaderboardModalProps {
   onClose: () => void;
 }
 
-const SAMPLE_LEADERBOARD: LeaderboardEntry[] = [
-  { userId: 'sample_1', name: 'Lão Nông Tri Điền', level: 15, xp: 1420, avatar: '👨‍🌾' },
-  { userId: 'sample_2', name: 'Bà Xã Nông Trại', level: 12, xp: 980, avatar: '👩‍🌾' },
-  { userId: 'sample_3', name: 'Minh Khoa 10A1', level: 10, xp: 640, avatar: '🧑‍🌾' },
-  { userId: 'sample_4', name: 'Út Miền Tây', level: 8, xp: 810, avatar: '👧' },
-  { userId: 'sample_5', name: 'Bảo Ngọc 10A2', level: 7, xp: 450, avatar: '👩' },
-  { userId: 'sample_6', name: 'Gia Huy 10A1', level: 6, xp: 390, avatar: '👦' },
-  { userId: 'sample_7', name: 'Cô Ba Sài Gòn', level: 5, xp: 520, avatar: '👩‍🦰' },
-  { userId: 'sample_8', name: 'Khánh Vy 10A3', level: 4, xp: 310, avatar: '👧' },
-  { userId: 'sample_9', name: 'Đức Anh 10A2', level: 3, xp: 240, avatar: '🧑' },
-];
-
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   profile,
   achievements,
@@ -34,7 +22,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<'rank' | 'achievements'>('rank');
-  const [entries, setEntries] = useState<LeaderboardEntry[]>(SAMPLE_LEADERBOARD);
+  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [isLive, setIsLive] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -49,7 +37,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
         setEntries(remote);
         setIsLive(true);
       } else {
-        setEntries(SAMPLE_LEADERBOARD);
+        setEntries([]);
         setIsLive(false);
       }
       setLoading(false);
@@ -95,7 +83,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 Bảng Xếp Hạng Nông Dân
               </h3>
               <p className="text-xs font-bold text-amber-800">
-                {isLive ? 'Dữ liệu lớp trực tiếp từ Google Sheets' : `Hạng của bạn: #${myRank} · Top 10 nông dân`}
+                {isLive
+                  ? `Dữ liệu thật từ Google Sheets · Hạng #${myRank}`
+                  : 'Chỉ hiển thị người chơi thật trên hệ thống'}
               </p>
             </div>
           </div>
@@ -202,6 +192,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                   </div>
                 );
               })}
+
+              {!loading && merged.filter(e => e.userId !== profile.uid).length === 0 && (
+                <div className="bg-white/80 border-2 border-dashed border-amber-300 rounded-2xl p-4 text-center text-xs font-bold text-amber-900/75">
+                  Chưa có người chơi nào khác trên bảng xếp hạng — hãy mời bạn cùng lớp tham gia nhé!
+                </div>
+              )}
 
               {myRank > 10 && (
                 <div className="mt-2 pt-2 border-t-2 border-dashed border-amber-300">

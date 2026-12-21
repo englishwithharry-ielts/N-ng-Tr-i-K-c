@@ -28,6 +28,8 @@ import {
 import { PetSpriteArt, PetMood } from './PetSpriteArt';
 import { PetMiniGamesModal } from './PetMiniGamesModal';
 import { soundService } from '../services/sound';
+import { PetRugStyle } from '../types/game';
+import { getPetRugPalette } from '../data/decorationsConfig';
 
 type DrawerTab = 'pets' | 'foods' | 'toys' | 'accessories';
 type OwnershipFilter = 'all' | 'owned' | 'compatible';
@@ -40,6 +42,7 @@ interface GuardDogModalProps {
   petItems: PetItemsState;
   petHappiness: number;
   houseDecor?: HouseDecorState;
+  petRugStyle?: PetRugStyle;
   playerCoins: number;
   playerGems: number;
   playerLevel: number;
@@ -54,7 +57,8 @@ interface GuardDogModalProps {
     gameId: PetMiniGameId,
     difficulty: PetMiniGameDifficulty,
     rank: PetMiniGameRank
-  ) => { rewarded: boolean; coins: number; xp: number; petExpGain?: number; petLeveledUp?: boolean; petNewLevel?: number; friendlinessGain: number; happinessGain: number; remaining: number };
+  ) => { rewarded: boolean; failed?: boolean; coins: number; xp: number; petExpGain?: number; petLeveledUp?: boolean; petNewLevel?: number; friendlinessGain: number; happinessGain: number; remaining: number };
+  onOpenFeedMill?: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -73,6 +77,7 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
   activePetId,
   petItems,
   petHappiness,
+  petRugStyle = 'plain_cream',
   playerCoins,
   playerGems,
   playerLevel,
@@ -84,6 +89,7 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
   onBuyOrToggleAccessory,
   onPetTap,
   onCompleteMiniGame,
+  onOpenFeedMill,
   onShowToast,
   onClose,
 }) => {
@@ -480,9 +486,34 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
             <ellipse cx="14" cy="-2" rx="10" ry="12" fill="#a2d2b4" stroke="#3d6e58" strokeWidth="1.2" />
           </g>
 
-          {/* Soft Round Pastel Rug in center */}
-          <ellipse cx="320" cy="192" rx="126" ry="30" fill="#f6d5d9" stroke="#d8a2a8" strokeWidth="3" />
-          <ellipse cx="320" cy="192" rx="98" ry="21" fill="#fbe7ea" stroke="#e8bfc4" strokeWidth="2" strokeDasharray="8 6" />
+          {/* Soft Round Customizable Rug in center */}
+          {(() => {
+            const rug = getPetRugPalette(petRugStyle);
+            return (
+              <g>
+                <ellipse cx="320" cy="192" rx="126" ry="30" fill={rug.outerFill} stroke={rug.outerStroke} strokeWidth="3" />
+                <ellipse cx="320" cy="192" rx="98" ry="21" fill={rug.innerFill} stroke={rug.innerStroke} strokeWidth="2" strokeDasharray="8 6" />
+                {rug.pattern === 'check' && (
+                  <g stroke="#e3aeb5" strokeWidth="1.5" opacity="0.65" pointerEvents="none">
+                    <line x1="258" y1="184" x2="382" y2="184" />
+                    <line x1="252" y1="196" x2="388" y2="196" />
+                    <line x1="286" y1="176" x2="286" y2="208" />
+                    <line x1="320" y1="173" x2="320" y2="211" />
+                    <line x1="354" y1="176" x2="354" y2="208" />
+                  </g>
+                )}
+                {rug.pattern === 'grass' && (
+                  <g stroke="#4f8554" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" pointerEvents="none">
+                    <path d="M276 190 l-3 -6 M276 190 l3 -5" />
+                    <path d="M312 184 l-3 -6 M312 184 l3 -5" />
+                    <path d="M352 195 l-3 -6 M352 195 l3 -5" />
+                    <path d="M294 201 l-2 -5 M294 201 l3 -4" />
+                    <path d="M336 202 l-2 -5 M336 202 l3 -4" />
+                  </g>
+                )}
+              </g>
+            );
+          })()}
 
           {/* Plush Cushion Bed (left-center) */}
           <g transform="translate(154, 166)">
@@ -644,7 +675,9 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                 {filteredPets.map(p => {
                   const isOwned = ownedPets.includes(p.id);
                   const isActive = activePet.id === p.id;
-                  const isLocked = !isOwned && playerLevel < p.requiredLevel;
+                  const isExclusive = Boolean(p.exclusiveBadge);
+                  const isExclusiveLocked = isExclusive && !isOwned;
+                  const isLocked = !isOwned && !isExclusive && playerLevel < p.requiredLevel;
                   const rm = PET_RARITY_META[p.rarity];
                   const prog = petProgress[p.id];
                   const pLevel = prog?.petLevel ?? 1;
@@ -657,18 +690,30 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                       className={`rounded-2xl p-2 border-2 flex flex-col justify-between gap-1.5 transition ${
                         isActive
                           ? 'bg-emerald-50 border-emerald-500 shadow-sm'
+                          : isExclusive
+                          ? 'bg-gradient-to-b from-purple-50 to-amber-50/70 border-purple-400 shadow-sm'
                           : isLocked
                           ? 'bg-stone-100 border-stone-300 opacity-75'
                           : `bg-white ${rm.borderClass}`
                       }`}
                     >
                       <div className="flex items-start justify-between gap-1">
-                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${rm.badgeClass}`}>
-                          {rm.label}
-                        </span>
+                        {isExclusive ? (
+                          <span className="text-[8.5px] font-black px-1.5 py-0.5 rounded-md border bg-gradient-to-r from-purple-600 to-amber-500 text-white border-purple-700 whitespace-nowrap">
+                            🏆 {p.exclusiveBadge === 'achievement' ? 'Thành Tựu' : 'Độc Quyền'}
+                          </span>
+                        ) : (
+                          <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${rm.badgeClass}`}>
+                            {rm.label}
+                          </span>
+                        )}
                         {isOwned ? (
                           <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${pStageMeta.badgeClass} tabular-nums`}>
                             Lv.{pLevel} • {pStageMeta.shortLabel}
+                          </span>
+                        ) : isExclusiveLocked ? (
+                          <span className="text-[8.5px] font-black text-purple-700 whitespace-nowrap">
+                            🔒 Độc Quyền
                           </span>
                         ) : (
                           <span className="text-[9px] font-black text-[#8c6747] tabular-nums">
@@ -677,7 +722,7 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                         )}
                       </div>
 
-                      <div className="h-[68px] flex items-center justify-center rounded-xl bg-[#fdf5e8]">
+                      <div className={`h-[68px] flex items-center justify-center rounded-xl ${isExclusive ? 'bg-purple-100/50' : 'bg-[#fdf5e8]'}`}>
                         <PetSpriteArt
                           breed={p}
                           mood="normal"
@@ -692,12 +737,19 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                         <div className="text-[9px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 mt-0.5 leading-tight line-clamp-2">
                           {p.skill.icon} {isOwned ? getScaledPetSkillLabel(p, pLevel) : p.skill.label}
                         </div>
+                        {isExclusiveLocked && p.exclusiveHint && (
+                          <div className="text-[8.5px] font-bold text-purple-800 bg-purple-100/80 border border-purple-200 rounded-md px-1.5 py-0.5 mt-0.5 leading-tight line-clamp-2">
+                            {p.exclusiveHint}
+                          </div>
+                        )}
                       </div>
 
                       <button
                         type="button"
-                        disabled={isActive || isLocked}
+                        disabled={isActive || isLocked || isExclusiveLocked}
+                        title={isExclusiveLocked ? (p.exclusiveHint ?? 'Vật phẩm độc quyền từ thành tựu') : undefined}
                         onClick={() => {
+                          if (isExclusiveLocked) return;
                           const res = onAdoptOrSelectPet(p.id);
                           if (res.ok) {
                             onShowToast(
@@ -708,11 +760,13 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                             onShowToast(res.reason ?? 'Chưa thể thực hiện!', 'error');
                           }
                         }}
-                        className={`w-full py-1.5 rounded-xl text-[10px] font-black border transition whitespace-nowrap ${
+                        className={`w-full py-1.5 rounded-xl text-[10px] font-black border transition whitespace-nowrap truncate px-1 ${
                           isActive
                             ? 'bg-emerald-600 text-white border-emerald-700 cursor-default'
                             : isOwned
                             ? 'bg-sky-500 hover:bg-sky-600 text-white border-sky-700'
+                            : isExclusiveLocked
+                            ? 'bg-purple-100 text-purple-700 border-purple-300 cursor-not-allowed'
                             : isLocked
                             ? 'bg-stone-200 text-stone-500 border-stone-300 cursor-not-allowed'
                             : 'bg-[#f4a261] hover:bg-[#e88e47] text-white border-[#c26f2f]'
@@ -722,6 +776,8 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                           ? '✓ Đang ở phòng'
                           : isOwned
                           ? 'Cho ra phòng'
+                          : isExclusiveLocked
+                          ? '🔒 Nhận qua Thành Tựu'
                           : isLocked
                           ? `🔒 Cần Lv.${p.requiredLevel}`
                           : p.upgradeCostGems
@@ -734,8 +790,26 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
               </div>
             )}
 
-            {/* TAB 2: ĐỒ ĂN (20) */}
+            {/* TAB 2: ĐỒ ĂN */}
             {activeTab === 'foods' && (
+              <div className="space-y-2">
+                {onOpenFeedMill && (
+                  <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[11px] font-extrabold text-emerald-950">
+                      🌾 Tự xay thức ăn tại <strong>Xưởng Thức Ăn</strong> để tiết kiệm Vàng & nhận thêm XP!
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundService.playClick();
+                        onOpenFeedMill();
+                      }}
+                      className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-black border border-emerald-900 shadow-[0_2px_0_#064e3b] active:translate-y-0.5 cursor-pointer"
+                    >
+                      🌾 Mở Cối Xay
+                    </button>
+                  </div>
+                )}
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
                 {filteredFoods.map(f => {
                   const qty = petItems.foods[f.id] ?? 0;
@@ -797,6 +871,24 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                             Cho ăn
                           </button>
                         )}
+                        {f.craftOnly ? (
+                          onOpenFeedMill ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundService.playClick();
+                                onOpenFeedMill();
+                              }}
+                              className="flex-1 py-1.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[10px] font-black border border-emerald-400 whitespace-nowrap cursor-pointer"
+                            >
+                              🌾 Xay ở Cối
+                            </button>
+                          ) : (
+                            <span className="flex-1 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-[10px] font-black border border-emerald-300 text-center whitespace-nowrap">
+                              🌾 Tự xay
+                            </span>
+                          )
+                        ) : (
                         <button
                           type="button"
                           disabled={isLocked}
@@ -834,10 +926,12 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                             ? `${f.buyPriceCoins}🪙+${f.buyPriceGems}💎`
                             : `${f.buyPriceCoins} 🪙`}
                         </button>
+                        )}
                       </div>
                     </div>
                   );
                 })}
+              </div>
               </div>
             )}
 
@@ -1058,22 +1152,22 @@ export const GuardDogModal: React.FC<GuardDogModalProps> = ({
                   {
                     id: 'petting' as PetMiniGameId,
                     icon: '💖',
-                    label: 'Vuốt ve đúng nhịp',
-                    desc: 'Chạm đúng nhịp vòng tròn thu nhỏ để đạt combo tim bay!',
+                    label: 'Vuốt ve & Nựng',
+                    desc: 'Chạm giữ & xoa đúng vùng bé thích để tim bay — tránh khi bé lắc đầu!',
                     accent: 'from-pink-50 to-rose-50 border-pink-300 hover:border-pink-500',
                   },
                   {
                     id: 'nail_trim' as PetMiniGameId,
-                    icon: '✂️',
-                    label: 'Chải lông / Cắt móng',
-                    desc: 'Thao tác nhẹ nhàng khi bé bình tĩnh để bé thật ngoan!',
+                    icon: '🎁',
+                    label: 'Tìm Bóng Giấu Hộp',
+                    desc: 'Theo dõi hộp giấu đồ chơi qua 3 vòng tráo vị trí!',
                     accent: 'from-amber-50 to-orange-50 border-amber-300 hover:border-amber-500',
                   },
                   {
                     id: 'bath' as PetMiniGameId,
                     icon: '🫧',
-                    label: 'Tắm bọt xà phòng',
-                    desc: 'Kỳ sạch vết bẩn & bấm bong bóng cầu vồng nhân đôi điểm!',
+                    label: 'Tắm Bọt Xà Phòng',
+                    desc: 'Kỳ sạch vết bùn trên người bé rồi xả nước sáng bóng!',
                     accent: 'from-sky-50 to-cyan-50 border-sky-300 hover:border-sky-500',
                   },
                 ]

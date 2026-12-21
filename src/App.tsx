@@ -59,6 +59,7 @@ export default function App() {
   const [showEvents, setShowEvents] = useState<boolean>(false);
   const [showMerchant, setShowMerchant] = useState<boolean>(false);
   const [shopInitialTab, setShopInitialTab] = useState<ShopTab>('seeds');
+  const [millInitialTab, setMillInitialTab] = useState<'recipes' | 'feed'>('recipes');
   const [plantingPlot, setPlantingPlot] = useState<SoilPlot | null>(null);
   const [visitingFriendUid, setVisitingFriendUid] = useState<string | null>(null);
   const [portraitGuardDismissed, setPortraitGuardDismissed] = useState<boolean>(() => {
@@ -123,6 +124,10 @@ export default function App() {
     const unsubscribe = gameStore.subscribe(newState => {
       setState({ ...newState });
     });
+    const unsubscribeUnlock = gameStore.onCollectionUnlock(info => {
+      triggerConfetti();
+      showToast(`✨ Đã mở khóa Sổ Tay mới: ${info.icon} ${info.name}!`, 'success');
+    });
 
     const { userId, name } = getUrlStudentParams();
     if (userId) {
@@ -168,6 +173,7 @@ export default function App() {
 
     return () => {
       unsubscribe();
+      unsubscribeUnlock();
       window.clearInterval(timer);
       window.clearInterval(mailPoll);
       window.removeEventListener('pointerdown', unlockAudio);
@@ -193,7 +199,14 @@ export default function App() {
     soundService.setMuted(nextMuted);
   };
 
-  const pendingMissionsCount = state.missions.filter(m => m.progress >= m.target && !m.claimed).length;
+  const dailyQuestsState = gameStore.getDailyQuests();
+  const dailyChestReady =
+    dailyQuestsState.quests.length > 0 &&
+    dailyQuestsState.quests.every(q => q.progress >= q.target) &&
+    !dailyQuestsState.bonusClaimed;
+  const pendingMissionsCount =
+    dailyQuestsState.quests.filter(q => q.progress >= q.target && !q.claimed).length +
+    (dailyChestReady ? 1 : 0);
   const claimableAchievementsCount = state.achievements.filter(a => a.progress >= a.target && !a.claimed).length;
   const unreadMailCount = gameStore.getUnreadMailCount();
   const canCheckInToday = gameStore.canCheckInToday();
@@ -248,6 +261,7 @@ export default function App() {
         profile={state.profile}
         avatarConfig={state.avatarConfig}
         equippedOutfit={state.equippedOutfit}
+        exclusiveRewards={state.exclusiveRewards}
         muted={muted}
         claimableAchievements={claimableAchievementsCount}
         unreadMailCount={unreadMailCount}
@@ -299,6 +313,20 @@ export default function App() {
             onStealFriendPlot={plotId =>
               visitingFriendUid ? gameStore.stealFriendPlot(visitingFriendUid, plotId) : null
             }
+            friendPondCleanRemaining={gameStore.getFriendPondCleanRemaining()}
+            onCleanFriendPond={friendUid => gameStore.cleanFriendPond(friendUid)}
+            friendBubbleStealRemaining={gameStore.getRemainingFriendBubbleStealsToday()}
+            onStealFriendBubble={friendUid => gameStore.stealFriendPondBubble(friendUid)}
+            friendIntruderHelpRemaining={gameStore.getRemainingFriendIntruderHelpsToday()}
+            onChaseFriendIntruder={friendUid => gameStore.chaseFriendPondIntruder(friendUid)}
+            remainingFishBreedsToday={gameStore.getRemainingFishBreedsToday()}
+            onCoBreedFishFriend={params => gameStore.startFishBreeding(params)}
+            myAnimals={state.animals}
+            feedInventory={state.feedInventory ?? {}}
+            friendBarnHelpRemaining={gameStore.getRemainingFriendBarnHelpsToday()}
+            getRemainingBreeds={z => gameStore.getRemainingBreedsToday(z)}
+            onHelpFriendBarn={(friendUid, kind) => gameStore.helpFriendBarn(friendUid, kind)}
+            onCoBreedFriend={params => gameStore.startBreeding(params)}
             onPlant={(plotId, cropId) => gameStore.plantCrop(plotId, cropId)}
             onWater={plotId => gameStore.waterPlot(plotId)}
             onCarePlot={plotId => gameStore.resolveCareEvent(plotId)}
@@ -324,7 +352,10 @@ export default function App() {
             onOpenPond={() => setActiveTab('pond')}
             onOpenDog={() => setActiveTab('dog')}
             onOpenHouse={() => setActiveTab('house')}
-            onOpenMill={() => setActiveTab('mill')}
+            onOpenMill={() => {
+              setMillInitialTab('recipes');
+              setActiveTab('mill');
+            }}
             canCheckIn={canCheckInToday}
             canSpinWheel={canSpinWheelToday}
             onOpenCheckIn={() => setShowCheckIn(true)}
@@ -355,6 +386,35 @@ export default function App() {
                   'success'
                 );
               }
+            }}
+            decorations={gameStore.getDecorations()}
+            weather={state.weather}
+            surpriseVisitor={state.surpriseVisitor ?? null}
+            socialPulseItems={gameStore.getSocialPulseItems()}
+            onUpdateDecoration={patch => {
+              gameStore.setFarmDecoration(patch);
+              showToast('Đã lưu trang trí không gian riêng!', 'success');
+            }}
+            onClaimSurpriseVisitor={() => {
+              const res = gameStore.claimSurpriseVisitor();
+              if (!res.ok) return;
+              const who = res.kind === 'cat' ? '🐱 Mèo nhỏ' : '🐦 Chim nhỏ';
+              if (res.gotFertilizer) {
+                const detail = res.boostedPlotId
+                  ? 'tặng 1 Phân bón hữu cơ (đã bón giúp cây lớn nhanh +30%!)'
+                  : 'tặng 1 Phân bón hữu cơ vào Túi đồ!';
+                showToast(`${who}: "${res.greeting}" — ${detail}`, 'success');
+              } else {
+                showToast(`${who}: "${res.greeting}" — tặng +${res.rewardCoins} 🪙!`, 'success');
+              }
+            }}
+            onVisitFriendById={friendUid => {
+              const immediate = gameStore.ensureFriendFarm(friendUid);
+              gameStore.recordFriendVisit(immediate.uid);
+              setVisitingFriendUid(immediate.uid);
+              setActiveTab('farm');
+              showToast(`Đang ghé thăm nông trại của ${immediate.name}!`, 'info');
+              void gameStore.loadFriendFarmFromCloud(immediate.uid);
             }}
             onShowToast={showToast}
           />
@@ -473,6 +533,21 @@ export default function App() {
           onBuyAnimal={animalId => gameStore.buyAnimal(animalId)}
           onSellAnimal={id => gameStore.sellAnimal(id)}
           onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
+          barnLevels={state.barnLevels}
+          onUpgradeBarn={zoneId => gameStore.upgradeBarnZone(zoneId)}
+          onPetAnimal={id => gameStore.petBarnAnimal(id)}
+          breedingJobs={state.breedingJobs ?? []}
+          barnMesses={state.barnMesses ?? []}
+          unlockedAnimalVariants={state.unlockedAnimalVariants ?? []}
+          claimedVariantZoneRewards={state.claimedVariantZoneRewards ?? []}
+          friends={state.friends}
+          friendFarms={state.friendFarms}
+          getRemainingBreeds={zoneId => gameStore.getRemainingBreedsToday(zoneId)}
+          onEnsureBarnMesses={zoneId => gameStore.ensureBarnMesses(zoneId)}
+          onCleanBarnMess={messId => gameStore.cleanBarnMess(messId)}
+          onStartBreeding={params => gameStore.startBreeding(params)}
+          onClaimBreedingJob={jobId => gameStore.claimBreedingJob(jobId)}
+          onClaimVariantZoneReward={zoneId => gameStore.claimVariantZoneReward(zoneId)}
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
         />
@@ -497,8 +572,31 @@ export default function App() {
           onBuyPondDecor={decorId => gameStore.buyPondDecor(decorId)}
           onTogglePondDecor={decorId => gameStore.togglePondDecor(decorId)}
           onConsumeBait={baitType => gameStore.consumeFishingBait(baitType)}
-          onClaimFishingCatch={(baitType, isCrit) => gameStore.claimFishingCatch(baitType, isCrit)}
+          onClaimFishingCatch={(baitType, isCrit, forcedShadow) =>
+            gameStore.claimFishingCatch(baitType, isCrit, forcedShadow)
+          }
+          onTapWater={() => gameStore.tapPondWater()}
           onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
+          goldenFishBuffUntil={state.goldenFishBuffUntil ?? null}
+          onUseGoldenFishFeed={() => gameStore.useGoldenFishFeed()}
+          onOpenFeedMill={() => {
+            setMillInitialTab('feed');
+            setActiveTab('mill');
+          }}
+          pondTheme={state.pondTheme ?? 'classic'}
+          ownedPondThemes={state.ownedPondThemes ?? ['classic']}
+          onBuyOrSelectPondTheme={themeId => gameStore.buyOrSelectPondTheme(themeId)}
+          pondTreasureBubbles={state.pondTreasureBubbles ?? []}
+          onEnsureTreasureBubbles={() => gameStore.ensurePondTreasureBubbles()}
+          onCollectTreasureBubble={bubbleId => gameStore.collectPondTreasureBubble(bubbleId)}
+          unlockedFishVariants={state.unlockedFishVariants ?? []}
+          fishBreedJobs={state.fishBreedJobs ?? []}
+          remainingFishBreedsToday={gameStore.getRemainingFishBreedsToday()}
+          onStartFishBreeding={params => gameStore.startFishBreeding(params)}
+          onClaimFishBreedJob={jobId => gameStore.claimFishBreedJob(jobId)}
+          pondIntruder={state.pondIntruder ?? null}
+          onMaybeSpawnIntruder={() => gameStore.maybeSpawnPondIntruder()}
+          onHitIntruder={() => gameStore.hitPondIntruder()}
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
         />
@@ -513,6 +611,7 @@ export default function App() {
           petItems={state.petItems}
           petHappiness={state.petHappiness}
           houseDecor={state.houseDecor}
+          petRugStyle={gameStore.getDecorations().petRugStyle}
           playerCoins={state.profile.coins}
           playerGems={state.profile.gems}
           playerLevel={state.profile.level}
@@ -534,6 +633,10 @@ export default function App() {
           onCompleteMiniGame={(gameId, difficulty, rank) =>
             gameStore.completePetMiniGame(gameId, difficulty, rank)
           }
+          onOpenFeedMill={() => {
+            setMillInitialTab('feed');
+            setActiveTab('mill');
+          }}
           onShowToast={showToast}
           onClose={() => setActiveTab('farm')}
         />
@@ -577,8 +680,20 @@ export default function App() {
           onCompletePrep={jobId => gameStore.completeFactoryPrep(jobId)}
           onCompleteCook={(jobId, perfect) => gameStore.completeFactoryCook(jobId, perfect)}
           onCollectJobById={(jobId, sellImmediately) => gameStore.collectProcessingJobById(jobId, sellImmediately)}
+          onCollectAllJobs={sellImmediately => gameStore.collectAllReadyFactoryJobs(Boolean(sellImmediately))}
+          hasGoldenOven={gameStore.hasGoldenOven()}
+          getRecipeDurationSec={recipeId => gameStore.getEffectiveRecipeDurationSec(recipeId)}
+          initialMode={millInitialTab}
+          feedMillQueue={state.feedMillQueue ?? []}
+          onStartFeedMill={recipeId => gameStore.startFeedMillJob(recipeId)}
+          onCollectFeedMillJob={jobId => gameStore.collectFeedMillJobById(jobId)}
+          onCollectAllFeedMillJobs={() => gameStore.collectAllReadyFeedMillJobs()}
+          getFeedMillDurationSec={recipeId => gameStore.getFeedMillDurationSec(recipeId)}
           onShowToast={showToast}
-          onClose={() => setActiveTab('farm')}
+          onClose={() => {
+            setMillInitialTab('recipes');
+            setActiveTab('farm');
+          }}
         />
       )}
 
@@ -593,6 +708,7 @@ export default function App() {
           }}
           onVisitFriend={friendUid => {
             const immediate = gameStore.ensureFriendFarm(friendUid);
+            gameStore.recordFriendVisit(immediate.uid);
             setVisitingFriendUid(immediate.uid);
             setActiveTab('farm');
             showToast(`Đang ghé thăm nông trại của ${immediate.name}!`, 'info');
@@ -629,9 +745,14 @@ export default function App() {
       {activeTab === 'missions' && (
         <MissionsModal
           missions={state.missions}
+          dailyQuests={dailyQuestsState}
           achievements={state.achievements}
           onClaimMission={id => gameStore.claimMissionReward(id)}
+          onClaimDailyQuest={id => gameStore.claimDailyQuestReward(id)}
+          onClaimDailyChest={() => gameStore.claimDailyQuestChest()}
+          clockTampered={gameStore.isClockTampered()}
           onClaimAchievement={id => gameStore.claimAchievementReward(id)}
+          onCelebrate={triggerConfetti}
           friends={state.friends}
           onSendQuestInvite={(toId, toName, title, content, payload) =>
             gameStore.sendQuestInviteMail(toId, toName, title, content, payload)
@@ -667,6 +788,8 @@ export default function App() {
         <OrderBoardModal
           orders={state.dailyOrders ?? []}
           batchExpiresAt={state.orderBatchExpiresAt}
+          normalOrderCooldownUntil={state.normalOrderCooldownUntil}
+          badgeShards={state.badgeShards ?? 0}
           canRefreshFree={gameStore.canRefreshOrdersToday()}
           getItemCount={req => gameStore.getOrderInventoryCount(req)}
           onDeliver={orderId => gameStore.deliverDailyOrder(orderId)}
@@ -686,6 +809,7 @@ export default function App() {
           checkInStreak={state.checkInStreak ?? 0}
           canCheckIn={canCheckInToday}
           canSpinWheel={canSpinWheelToday}
+          clockTampered={gameStore.isClockTampered()}
           onClaim={() => gameStore.claimDailyCheckIn()}
           onSpinWheel={() => gameStore.spinLuckyWheel()}
           onShowToast={showToast}
@@ -709,6 +833,7 @@ export default function App() {
         <CollectionBookModal
           collectedItems={state.collectedItems ?? {}}
           claimedMilestones={state.claimedCollectionMilestones ?? []}
+          fishingStats={state.fishingStats}
           playerLevel={state.profile.level}
           onClaimMilestone={percent => gameStore.claimCollectionMilestone(percent)}
           onShowToast={showToast}
@@ -775,6 +900,16 @@ export default function App() {
             }
           }}
           onSyncCloud={() => gameStore.syncMailboxFromCloud()}
+          onClaimGift={id => gameStore.claimMailGift(id)}
+          remainingGiftClaims={gameStore.getRemainingGiftClaimsToday()}
+          onVisitFriend={friendUid => {
+            const immediate = gameStore.ensureFriendFarm(friendUid);
+            gameStore.recordFriendVisit(immediate.uid);
+            setVisitingFriendUid(immediate.uid);
+            setActiveTab('farm');
+            showToast(`Đang ghé thăm nông trại của ${immediate.name}!`, 'info');
+            void gameStore.loadFriendFarmFromCloud(immediate.uid);
+          }}
           onShowToast={showToast}
           onClose={() => setShowMailbox(false)}
         />
@@ -864,7 +999,10 @@ export default function App() {
       {/* Bottom Navigation */}
       <BottomNav
         activeTab={activeTab}
-        onTabChange={tab => setActiveTab(tab)}
+        onTabChange={tab => {
+          if (tab === 'mill') setMillInitialTab('recipes');
+          setActiveTab(tab);
+        }}
         pendingMissionsCount={pendingMissionsCount}
       />
     </div>

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose, ActiveMiniEvent } from '../types/game';
-import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, CARE_ALL_COOLDOWN_SEC } from '../data/gameConfig';
+import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose, ActiveMiniEvent, FarmDecorationsState, FenceStyle, HouseRoofStyle, WeatherState, SurpriseVisitorState } from '../types/game';
+import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, CARE_ALL_COOLDOWN_SEC, getPondThemeConfig, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN } from '../data/gameConfig';
 import { DEFAULT_AVATAR_CONFIG } from '../data/avatarConfig';
+import { DEFAULT_FARM_DECORATIONS, HOUSE_ROOF_OPTIONS, FENCE_STYLE_OPTIONS, PET_RUG_OPTIONS, getRoofPalette, getFencePalette } from '../data/decorationsConfig';
 import { soundService } from '../services/sound';
 import { ambientMusic } from '../services/ambientMusic';
 import { useSharedClock } from '../services/uiClock';
 import { LivestockPen } from './LivestockPen';
+import { FriendBarnModal } from './FriendBarnModal';
 import { FishPond } from './FishPond';
 import { GuardDogHouse } from './GuardDogHouse';
 import { ProcessingMill } from './ProcessingMill';
@@ -35,12 +37,27 @@ const TIME_MODE_KEY = 'ntku_time_mode';
 const SEASON_THEME_KEY = 'ntku_season_theme';
 
 function getAutoTimeOfDay(): ResolvedTime {
-  const now = new Date();
-  const h = now.getHours() + now.getMinutes() / 60;
-  if (h >= 6 && h < 16.5) return 'day';
-  if (h >= 16.5 && h < 18.5) return 'sunset';
+  const h = new Date().getHours();
+  if (h >= 6 && h < 17) return 'day';
+  if (h >= 17 && h < 19) return 'sunset';
   return 'night';
 }
+
+const WEATHER_RAIN_DROPS = Array.from({ length: 14 }, (_, i) => ({
+  left: `${((i * 17 + 5) % 94) + 3}%`,
+  dur: `${0.7 + (i % 4) * 0.14}s`,
+  delay: `${-((i * 0.23) % 1.2).toFixed(2)}s`,
+  height: 12 + (i % 3) * 5,
+}));
+
+const POND_FIREFLIES = [
+  { x: 102, y: 368, dur: '3.2s', delay: '0s' },
+  { x: 138, y: 352, dur: '3.8s', delay: '0.8s' },
+  { x: 184, y: 364, dur: '2.9s', delay: '1.4s' },
+  { x: 206, y: 396, dur: '3.5s', delay: '0.5s' },
+  { x: 124, y: 416, dur: '4.1s', delay: '1.9s' },
+  { x: 168, y: 422, dur: '3.1s', delay: '1.1s' },
+];
 
 const STARS: Array<{ left: string; top: string; size: number; delay: string; dur: string }> = [
   { left: '6%', top: '14%', size: 2.5, delay: '0s', dur: '2.8s' },
@@ -95,6 +112,58 @@ interface CozyFarmViewProps {
   onLeaveFriend?: () => void;
   onHelpFriendPlot?: (plotId: number) => { event: CareEventType; xp: number; coins: number; label: string } | null;
   onStealFriendPlot?: (plotId: number) => StealResult;
+  friendPondCleanRemaining?: number;
+  onCleanFriendPond?: (friendUid: string) => {
+    ok: boolean;
+    coins: number;
+    xp: number;
+    cleaned: number;
+    remainingToday: number;
+    reason?: string;
+  };
+  friendBubbleStealRemaining?: number;
+  onStealFriendBubble?: (friendUid: string) => {
+    ok: boolean;
+    coins: number;
+    xp: number;
+    remainingToday: number;
+    reason?: string;
+  };
+  friendIntruderHelpRemaining?: number;
+  onChaseFriendIntruder?: (friendUid: string) => {
+    ok: boolean;
+    coins: number;
+    xp: number;
+    remainingToday: number;
+    reason?: string;
+  };
+  remainingFishBreedsToday?: number;
+  onCoBreedFishFriend?: (params: {
+    parentAId: string;
+    parentBId: string;
+    parentBFishId: string;
+    parentBName: string;
+    fromFriendUid: string;
+    fromFriendName: string;
+  }) => { ok: boolean; remainingToday?: number; reason?: string };
+  myAnimals?: FarmAnimal[];
+  feedInventory?: Record<string, number>;
+  friendBarnHelpRemaining?: number;
+  getRemainingBreeds?: (zoneId: 'poultry' | 'rabbit' | 'pig' | 'livestock') => number;
+  onHelpFriendBarn?: (
+    friendUid: string,
+    kind: 'clean' | 'bug'
+  ) => { ok: boolean; coins: number; xp: number; remainingToday: number; reason?: string };
+  onCoBreedFriend?: (params: {
+    zoneId: 'poultry' | 'rabbit' | 'pig' | 'livestock';
+    parentAId: string;
+    friendUid: string;
+    friendName: string;
+    friendParentId: string;
+    friendParentName: string;
+    friendParentAnimalId: string;
+    friendParentVariantId?: string;
+  }) => { ok: boolean; remainingToday?: number; reason?: string };
   onPlant: (plotId: number, cropId: string) => boolean;
   onWater: (plotId: number) => boolean;
   onCarePlot: (plotId: number) => CareResult | null;
@@ -138,6 +207,13 @@ interface CozyFarmViewProps {
   activeMiniEvent?: ActiveMiniEvent | null;
   onOpenMerchant?: () => void;
   onClaimGiftBox?: () => void;
+  decorations?: FarmDecorationsState;
+  weather?: WeatherState;
+  surpriseVisitor?: SurpriseVisitorState | null;
+  socialPulseItems?: Array<{ id: string; icon: string; text: string; friendUid?: string }>;
+  onUpdateDecoration?: (patch: Partial<FarmDecorationsState>) => void;
+  onClaimSurpriseVisitor?: () => void;
+  onVisitFriendById?: (friendUid: string) => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -1001,10 +1077,11 @@ const CropArtwork: React.FC<{ cropId: string; stage: number; imgUrl?: string; is
   }
 };
 
-// Isometric Wooden Post-and-Rail Fence segment connecting two grid coordinates
-const FenceSegment: React.FC<{ c1: number; r1: number; c2: number; r2: number; isWinter?: boolean }> = ({ c1, r1, c2, r2, isWinter = false }) => {
+// Isometric Post-and-Rail Fence segment connecting two grid coordinates
+const FenceSegment: React.FC<{ c1: number; r1: number; c2: number; r2: number; isWinter?: boolean; fenceStyle?: FenceStyle }> = ({ c1, r1, c2, r2, isWinter = false, fenceStyle = 'rustic_wood' }) => {
   const p1 = iso(c1, r1);
   const p2 = iso(c2, r2);
+  const pal = getFencePalette(fenceStyle);
   const rail1 = `M ${p1.x} ${p1.y - 24} L ${p2.x} ${p2.y - 24}`;
   const rail2 = `M ${p1.x} ${p1.y - 12} L ${p2.x} ${p2.y - 12}`;
   const snowRail = `M ${p1.x} ${p1.y - 26.8} L ${p2.x} ${p2.y - 26.8}`;
@@ -1012,24 +1089,25 @@ const FenceSegment: React.FC<{ c1: number; r1: number; c2: number; r2: number; i
     <g>
       {/* Ground shadow */}
       <line x1={p1.x + 2} y1={p1.y + 2} x2={p2.x + 2} y2={p2.y + 2} stroke="rgba(0,0,0,0.22)" strokeWidth="7" strokeLinecap="round" />
-      {/* Double horizontal rails (outline + warm wood fill + highlight) */}
-      <path d={rail1} stroke="#4a2810" strokeWidth="9" strokeLinecap="round" />
-      <path d={rail1} stroke="#b9783e" strokeWidth="5.5" strokeLinecap="round" />
+      {/* Double horizontal rails (outline + customizable fill) */}
+      <path d={rail1} stroke={pal.stroke} strokeWidth="9" strokeLinecap="round" />
+      <path d={rail1} stroke={pal.railTop} strokeWidth="5.5" strokeLinecap="round" />
       {isWinter && <path d={snowRail} stroke="#f8fafc" strokeWidth="3.2" strokeLinecap="round" opacity="0.93" />}
-      <path d={rail2} stroke="#4a2810" strokeWidth="9" strokeLinecap="round" />
-      <path d={rail2} stroke="#a66732" strokeWidth="5.5" strokeLinecap="round" />
+      <path d={rail2} stroke={pal.stroke} strokeWidth="9" strokeLinecap="round" />
+      <path d={rail2} stroke={pal.railBot} strokeWidth="5.5" strokeLinecap="round" />
     </g>
   );
 };
 
-const FencePost: React.FC<{ c: number; r: number; isWinter?: boolean }> = ({ c, r, isWinter = false }) => {
+const FencePost: React.FC<{ c: number; r: number; isWinter?: boolean; fenceStyle?: FenceStyle }> = ({ c, r, isWinter = false, fenceStyle = 'rustic_wood' }) => {
   const { x, y } = iso(c, r);
+  const pal = getFencePalette(fenceStyle);
   return (
     <g>
       <ellipse cx={x} cy={y + 1} rx="8" ry="4" fill="rgba(0,0,0,0.25)" />
-      <rect x={x - 5.5} y={y - 34} width="11" height="35" rx="2.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.4" />
-      <rect x={x - 3.5} y={y - 32} width="3" height="29" rx="1" fill="#c98b51" opacity="0.7" />
-      <polygon points={`${x - 6.5},${y - 33} ${x},${y - 37} ${x + 6.5},${y - 33}`} fill="#d19358" stroke="#4a2810" strokeWidth="2" strokeLinejoin="round" />
+      <rect x={x - 5.5} y={y - 34} width="11" height="35" rx="2.5" fill={pal.post} stroke={pal.stroke} strokeWidth="2.4" />
+      <rect x={x - 3.5} y={y - 32} width="3" height="29" rx="1" fill={pal.postHi} opacity="0.7" />
+      <polygon points={`${x - 6.5},${y - 33} ${x},${y - 37} ${x + 6.5},${y - 33}`} fill={pal.cap} stroke={pal.stroke} strokeWidth="2" strokeLinejoin="round" />
       {isWinter && (
         <path d={`M ${x - 6.2} ${y - 33.2} Q ${x} ${y - 39} ${x + 6.2} ${y - 33.2}`} fill="#f8fafc" stroke="#cbd5e1" strokeWidth="0.9" strokeLinejoin="round" />
       )}
@@ -1099,75 +1177,94 @@ const ShadeTree: React.FC<{ x: number; y: number; scale?: number; tint?: 'bright
   );
 };
 
-// Grounded Red-Roofed Cartoon Barn
+// Grounded Customizable Cartoon Barn
 const CartoonBarn: React.FC<{
   x: number;
   y: number;
   isNight?: boolean;
   isWinter?: boolean;
+  roofStyle?: HouseRoofStyle;
   onClick?: () => void;
-}> = ({ x, y, isNight = false, isWinter = false, onClick }) => (
-  <g
-    transform={`translate(${x}, ${y})`}
-    onClick={onClick}
-    className={onClick ? 'cursor-pointer hover:brightness-105 transition' : undefined}
-    role={onClick ? 'button' : undefined}
-    aria-label={onClick ? 'Vào Nhà của tôi' : undefined}
-  >
-    {/* Soft oval shadow beneath barn foundation */}
-    <ellipse cx="4" cy="14" rx="78" ry="28" fill="rgba(0,0,0,0.25)" />
-    {/* Right wall (darker shaded red) */}
-    <polygon points="10,20 64,-4 64,-54 10,-32" fill="#b42318" stroke="#4d120c" strokeWidth="3" strokeLinejoin="round" />
-    {/* Left front wall (brighter warm red) */}
-    <polygon points="-58,-4 10,20 10,-32 -58,-56" fill="#dc3528" stroke="#4d120c" strokeWidth="3" strokeLinejoin="round" />
-    {/* Gable triangle */}
-    <polygon points="-58,-56 10,-32 -24,-88" fill="#dc3528" stroke="#4d120c" strokeWidth="3" strokeLinejoin="round" />
-    {/* Cream roof overhang (right slope) */}
-    <polygon points="-24,-93 48,-66 72,-46 10,-26 -24,-88" fill="#9e1b14" stroke="#4d120c" strokeWidth="3" strokeLinejoin="round" />
-    <polygon points="-22,-90 48,-64 68,-47 10,-29" fill="#f04438" stroke="#4d120c" strokeWidth="2.5" strokeLinejoin="round" />
-    {/* Shingle highlight lines */}
-    <path d="M-12,-76 L46,-54 M-2,-60 L56,-39 M4,-46 L62,-28" stroke="#fda29b" strokeWidth="1.5" opacity="0.45" />
-    {/* Crisp snow cap on roof in Winter theme */}
-    {isWinter && (
-      <g pointerEvents="none">
-        <polygon points="-22,-91 48,-65 70,-47 58,-47 36,-58 -14,-78" fill="#f8fafc" opacity="0.94" />
-        <path d="M-63,-52 L-24,-92 L13,-29" fill="none" stroke="#f8fafc" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.92" />
+}> = ({ x, y, isNight = false, isWinter = false, roofStyle = 'classic_red', onClick }) => {
+  const roof = getRoofPalette(roofStyle);
+  return (
+    <g
+      transform={`translate(${x}, ${y})`}
+      onClick={onClick}
+      className={onClick ? 'cursor-pointer hover:brightness-105 transition' : undefined}
+      role={onClick ? 'button' : undefined}
+      aria-label={onClick ? 'Vào Nhà của tôi' : undefined}
+    >
+      {/* Soft oval shadow beneath barn foundation */}
+      <ellipse cx="4" cy="14" rx="78" ry="28" fill="rgba(0,0,0,0.25)" />
+      {/* Right wall (darker shaded warm wood/red) */}
+      <polygon points="10,20 64,-4 64,-54 10,-32" fill="#b42318" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
+      {/* Left front wall (brighter warm red) */}
+      <polygon points="-58,-4 10,20 10,-32 -58,-56" fill="#dc3528" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
+      {/* Gable triangle */}
+      <polygon points="-58,-56 10,-32 -24,-88" fill="#dc3528" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
+      {/* Customizable roof overhang (right slope) */}
+      <polygon points="-24,-93 48,-66 72,-46 10,-26 -24,-88" fill={roof.shadow} stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
+      <polygon points="-22,-90 48,-64 68,-47 10,-29" fill={roof.top} stroke={roof.stroke} strokeWidth="2.5" strokeLinejoin="round" />
+      {/* Shingle highlight lines */}
+      <path d="M-12,-76 L46,-54 M-2,-60 L56,-39 M4,-46 L62,-28" stroke={roof.highlight} strokeWidth="1.5" opacity="0.55" />
+      {/* Crisp snow cap on roof in Winter theme */}
+      {isWinter && (
+        <g pointerEvents="none">
+          <polygon points="-22,-91 48,-65 70,-47 58,-47 36,-58 -14,-78" fill="#f8fafc" opacity="0.94" />
+          <path d="M-63,-52 L-24,-92 L13,-29" fill="none" stroke="#f8fafc" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.92" />
+        </g>
+      )}
+      {/* Left front roof fascia trim */}
+      <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke="#fef3c7" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke={roof.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Hayloft window (lights up warmly at night) */}
+      {isNight && (
+        <ellipse cx="-25" cy="-64" rx="18" ry="15" fill="rgba(253,224,71,0.32)" pointerEvents="none" />
+      )}
+      <rect x="-34" y="-66" width="18" height="16" rx="2" fill={isNight ? '#fde047' : '#431407'} stroke="#fef3c7" strokeWidth="3" transform="skewY(18)" />
+      {/* White cross-braced barn doors */}
+      <polygon points="-40,-1 -10,10 -10,-24 -40,-35" fill="#7f1d1d" stroke="#fef3c7" strokeWidth="3.5" strokeLinejoin="round" />
+      <line x1="-40" y1="-35" x2="-10" y2="10" stroke="#fef3c7" strokeWidth="3" />
+      <line x1="-10" y1="-24" x2="-40" y2="-1" stroke="#fef3c7" strokeWidth="3" />
+      {/* Porch lantern glowing warmly around the main house at night */}
+      <g transform="translate(-48, -22)" pointerEvents="none">
+        {isNight && (
+          <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />
+        )}
+        <line x1="0" y1="-4" x2="0" y2="2" stroke="#451a03" strokeWidth="2" />
+        <rect x="-4" y="2" width="8" height="9" rx="2.5" fill={isNight ? '#fef08a' : '#fed7aa'} stroke="#78350f" strokeWidth="1.5" />
       </g>
-    )}
-    {/* Left front roof fascia trim */}
-    <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke="#fef3c7" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke="#4d120c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    {/* Hayloft window (lights up warmly at night) */}
-    {isNight && (
-      <ellipse cx="-25" cy="-64" rx="18" ry="15" fill="rgba(253,224,71,0.3)" pointerEvents="none" />
-    )}
-    <rect x="-34" y="-66" width="18" height="16" rx="2" fill={isNight ? '#fde047' : '#431407'} stroke="#fef3c7" strokeWidth="3" transform="skewY(18)" />
-    {/* White cross-braced barn doors */}
-    <polygon points="-40,-1 -10,10 -10,-24 -40,-35" fill="#7f1d1d" stroke="#fef3c7" strokeWidth="3.5" strokeLinejoin="round" />
-    <line x1="-40" y1="-35" x2="-10" y2="10" stroke="#fef3c7" strokeWidth="3" />
-    <line x1="-10" y1="-24" x2="-40" y2="-1" stroke="#fef3c7" strokeWidth="3" />
-    {/* Side windows (bright warm glow at night) */}
-    {isNight && (
-      <ellipse cx="36" cy="-17" rx="22" ry="16" fill="rgba(253,224,71,0.3)" pointerEvents="none" />
-    )}
-    <polygon points="24,-20 48,-30 48,-14 24,-4" fill={isNight ? '#fde047' : '#fef08a'} stroke="#fef3c7" strokeWidth="2.5" strokeLinejoin="round" />
-    {onClick && (
-      <g transform="translate(-8, -104)" pointerEvents="none">
-        <rect x="-46" y="-11" width="92" height="22" rx="11" fill="#fffaf0" stroke="#6c4732" strokeWidth="2" />
-        <text
-          x="0"
-          y="4"
-          textAnchor="middle"
-          fontSize="11"
-          fontWeight="900"
-          fill="#5c3f2e"
-        >
-          🏠 Nhà của tôi
-        </text>
+      <g transform="translate(-2, -4)" pointerEvents="none">
+        {isNight && (
+          <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />
+        )}
+        <line x1="0" y1="-4" x2="0" y2="2" stroke="#451a03" strokeWidth="2" />
+        <rect x="-4" y="2" width="8" height="9" rx="2.5" fill={isNight ? '#fef08a' : '#fed7aa'} stroke="#78350f" strokeWidth="1.5" />
       </g>
-    )}
-  </g>
-);
+      {/* Side windows (bright warm glow at night) */}
+      {isNight && (
+        <ellipse cx="36" cy="-17" rx="22" ry="16" fill="rgba(253,224,71,0.32)" pointerEvents="none" />
+      )}
+      <polygon points="24,-20 48,-30 48,-14 24,-4" fill={isNight ? '#fde047' : '#fef08a'} stroke="#fef3c7" strokeWidth="2.5" strokeLinejoin="round" />
+      {onClick && (
+        <g transform="translate(-8, -104)" pointerEvents="none">
+          <rect x="-46" y="-11" width="92" height="22" rx="11" fill="#fffaf0" stroke="#6c4732" strokeWidth="2" />
+          <text
+            x="0"
+            y="4"
+            textAnchor="middle"
+            fontSize="11"
+            fontWeight="900"
+            fill="#5c3f2e"
+          >
+            🏠 Nhà của tôi
+          </text>
+        </g>
+      )}
+    </g>
+  );
+};
 
 // Grounded Cartoon Stone Wishing Well
 const WishingWell: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => (
@@ -1408,6 +1505,20 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   onLeaveFriend,
   onHelpFriendPlot,
   onStealFriendPlot,
+  friendPondCleanRemaining = 3,
+  onCleanFriendPond,
+  friendBubbleStealRemaining = 3,
+  onStealFriendBubble,
+  friendIntruderHelpRemaining = 3,
+  onChaseFriendIntruder,
+  remainingFishBreedsToday = 2,
+  onCoBreedFishFriend,
+  myAnimals = [],
+  feedInventory = {},
+  friendBarnHelpRemaining = 3,
+  getRemainingBreeds,
+  onHelpFriendBarn,
+  onCoBreedFriend,
   onPlant,
   onWater: _onWater,
   onCarePlot,
@@ -1441,6 +1552,13 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   activeMiniEvent = null,
   onOpenMerchant,
   onClaimGiftBox,
+  decorations,
+  weather,
+  surpriseVisitor = null,
+  socialPulseItems = [],
+  onUpdateDecoration,
+  onClaimSurpriseVisitor,
+  onVisitFriendById,
   onShowToast,
 }) => {
   const isVisiting = Boolean(visitingFriend);
@@ -1449,10 +1567,20 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const displayFish = visitingFriend ? visitingFriend.fish : fishPond;
   const displayDog = visitingFriend?.guardDog ?? guardDog;
   const displayOwnerLevel = visitingFriend ? visitingFriend.level : playerLevel;
+  const activeDecor: FarmDecorationsState = {
+    ...DEFAULT_FARM_DECORATIONS,
+    ...(isVisiting ? visitingFriend?.decorations : decorations),
+  };
+  const currentWeather = weather?.type ?? 'sunny';
   const [selectedPlotId, setSelectedPlotId] = useState<number | null>(null);
   const [showSeedModal, setShowSeedModal] = useState<boolean>(false);
   const [showPlantAllModal, setShowPlantAllModal] = useState<boolean>(false);
   const [showEnglishModal, setShowEnglishModal] = useState<boolean>(false);
+  const [showFriendPondModal, setShowFriendPondModal] = useState<boolean>(false);
+  const [showFriendFishBreed, setShowFriendFishBreed] = useState<boolean>(false);
+  const [coBreedMyFishId, setCoBreedMyFishId] = useState<string>('');
+  const [coBreedFriendFishId, setCoBreedFriendFishId] = useState<string>('');
+  const [showFriendBarnModal, setShowFriendBarnModal] = useState<boolean>(false);
   const [infoPlotId, setInfoPlotId] = useState<number | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<SoilPlot | null>(null);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
@@ -1461,8 +1589,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const [careAllCooldownUntil, setCareAllCooldownUntil] = useState<number>(0);
   const hasGrowingPlots =
     displayPlots.some(p => p.isUnlocked && p.cropId && p.growthStage < 3) ||
-    careAllCooldownUntil > Date.now() ||
-    (factoryQueue ?? []).some(j => !j.readyToCollect);
+    careAllCooldownUntil > Date.now();
   useSharedClock(isActive && hasGrowingPlots);
 
   // Open World 2400x1600 Viewport, Camera & Free Movement State
@@ -1876,6 +2003,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   });
 
   const [showThemeMenu, setShowThemeMenu] = useState<boolean>(false);
+  const [pulseIndex, setPulseIndex] = useState<number>(0);
+  const [pulseDismissed, setPulseDismissed] = useState<boolean>(false);
 
   const resolvedTime: ResolvedTime = timeMode === 'auto' ? getAutoTimeOfDay() : timeMode;
   const isNight = resolvedTime === 'night';
@@ -1886,6 +2015,14 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   useEffect(() => {
     ambientMusic.setTimeOfDay(resolvedTime);
   }, [resolvedTime]);
+
+  useEffect(() => {
+    if (!isActive || isVisiting || pulseDismissed || socialPulseItems.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setPulseIndex(prev => (prev + 1) % socialPulseItems.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [isActive, isVisiting, pulseDismissed, socialPulseItems.length]);
 
   const cycleTimeMode = () => {
     const order: TimeMode[] = ['auto', 'day', 'sunset', 'night'];
@@ -2168,7 +2305,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
       icon: '🐟',
       onTrigger: () => {
         if (isVisiting && visitingFriend) {
-          onShowToast(`Ao cá của ${visitingFriend.name} (${visitingFriend.fish.length} con).`, 'info');
+          soundService.playWater();
+          setShowFriendPondModal(true);
         } else {
           onOpenPond();
         }
@@ -2184,7 +2322,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
       icon: '🐄',
       onTrigger: () => {
         if (isVisiting && visitingFriend) {
-          onShowToast(`Chuồng trại của ${visitingFriend.name} (${visitingFriend.animals.length} vật nuôi).`, 'info');
+          soundService.playClick();
+          setShowFriendBarnModal(true);
         } else {
           onOpenAnimals();
         }
@@ -2351,19 +2490,18 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         }}
       />
 
-      {/* Subtle Floating Fireflies at Night */}
+      {/* Subtle Night Stars (GPU-light, no heavy blur shadow) */}
       {isNight && (
         <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
-          {STARS.map((st, idx) => (
+          {STARS.slice(0, 12).map((st, idx) => (
             <span
               key={idx}
-              className="absolute rounded-full bg-amber-200 animate-star-twinkle"
+              className="absolute rounded-full bg-amber-100 animate-star-twinkle"
               style={{
                 left: st.left,
-                top: `${(parseFloat(st.top) * 2.7) % 92}%`,
-                width: `${st.size + 1.5}px`,
-                height: `${st.size + 1.5}px`,
-                boxShadow: '0 0 10px rgba(253,224,71,0.9)',
+                top: `${(parseFloat(st.top) * 2.2) % 72}%`,
+                width: `${st.size + 1}px`,
+                height: `${st.size + 1}px`,
                 animationDelay: st.delay,
                 animationDuration: st.dur,
               }}
@@ -2372,14 +2510,36 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         </div>
       )}
 
-      {/* Soft Ambient Atmospheric Veil for Sunset / Night (non-blocking) */}
+      {/* Soft Ambient Atmospheric Veil for Sunset / Night (non-blocking, no blur) */}
       {(isNight || isSunset) && (
         <div
           className="absolute inset-0 pointer-events-none z-20 transition-colors duration-700"
           style={{
-            backgroundColor: isNight ? 'rgba(15, 23, 42, 0.24)' : 'rgba(249, 115, 22, 0.11)',
+            backgroundColor: isNight ? 'rgba(30, 27, 75, 0.24)' : 'rgba(249, 115, 22, 0.12)',
           }}
         />
+      )}
+
+      {/* Random Living World Weather Layer (lightweight CSS transform/opacity only) */}
+      {currentWeather === 'rain' && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden z-20 bg-sky-900/10">
+          {WEATHER_RAIN_DROPS.map((drop, idx) => (
+            <span
+              key={`w-rain-${idx}`}
+              className="absolute top-0 bg-sky-200/75 rounded-full animate-weather-rain"
+              style={{
+                left: drop.left,
+                width: '1.8px',
+                height: `${drop.height}px`,
+                animationDuration: drop.dur,
+                animationDelay: drop.delay,
+              }}
+            />
+          ))}
+        </div>
+      )}
+      {currentWeather === 'fog' && (
+        <div className="absolute inset-0 pointer-events-none z-20 bg-white/14" />
       )}
 
       {/* Weather / Seasonal Particle Layer (GPU CSS animations, strictly non-blocking) */}
@@ -2495,6 +2655,49 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Compact Single-Line Social Pulse Ticker (when not visiting a friend) */}
+      {!isVisiting && !pulseDismissed && (() => {
+        const curPulse =
+          socialPulseItems.length > 0
+            ? socialPulseItems[pulseIndex % socialPulseItems.length]
+            : { id: 'pulse_empty', icon: '🌿', text: 'Chưa có hoạt động mới hôm nay', friendUid: undefined };
+        return (
+          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 max-w-[78vw] sm:max-w-[380px] bg-amber-50/95 border-2 border-amber-700/90 rounded-full pl-2.5 pr-1.5 py-1 shadow-[0_2px_0_rgba(120,53,15,0.45)]">
+            <span className="text-xs leading-none shrink-0">{curPulse.icon}</span>
+            <button
+              type="button"
+              onClick={e => {
+                e.stopPropagation();
+                if (curPulse.friendUid && onVisitFriendById) {
+                  soundService.playClick();
+                  onVisitFriendById(curPulse.friendUid);
+                } else if (socialPulseItems.length > 1) {
+                  setPulseIndex(prev => (prev + 1) % socialPulseItems.length);
+                }
+              }}
+              className="text-[11px] font-extrabold text-amber-950 truncate text-left cursor-pointer hover:text-emerald-700 transition"
+              title={curPulse.text}
+            >
+              {curPulse.text}
+            </button>
+            <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900">
+              {currentWeather === 'rain' ? '🌧️' : currentWeather === 'fog' ? '🌫️' : '☀️'}
+            </span>
+            <button
+              type="button"
+              aria-label="Ẩn bảng tin"
+              onClick={e => {
+                e.stopPropagation();
+                setPulseDismissed(true);
+              }}
+              className="shrink-0 w-4 h-4 rounded-full hover:bg-amber-200 text-amber-800 flex items-center justify-center text-[10px] font-black cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Open World HUD: Clickable Minimap (Top-Right), Virtual Joystick (Bottom-Left) & Zoom Controls (Bottom-Right) */}
       <OpenWorldHud
@@ -2794,7 +2997,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           {showThemeMenu && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute left-11 top-0 w-48 bg-amber-50/98 border-3 border-amber-800 rounded-2xl p-2 shadow-[0_6px_0_rgba(69,26,3,0.45)] animate-fade-in"
+              className="absolute left-11 top-0 w-56 max-h-[75vh] overflow-y-auto bg-amber-50/98 border-3 border-amber-800 rounded-2xl p-2 shadow-[0_6px_0_rgba(69,26,3,0.45)] animate-fade-in"
             >
               <div className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-amber-800 border-b border-amber-300 mb-1.5">
                 Chủ đề mùa
@@ -2813,13 +3016,13 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                       soundService.playClick();
                       selectSeasonTheme(opt.id);
                     }}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition mb-1 last:mb-0 border-2 ${
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left transition mb-1 last:mb-0 border-2 ${
                       active
                         ? 'bg-amber-200 border-amber-700 text-amber-950 shadow-sm'
                         : 'bg-white/80 hover:bg-amber-100 border-transparent text-amber-900'
                     }`}
                   >
-                    <span className="text-lg leading-none">{opt.icon}</span>
+                    <span className="text-base leading-none">{opt.icon}</span>
                     <div className="min-w-0 leading-tight">
                       <div className="text-xs font-black truncate">{opt.title}</div>
                       <div className="text-[10px] font-bold text-amber-700 truncate">{opt.sub}</div>
@@ -2827,6 +3030,90 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                   </button>
                 );
               })}
+
+              {!isVisiting && onUpdateDecoration && (
+                <div className="mt-2 pt-2 border-t border-amber-300 space-y-2 px-1">
+                  <div className="px-1 text-[10px] font-black uppercase tracking-wider text-amber-800">
+                    Trang trí miễn phí
+                  </div>
+
+                  <div>
+                    <div className="text-[10px] font-bold text-amber-900 mb-1">🏠 Màu mái nhà chính</div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {HOUSE_ROOF_OPTIONS.map(opt => {
+                        const selected = activeDecor.roofStyle === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            title={opt.name}
+                            onClick={() => {
+                              soundService.playClick();
+                              onUpdateDecoration({ roofStyle: opt.id });
+                            }}
+                            className={`h-7 rounded-lg border-2 transition cursor-pointer ${
+                              selected ? 'border-amber-950 scale-105 shadow-sm' : 'border-white/80 hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: opt.swatch }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[10px] font-bold text-amber-900 mb-1">🪵 Kiểu hàng rào</div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {FENCE_STYLE_OPTIONS.map(opt => {
+                        const selected = activeDecor.fenceStyle === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              soundService.playClick();
+                              onUpdateDecoration({ fenceStyle: opt.id });
+                            }}
+                            className={`px-1.5 py-1 rounded-lg text-[10px] font-extrabold border-2 transition cursor-pointer truncate ${
+                              selected
+                                ? 'bg-amber-200 border-amber-800 text-amber-950'
+                                : 'bg-white/80 border-amber-200 text-amber-800 hover:bg-amber-100'
+                            }`}
+                          >
+                            {opt.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[10px] font-bold text-amber-900 mb-1">🐾 Thảm Nhà Thú Cưng</div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {PET_RUG_OPTIONS.map(opt => {
+                        const selected = activeDecor.petRugStyle === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              soundService.playClick();
+                              onUpdateDecoration({ petRugStyle: opt.id });
+                            }}
+                            className={`px-1.5 py-1 rounded-lg text-[10px] font-extrabold border-2 transition cursor-pointer truncate ${
+                              selected
+                                ? 'bg-amber-200 border-amber-800 text-amber-950'
+                                : 'bg-white/80 border-amber-200 text-amber-800 hover:bg-amber-100'
+                            }`}
+                          >
+                            {opt.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -3320,6 +3607,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             y={164}
             isNight={isNight}
             isWinter={isWinter}
+            roofStyle={activeDecor.roofStyle}
             onClick={
               isVisiting
                 ? undefined
@@ -3337,17 +3625,47 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           <ShadeTree x={1044} y={222} scale={0.98} tint="warm" isWinter={isWinter} isSpring={isSpring} />
           <WishingWell x={56} y={274} isWinter={isWinter} />
 
-          {/* Back Wooden Fence */}
-          <FenceSegment c1={-0.72} r1={3.88} c2={-0.72} r2={-0.72} isWinter={isWinter} />
-          <FenceSegment c1={-0.72} r1={-0.72} c2={4.78} r2={-0.72} isWinter={isWinter} />
-          <FenceSegment c1={-0.72} r1={3.88} c2={0.95} r2={3.88} isWinter={isWinter} />
-          <FenceSegment c1={4.78} r1={-0.72} c2={4.78} r2={1.15} isWinter={isWinter} />
+          {/* Back Customizable Fence */}
+          <FenceSegment c1={-0.72} r1={3.88} c2={-0.72} r2={-0.72} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FenceSegment c1={-0.72} r1={-0.72} c2={4.78} r2={-0.72} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FenceSegment c1={-0.72} r1={3.88} c2={0.95} r2={3.88} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FenceSegment c1={4.78} r1={-0.72} c2={4.78} r2={1.15} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
 
           {fenceBackPosts.map(([c, r], idx) => (
-            <FencePost key={idx} c={c} r={r} isWinter={isWinter} />
+            <FencePost key={idx} c={c} r={r} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
           ))}
-          <FencePost c={0.95} r={3.88} isWinter={isWinter} />
-          <FencePost c={4.78} r={1.15} isWinter={isWinter} />
+          <FencePost c={0.95} r={3.88} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FencePost c={4.78} r={1.15} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+
+          {/* Surprise Visitor (Stray Cat / Little Bird perched on the back fence!) */}
+          {!isVisiting && surpriseVisitor && Date.now() < surpriseVisitor.expiresAt && (() => {
+            const p = iso(2.05, -0.72);
+            return (
+              <g
+                transform={`translate(${p.x}, ${p.y - 38})`}
+                className="cursor-pointer"
+                role="button"
+                aria-label="Khách ghé thăm bất ngờ"
+                onClick={e => {
+                  e.stopPropagation();
+                  soundService.playClick();
+                  onClaimSurpriseVisitor?.();
+                }}
+              >
+                <rect x="-20" y="-22" width="40" height="32" fill="transparent" />
+                <ellipse cx="0" cy="-2" rx="14" ry="12" fill="rgba(254,240,138,0.45)" className="animate-pulse" />
+                <text x="0" y="6" textAnchor="middle" fontSize="24" style={{ userSelect: 'none' }}>
+                  {surpriseVisitor.kind === 'cat' ? '🐱' : '🐦'}
+                </text>
+                <g transform="translate(0, -24)">
+                  <rect x="-22" y="-10" width="44" height="17" rx="8.5" fill="#fffbeb" stroke="#d97706" strokeWidth="1.6" />
+                  <text x="0" y="2" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#92400e">
+                    ✨ Chào!
+                  </text>
+                </g>
+              </g>
+            );
+          })()}
 
           {isSpring && (
             <>
@@ -3410,13 +3728,32 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             readOnly={isVisiting}
             onOpenPond={() => {
               if (isVisiting && visitingFriend) {
-                moveFarmerTo(240, 398, 'wave', '🐟');
-                onShowToast(`Ao cá của ${visitingFriend.name} (${visitingFriend.fish.length}/6 con).`, 'info');
+                moveFarmerTo(240, 398, 'wave', '🐟', () => setShowFriendPondModal(true), 260);
               } else {
                 moveFarmerTo(240, 398, 'wave', '🐟', onOpenPond, 380);
               }
             }}
           />
+
+          {/* Soft CSS-animated fireflies around the Fish Pond at night */}
+          {isNight && (
+            <g pointerEvents="none">
+              {POND_FIREFLIES.map((ff, i) => (
+                <circle
+                  key={`pond-ff-${i}`}
+                  cx={ff.x}
+                  cy={ff.y}
+                  r="2.6"
+                  fill="#fef08a"
+                  className="animate-firefly"
+                  style={{
+                    animationDuration: ff.dur,
+                    animationDelay: ff.delay,
+                  }}
+                />
+              ))}
+            </g>
+          )}
 
           {/* Isometric Livestock Pen directly on the right meadow clearing */}
           <LivestockPen
@@ -4289,6 +4626,265 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Friend Pond Modal ("Ao Cá nhà bạn": Dọn rêu, Nhặt ké báu vật, Đuổi kẻ phá ao, Lai cá ké) */}
+      {showFriendPondModal && isVisiting && visitingFriend && (() => {
+        const algaePct = Math.round(Math.min(100, Math.max(0, visitingFriend.pondAlgae ?? 20)));
+        const cleanPct = 100 - algaePct;
+        const canClean = friendPondCleanRemaining > 0 && algaePct > 0;
+        const friendTheme = getPondThemeConfig(visitingFriend.pondTheme);
+        const nowTs = Date.now();
+        const myMatureFish = fishPond.filter(f => f.readyToCollect || f.readyAt <= nowTs);
+        const friendMatureFish = visitingFriend.fish.filter(f => f.readyToCollect || f.readyAt <= nowTs);
+        const canStealBubble = friendBubbleStealRemaining > 0 && visitingFriend.fish.length > 0;
+        const canChaseIntruder = friendIntruderHelpRemaining > 0 && visitingFriend.fish.length > 0;
+        const canCoBreedFish =
+          remainingFishBreedsToday > 0 &&
+          myMatureFish.length > 0 &&
+          friendMatureFish.length > 0 &&
+          coBreedMyFishId &&
+          coBreedFriendFishId;
+
+        return (
+          <div
+            className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+            onClick={() => {
+              setShowFriendPondModal(false);
+              setShowFriendFishBreed(false);
+            }}
+          >
+            <div
+              className="bg-[#fffaf0] rounded-3xl p-4 sm:p-5 max-w-sm w-full max-h-[88vh] overflow-y-auto shadow-2xl border-4 border-[#136070] text-center animate-fade-in"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Theme preview header */}
+              <div
+                className="rounded-2xl p-3 text-white shadow-inner border-2 border-white/60 mb-3 flex items-center gap-3 text-left"
+                style={{ background: friendTheme.previewBg }}
+              >
+                <div className="w-12 h-12 rounded-xl bg-white/25 backdrop-blur-sm flex items-center justify-center text-3xl shrink-0">
+                  {friendTheme.icon}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-black truncate drop-shadow">
+                    Ao Cá nhà {visitingFriend.name}
+                  </h3>
+                  <div className="text-[11px] font-bold text-white/95">
+                    {friendTheme.name} · {visitingFriend.fish.length} cá
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-2xl bg-cyan-50 border border-cyan-200">
+                <div className="flex items-center justify-between text-xs font-black text-[#125366] mb-1">
+                  <span>💧 Độ sạch mặt hồ</span>
+                  <span className={cleanPct < 45 ? 'text-rose-600' : 'text-emerald-700'}>{cleanPct}%</span>
+                </div>
+                <div className="h-2.5 rounded-full bg-cyan-950/15 overflow-hidden border border-cyan-400/50">
+                  <div
+                    className={`h-full transition-all duration-300 ${cleanPct < 45 ? 'bg-lime-600' : 'bg-emerald-500'}`}
+                    style={{ width: `${cleanPct}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* 3 Friendly Action Buttons */}
+              <div className="mt-3 grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  disabled={!canClean || !onCleanFriendPond}
+                  onClick={() => {
+                    if (!onCleanFriendPond) return;
+                    const res = onCleanFriendPond(visitingFriend.uid);
+                    if (res.ok) {
+                      soundService.playWater();
+                      soundService.playCoin();
+                      onShowToast(
+                        `Đã dọn ${res.cleaned}% rêu giúp ${visitingFriend.name}! +${res.coins} 🪙, +${res.xp} XP & gửi quà 20 🪙!`,
+                        'success'
+                      );
+                    } else {
+                      onShowToast(res.reason ?? 'Không thể dọn rêu lúc này.', 'info');
+                    }
+                  }}
+                  className={`py-2.5 px-3 rounded-2xl font-black text-xs border-2 flex items-center justify-between transition ${
+                    canClean
+                      ? 'bg-gradient-to-b from-emerald-500 to-emerald-600 text-white border-emerald-900 shadow-[0_2px_0_#064e3b] active:translate-y-0.5'
+                      : 'bg-stone-200 text-stone-400 border-stone-300 cursor-not-allowed'
+                  }`}
+                >
+                  <span>🧹 Dọn rêu hộ (+25🪙, +15XP)</span>
+                  <span className="text-[10.5px] opacity-90">{friendPondCleanRemaining}/3</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canStealBubble || !onStealFriendBubble}
+                  onClick={() => {
+                    if (!onStealFriendBubble) return;
+                    const res = onStealFriendBubble(visitingFriend.uid);
+                    if (res.ok) {
+                      soundService.playCoin();
+                      onShowToast(
+                        `🫧 Đã nhặt ké bong bóng báu vật! +${res.coins} 🪙, +${res.xp} XP (không làm mất quà của bạn bè).`,
+                        'success'
+                      );
+                    } else {
+                      onShowToast(res.reason ?? 'Chưa thể nhặt ké lúc này.', 'info');
+                    }
+                  }}
+                  className={`py-2.5 px-3 rounded-2xl font-black text-xs border-2 flex items-center justify-between transition ${
+                    canStealBubble
+                      ? 'bg-gradient-to-b from-amber-300 to-yellow-500 text-amber-950 border-amber-800 shadow-[0_2px_0_#92400e] active:translate-y-0.5'
+                      : 'bg-stone-200 text-stone-400 border-stone-300 cursor-not-allowed'
+                  }`}
+                >
+                  <span>🫧 Nhặt ké báu vật</span>
+                  <span className="text-[10.5px] opacity-90">{friendBubbleStealRemaining}/3</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canChaseIntruder || !onChaseFriendIntruder}
+                  onClick={() => {
+                    if (!onChaseFriendIntruder) return;
+                    const res = onChaseFriendIntruder(visitingFriend.uid);
+                    if (res.ok) {
+                      soundService.playHarvest();
+                      onShowToast(
+                        `🛡️ Đã đuổi Mèo Hoang/Cua Đá giúp ${visitingFriend.name}! +${res.coins} 🪙, +${res.xp} XP & gửi quà 20 🪙!`,
+                        'success'
+                      );
+                    } else {
+                      onShowToast(res.reason ?? 'Không thể đuổi hộ lúc này.', 'info');
+                    }
+                  }}
+                  className={`py-2.5 px-3 rounded-2xl font-black text-xs border-2 flex items-center justify-between transition ${
+                    canChaseIntruder
+                      ? 'bg-gradient-to-b from-rose-400 to-rose-600 text-white border-rose-900 shadow-[0_2px_0_#881337] active:translate-y-0.5'
+                      : 'bg-stone-200 text-stone-400 border-stone-300 cursor-not-allowed'
+                  }`}
+                >
+                  <span>🐱 Đuổi kẻ phá ao hộ (+25🪙)</span>
+                  <span className="text-[10.5px] opacity-90">{friendIntruderHelpRemaining}/3</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowFriendFishBreed(v => !v)}
+                  className="py-2.5 px-3 rounded-2xl font-black text-xs border-2 flex items-center justify-between bg-gradient-to-b from-fuchsia-400 to-pink-600 text-white border-pink-900 shadow-[0_2px_0_#831843] active:translate-y-0.5 transition"
+                >
+                  <span>💕 Lai cá ké (tăng tỷ lệ hiếm!)</span>
+                  <span className="text-[10.5px] opacity-90">{remainingFishBreedsToday}/2</span>
+                </button>
+              </div>
+
+              {/* Inline Co-breed Picker */}
+              {showFriendFishBreed && (
+                <div className="mt-3 p-3 rounded-2xl bg-pink-50 border-2 border-pink-200 text-left space-y-2">
+                  {myMatureFish.length === 0 || friendMatureFish.length === 0 ? (
+                    <p className="text-[11px] font-bold text-rose-700 text-center">
+                      Cả ao nhà bạn và ao {visitingFriend.name} cần có ít nhất 1 con cá trưởng thành (100%) để ghép ké!
+                    </p>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="text-[10.5px] font-black text-pink-900">Cá trưởng thành nhà bạn:</label>
+                        <select
+                          value={coBreedMyFishId}
+                          onChange={e => setCoBreedMyFishId(e.target.value)}
+                          className="mt-0.5 w-full rounded-xl border border-pink-300 bg-white px-2 py-1.5 text-xs font-bold text-[#125366]"
+                        >
+                          <option value="">-- Chọn cá của bạn --</option>
+                          {myMatureFish.map(f => (
+                            <option key={f.id} value={f.id}>{f.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[10.5px] font-black text-pink-900">Cá trưởng thành nhà {visitingFriend.name}:</label>
+                        <select
+                          value={coBreedFriendFishId}
+                          onChange={e => setCoBreedFriendFishId(e.target.value)}
+                          className="mt-0.5 w-full rounded-xl border border-cyan-300 bg-white px-2 py-1.5 text-xs font-bold text-[#125366]"
+                        >
+                          <option value="">-- Chọn cá của bạn bè --</option>
+                          {friendMatureFish.map(f => (
+                            <option key={f.id} value={f.id}>{f.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canCoBreedFish || !onCoBreedFishFriend}
+                        onClick={() => {
+                          if (!onCoBreedFishFriend) return;
+                          const fFish = friendMatureFish.find(f => f.id === coBreedFriendFishId);
+                          if (!fFish) return;
+                          const res = onCoBreedFishFriend({
+                            parentAId: coBreedMyFishId,
+                            parentBId: fFish.id,
+                            parentBFishId: fFish.fishId,
+                            parentBName: fFish.name,
+                            fromFriendUid: visitingFriend.uid,
+                            fromFriendName: visitingFriend.name,
+                          });
+                          if (res.ok) {
+                            soundService.playHarvest();
+                            onShowToast(
+                              `💕 Đã lai cá ké thành công! Trứng cá đang ấp (${FISH_BREED_DURATION_MIN} phút) & đã gửi +50 🪙 cho ${visitingFriend.name}!`,
+                              'success'
+                            );
+                            setShowFriendFishBreed(false);
+                            setCoBreedMyFishId('');
+                            setCoBreedFriendFishId('');
+                          } else {
+                            onShowToast(res.reason ?? 'Chưa thể lai cá ké lúc này.', 'error');
+                          }
+                        }}
+                        className={`w-full py-2 rounded-xl font-black text-xs border ${
+                          canCoBreedFish
+                            ? 'bg-pink-600 hover:bg-pink-500 text-white border-pink-900'
+                            : 'bg-stone-200 text-stone-400 border-stone-300 cursor-not-allowed'
+                        }`}
+                      >
+                        Ấp trứng ({FISH_BREED_FEE_COINS}🪙 · +50🪙 cho bạn)
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowFriendPondModal(false);
+                  setShowFriendFishBreed(false);
+                }}
+                className="mt-3 w-full py-2 rounded-2xl bg-stone-200 hover:bg-stone-300 text-stone-800 font-black text-xs"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Friend Barn Modal (Dọn chuồng hộ, Bắt bọ giúp, Ghép ké) */}
+      {showFriendBarnModal && isVisiting && visitingFriend && onHelpFriendBarn && onCoBreedFriend && (
+        <FriendBarnModal
+          friend={visitingFriend}
+          myAnimals={myAnimals}
+          feedInventory={feedInventory}
+          playerCoins={playerCoins}
+          helpRemainingToday={friendBarnHelpRemaining}
+          getRemainingBreeds={z => (getRemainingBreeds ? getRemainingBreeds(z) : 2)}
+          onHelpFriendBarn={onHelpFriendBarn}
+          onCoBreed={onCoBreedFriend}
+          onShowToast={onShowToast}
+          onClose={() => setShowFriendBarnModal(false)}
+        />
       )}
     </div>
   );

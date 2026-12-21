@@ -1,19 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { BarnZoneId, FarmAnimal, FeedTypeId } from '../types/game';
+import { BarnMess, BarnZoneId, BreedingJob, FarmAnimal, FeedTypeId, Friend, FriendFarmSnapshot } from '../types/game';
 import {
   ANIMALS_CONFIG,
+  BARN_BREED_CONFIG,
+  BARN_CAPACITY_TIERS,
   BARN_ZONES_CONFIG,
   FEEDS_CONFIG,
   RARITY_BADGES,
-  calculateAnimalSellPrice,
+  getAnimalAdultFeedsRequired,
+  getAnimalMarketPayout,
   getAnimalMaxHarvests,
+  getAnimalVariant,
+  getAnimalVariantRarityMeta,
+  getAnimalVariantsForZone,
+  getBarnCapacityForLevel,
   getBarnZoneForAnimal,
   getRequiredFeedForAnimal,
 } from '../data/gameConfig';
 import { soundService } from '../services/sound';
 import { useSharedClock } from '../services/uiClock';
 import { QuickFeedShopModal } from './QuickFeedShopModal';
-import { ArrowLeft, Coins, Gem, Utensils, Gift, Sparkles, Plus, Clock, X, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Coins, Gem, Utensils, Gift, Sparkles, Plus, Clock, X, AlertCircle, ArrowUpCircle, Heart, BookOpen } from 'lucide-react';
 
 interface AnimalsModalProps {
   animals: FarmAnimal[];
@@ -36,9 +43,15 @@ interface AnimalsModalProps {
   onSellAnimal?: (id: string) => {
     ok: boolean;
     name?: string;
+    isAdult?: boolean;
     refund?: number;
+    meatName?: string;
+    meatIcon?: string;
+    meatQty?: number;
+    xpReward?: number;
     buyPrice?: number;
     loss?: number;
+    profitMultiplier?: number;
     remainingHarvests?: number;
     maxHarvests?: number;
     reason?: string;
@@ -47,6 +60,53 @@ interface AnimalsModalProps {
     feedId: FeedTypeId | string,
     payWith: 'coins' | 'gems'
   ) => { ok: boolean; added: number; name?: string; reason?: string };
+  barnLevels?: Partial<Record<BarnZoneId, number>>;
+  onUpgradeBarn?: (zoneId: BarnZoneId) => {
+    ok: boolean;
+    newLevel?: number;
+    newCapacity?: number;
+    reason?: string;
+  };
+  onPetAnimal?: (id: string) => {
+    ok: boolean;
+    xp?: number;
+    timeSavedSec?: number;
+    reason?: string;
+    cooldownRemainSec?: number;
+  };
+  breedingJobs?: BreedingJob[];
+  barnMesses?: BarnMess[];
+  unlockedAnimalVariants?: string[];
+  claimedVariantZoneRewards?: BarnZoneId[];
+  friends?: Friend[];
+  friendFarms?: Record<string, FriendFarmSnapshot>;
+  getRemainingBreeds?: (zoneId: BarnZoneId) => number;
+  onEnsureBarnMesses?: (zoneId?: BarnZoneId) => BarnMess[];
+  onCleanBarnMess?: (messId: string) => { ok: boolean; xp?: number; kind?: 'mud' | 'bug' };
+  onStartBreeding?: (params: {
+    zoneId: BarnZoneId;
+    parentAId: string;
+    parentBId?: string;
+    friendUid?: string;
+    friendName?: string;
+    friendParentId?: string;
+    friendParentName?: string;
+    friendParentAnimalId?: string;
+    friendParentVariantId?: string;
+  }) => { ok: boolean; job?: BreedingJob; remainingToday?: number; reason?: string };
+  onClaimBreedingJob?: (jobId: string) => {
+    ok: boolean;
+    animal?: FarmAnimal;
+    isNewVariant?: boolean;
+    isRareOrMythic?: boolean;
+    reason?: string;
+  };
+  onClaimVariantZoneReward?: (zoneId: BarnZoneId) => {
+    ok: boolean;
+    coins?: number;
+    gems?: number;
+    reason?: string;
+  };
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -710,10 +770,21 @@ const BarnBackdropSVG: React.FC<{ zoneId: BarnZoneId }> = ({ zoneId }) => {
           {[{ x: 340, y: 520 }, { x: 760, y: 490 }, { x: 540, y: 610 }, { x: 930, y: 590 }].map((p, i) => (
             <path key={i} d={`M${p.x} ${p.y} l18 -6 M${p.x + 6} ${p.y + 4} l16 2 M${p.x - 4} ${p.y + 2} l14 -9`} stroke="#e8bd4c" strokeWidth="3.2" strokeLinecap="round" opacity="0.65" />
           ))}
+          {/* Extra grass tufts around coop & trough */}
+          {[{ x: 112, y: 416 }, { x: 432, y: 408 }, { x: 650, y: 418 }, { x: 840, y: 422 }, { x: 256, y: 575 }, { x: 1052, y: 550 }].map((g, i) => (
+            <path
+              key={`pg-${i}`}
+              d={`M${g.x - 8} ${g.y} Q${g.x - 10} ${g.y - 12} ${g.x - 14} ${g.y - 16} M${g.x} ${g.y} Q${g.x} ${g.y - 14} ${g.x + 1} ${g.y - 19} M${g.x + 8} ${g.y} Q${g.x + 11} ${g.y - 11} ${g.x + 15} ${g.y - 15}`}
+              stroke="#3f8f2d"
+              strokeWidth="3"
+              strokeLinecap="round"
+              fill="none"
+            />
+          ))}
         </>
       )}
 
-      {/* === ZONE 2: RABBIT MEADOW (Bunny Hutch & Carrot Basket) === */}
+      {/* === ZONE 2: RABBIT MEADOW (Bunny Hutch, Carrot Patch & White Daisies) === */}
       {zoneId === 'rabbit' && (
         <>
           <g transform="translate(150, 212)">
@@ -723,6 +794,42 @@ const BarnBackdropSVG: React.FC<{ zoneId: BarnZoneId }> = ({ zoneId }) => {
             <polygon points="4,94 130,10 256,94" fill="#f698a9" stroke="#c96b7e" strokeWidth="2.4" strokeLinejoin="round" />
             <ellipse cx="130" cy="62" rx="16" ry="16" fill="#fff2f5" stroke="#c96b7e" strokeWidth="2" />
           </g>
+          {/* Small Carrot Patch */}
+          <g transform="translate(52, 468)">
+            <ellipse cx="96" cy="52" rx="102" ry="24" fill="#8b5e36" stroke="#694222" strokeWidth="2.4" />
+            <ellipse cx="96" cy="48" rx="90" ry="16" fill="#a27144" opacity="0.7" />
+            {[
+              { x: 44, y: 46 },
+              { x: 82, y: 40 },
+              { x: 120, y: 44 },
+              { x: 152, y: 50 },
+              { x: 64, y: 58 },
+              { x: 108, y: 60 },
+            ].map((c, idx) => (
+              <g key={`car-${idx}`} transform={`translate(${c.x}, ${c.y})`}>
+                <ellipse cx="0" cy="0" rx="9" ry="7" fill="#fb8a36" stroke="#c9631d" strokeWidth="1.4" />
+                <path d="M-2 -5 Q-6 -16 -10 -18 M0 -6 Q1 -18 2 -20 M3 -5 Q8 -15 11 -16" stroke="#3aa841" strokeWidth="2.8" strokeLinecap="round" fill="none" />
+              </g>
+            ))}
+          </g>
+          {/* White Daisy Tufts along the white picket fence */}
+          {[95, 215, 455, 580, 715, 845, 985, 1110].map((dx, i) => (
+            <g key={`daisy-${i}`} transform={`translate(${dx}, ${404 + (i % 2) * 5})`}>
+              <path d="M-8 0 Q-9 -9 -12 -12 M0 0 Q0 -11 0 -14 M8 0 Q9 -9 12 -12" stroke="#429e38" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+              {[
+                { cx: -6, cy: -10 },
+                { cx: 5, cy: -12 },
+              ].map((bl, bi) => (
+                <g key={bi} transform={`translate(${bl.cx}, ${bl.cy})`}>
+                  <circle cx="0" cy="-4.5" r="2.8" fill="#ffffff" />
+                  <circle cx="4.5" cy="0" r="2.8" fill="#ffffff" />
+                  <circle cx="0" cy="4.5" r="2.8" fill="#ffffff" />
+                  <circle cx="-4.5" cy="0" r="2.8" fill="#ffffff" />
+                  <circle cx="0" cy="0" r="2.6" fill="#ffcf3a" />
+                </g>
+              ))}
+            </g>
+          ))}
           {/* Overflowing Carrot Basket */}
           <g transform="translate(920, 442)">
             <ellipse cx="64" cy="58" rx="68" ry="15" fill="rgba(40,70,22,0.2)" />
@@ -756,12 +863,34 @@ const BarnBackdropSVG: React.FC<{ zoneId: BarnZoneId }> = ({ zoneId }) => {
             <polygon points="8,14 132,14 142,46 0,46" fill="url(#woodDark)" stroke="#693e1d" strokeWidth="2" strokeLinejoin="round" />
             <ellipse cx="70" cy="16" rx="60" ry="12" fill="#e6ba73" stroke="#a67c37" strokeWidth="1.6" />
           </g>
+          {/* Grass patches around mud puddle & fence */}
+          {[{ x: 320, y: 545 }, { x: 870, y: 585 }, { x: 465, y: 460 }, { x: 745, y: 462 }, { x: 138, y: 515 }, { x: 1068, y: 575 }].map((g, i) => (
+            <path
+              key={`pgg-${i}`}
+              d={`M${g.x - 9} ${g.y} Q${g.x - 11} ${g.y - 12} ${g.x - 16} ${g.y - 17} M${g.x} ${g.y} Q${g.x} ${g.y - 15} ${g.x} ${g.y - 20} M${g.x + 9} ${g.y} Q${g.x + 12} ${g.y - 12} ${g.x + 16} ${g.y - 16}`}
+              stroke="#3b8229"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+              fill="none"
+            />
+          ))}
         </>
       )}
 
-      {/* === ZONE 4: LIVESTOCK PASTURE (Red-Amber Barn, Hay Bales, Water Trough) === */}
+      {/* === ZONE 4: LIVESTOCK PASTURE (Shady Tree, Red-Amber Barn, Hay Bales, Water Trough) === */}
       {zoneId === 'livestock' && (
         <>
+          {/* Shady Green Tree behind pasture */}
+          <g transform="translate(625, 118)">
+            <ellipse cx="18" cy="248" rx="95" ry="20" fill="rgba(35,58,16,0.22)" />
+            <path d="M4 248 Q6 178 -4 128 L38 128 Q30 178 36 248 Z" fill="#8b5a2e" stroke="#643e1d" strokeWidth="2.4" />
+            <circle cx="-38" cy="106" r="54" fill="#469b3a" />
+            <circle cx="68" cy="104" r="52" fill="#469b3a" />
+            <circle cx="16" cy="58" r="64" fill="#52ad42" />
+            <circle cx="-18" cy="84" r="50" fill="#5cb849" />
+            <circle cx="48" cy="82" r="46" fill="#5cb849" />
+            <ellipse cx="8" cy="36" rx="34" ry="18" fill="#8ae065" opacity="0.5" />
+          </g>
           <g transform="translate(145, 168)">
             <ellipse cx="152" cy="212" rx="164" ry="26" fill="rgba(40,60,18,0.24)" />
             <rect x="26" y="82" width="252" height="130" rx="10" fill="#d96752" stroke="#993b2a" strokeWidth="2.6" />
@@ -812,16 +941,18 @@ const BarnBackdropSVG: React.FC<{ zoneId: BarnZoneId }> = ({ zoneId }) => {
 };
 
 const PASTURE_SLOTS = [
-  { left: '20%', top: '61%', roam: 'animate-zone-roam-a', flip: false },
-  { left: '42%', top: '70%', roam: 'animate-zone-roam-b', flip: true },
-  { left: '62%', top: '60%', roam: 'animate-zone-roam-a', flip: false },
-  { left: '80%', top: '69%', roam: 'animate-zone-roam-b', flip: true },
-  { left: '28%', top: '78%', roam: 'animate-zone-roam-a', flip: false },
-  { left: '68%', top: '79%', roam: 'animate-zone-roam-b', flip: true },
-  { left: '48%', top: '56%', roam: 'animate-zone-roam-a', flip: false },
-  { left: '84%', top: '58%', roam: 'animate-zone-roam-b', flip: true },
-  { left: '14%', top: '74%', roam: 'animate-zone-roam-a', flip: false },
-  { left: '54%', top: '81%', roam: 'animate-zone-roam-b', flip: true },
+  { left: '16%', top: '57%', roam: 'animate-zone-roam-a', flip: false },
+  { left: '37%', top: '55%', roam: 'animate-zone-roam-b', flip: true },
+  { left: '59%', top: '56%', roam: 'animate-zone-roam-a', flip: false },
+  { left: '80%', top: '57%', roam: 'animate-zone-roam-b', flip: true },
+  { left: '24%', top: '67%', roam: 'animate-zone-roam-b', flip: true },
+  { left: '47%', top: '66%', roam: 'animate-zone-roam-a', flip: false },
+  { left: '69%', top: '67%', roam: 'animate-zone-roam-b', flip: true },
+  { left: '87%', top: '69%', roam: 'animate-zone-roam-a', flip: false },
+  { left: '14%', top: '76%', roam: 'animate-zone-roam-a', flip: false },
+  { left: '35%', top: '78%', roam: 'animate-zone-roam-b', flip: true },
+  { left: '57%', top: '79%', roam: 'animate-zone-roam-a', flip: false },
+  { left: '78%', top: '78%', roam: 'animate-zone-roam-b', flip: true },
 ];
 
 const AnimalVisual: React.FC<{
@@ -872,6 +1003,21 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
   onBuyAnimal,
   onSellAnimal,
   onBuyFeed,
+  barnLevels,
+  onUpgradeBarn,
+  onPetAnimal,
+  breedingJobs = [],
+  barnMesses = [],
+  unlockedAnimalVariants = [],
+  claimedVariantZoneRewards = [],
+  friends = [],
+  friendFarms = {},
+  getRemainingBreeds,
+  onEnsureBarnMesses,
+  onCleanBarnMess,
+  onStartBreeding,
+  onClaimBreedingJob,
+  onClaimVariantZoneReward,
   onShowToast,
   onClose,
 }) => {
@@ -880,13 +1026,56 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
   const [confirmSellId, setConfirmSellId] = useState<string | null>(null);
   const [showBuyDrawer, setShowBuyDrawer] = useState(false);
   const [showFeedShop, setShowFeedShop] = useState(false);
+  const [showBreedModal, setShowBreedModal] = useState(false);
+  const [breedMode, setBreedMode] = useState<'home' | 'friend'>('home');
+  const [breedParentA, setBreedParentA] = useState<string>('');
+  const [breedParentB, setBreedParentB] = useState<string>('');
+  const [breedFriendUid, setBreedFriendUid] = useState<string>('');
+  const [breedFriendAnimalId, setBreedFriendAnimalId] = useState<string>('');
+  const [showCodexModal, setShowCodexModal] = useState(false);
   const [focusFeedId, setFocusFeedId] = useState<FeedTypeId | null>(null);
   const [cleanSparkles, setCleanSparkles] = useState<Array<{ id: number; left: string; top: string }>>([]);
+  const [flyingIcons, setFlyingIcons] = useState<Array<{ id: number; left: string; top: string; icon: string }>>([]);
 
-  const hasCountingAnimals = animals.some(a => a.fed && !a.readyToCollect);
+  const ensureMessRef = React.useRef(onEnsureBarnMesses);
+  ensureMessRef.current = onEnsureBarnMesses;
+  useEffect(() => {
+    ensureMessRef.current?.(activeZone);
+  }, [activeZone]);
+
+  const hasCountingAnimals =
+    animals.some(
+      a => (a.fed && !a.readyToCollect) || Boolean(a.pettedAt && a.pettedAt + 2 * 3600 * 1000 > Date.now())
+    ) || breedingJobs.length > 0;
   const now = useSharedClock(hasCountingAnimals);
   const zoneCfg = BARN_ZONES_CONFIG.find(z => z.id === activeZone) ?? BARN_ZONES_CONFIG[0];
   const zoneAnimals = animals.filter(a => getBarnZoneForAnimal(a.animalId) === activeZone);
+  const zoneBreedJobs = breedingJobs.filter(j => j.zoneId === activeZone);
+  const zoneMesses = barnMesses.filter(m => m.zoneId === activeZone);
+  const breedsRemainingToday = getRemainingBreeds ? getRemainingBreeds(activeZone) : 2;
+  const unlockedSet = new Set(unlockedAnimalVariants);
+  const zoneVariants = getAnimalVariantsForZone(activeZone);
+  const zoneUnlockedCount = zoneVariants.filter(v => unlockedSet.has(v.id)).length;
+  const zoneLevel = Math.min(3, Math.max(1, Math.floor(barnLevels?.[activeZone] ?? 1)));
+  const zoneCap = getBarnCapacityForLevel(zoneLevel);
+  const nextBarnTier = BARN_CAPACITY_TIERS.find(t => t.level === zoneLevel + 1) ?? null;
+  const isZoneFull = zoneAnimals.length >= zoneCap;
+
+  // Backward compatibility: NEVER delete legacy extra animals — display max 12 prioritized
+  const MAX_DISPLAY = 12;
+  const sortedZoneAnimals = [...zoneAnimals].sort((a, b) => {
+    const score = (x: FarmAnimal) => {
+      if (x.readyToCollect) return 3;
+      const req = getAnimalAdultFeedsRequired(x.animalId);
+      const gf = Math.max(x.harvestCount ?? 0, x.growthFeedCount ?? (x.growthStage === 'adult' ? req : 0));
+      if (x.growthStage === 'adult' || gf >= req) return 2;
+      return 1;
+    };
+    return score(b) - score(a);
+  });
+  const displayedAnimals = sortedZoneAnimals.slice(0, MAX_DISPLAY);
+  const hiddenAnimalCount = Math.max(0, zoneAnimals.length - displayedAnimals.length);
+
   const zoneFeedCfg = FEEDS_CONFIG.find(f => f.id === zoneCfg.feedId) ?? FEEDS_CONFIG[0];
   const zoneFeedStock = feedInventory[zoneCfg.feedId] ?? 0;
 
@@ -897,6 +1086,14 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
   const selectedFeedId = selectedAnimal ? getRequiredFeedForAnimal(selectedAnimal.animalId) : zoneCfg.feedId;
   const selectedFeedCfg = FEEDS_CONFIG.find(f => f.id === selectedFeedId) ?? zoneFeedCfg;
   const selectedFeedStock = feedInventory[selectedFeedId] ?? 0;
+
+  const spawnFlyingIcon = (left: string, top: string, icon: string) => {
+    const id = Date.now() + Math.random();
+    setFlyingIcons(prev => [...prev.slice(-10), { id, left, top, icon }]);
+    window.setTimeout(() => {
+      setFlyingIcons(prev => prev.filter(f => f.id !== id));
+    }, 950);
+  };
 
   const openQuickFeedShop = (feedId: FeedTypeId) => {
     setFocusFeedId(feedId);
@@ -957,13 +1154,17 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
     const retiredNames: string[] = [];
     zoneAnimals.forEach(a => {
       if (a.readyToCollect) {
+        const dispIdx = displayedAnimals.findIndex(d => d.id === a.id);
         const res = onCollectAnimal(a.id);
         if (res) {
           count += 1;
           xp += res.xp;
+          if (dispIdx >= 0) {
+            const slot = PASTURE_SLOTS[dispIdx % PASTURE_SLOTS.length];
+            spawnFlyingIcon(slot.left, slot.top, res.icon);
+          }
           if (res.retired) {
             retiredNames.push(res.animalName);
-            if (selectedId === a.id) setSelectedId(null);
           }
         }
       }
@@ -974,7 +1175,7 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
       triggerSparkles();
       if (retiredNames.length > 0) {
         onShowToast(
-          `Thu hoạch ${count} sản phẩm (+${xp} XP). ${retiredNames.join(', ')} đã hết hạn thu hoạch và rời chuồng! Hãy mua con mới nhé.`,
+          `Thu hoạch ${count} sản phẩm (+${xp} XP). ${retiredNames.join(', ')} đã hoàn thành phụ phẩm — sẵn sàng Xuất chuồng nhận Vàng + Thịt!`,
           'info'
         );
       } else {
@@ -1005,12 +1206,13 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
           </div>
         )}
 
-        {/* Roaming Animals inside the active barn */}
-        {zoneAnimals.map((animal, idx) => {
+        {/* Roaming Animals inside the active barn (max 12 displayed, zIndex sorted by top) */}
+        {displayedAnimals.map((animal, idx) => {
           const cfg = ANIMALS_CONFIG.find(c => c.id === animal.animalId);
           if (!cfg) return null;
           const slot = PASTURE_SLOTS[idx % PASTURE_SLOTS.length];
           const isSelected = selectedId === animal.id;
+          const zIdx = Math.round(parseFloat(slot.top) * 10);
 
           return (
             <div
@@ -1019,7 +1221,7 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
               style={{
                 left: slot.left,
                 top: slot.top,
-                zIndex: Math.min(10, Math.max(1, Math.round((parseFloat(slot.top) - 50) / 3))),
+                zIndex: zIdx,
               }}
             >
               <button
@@ -1032,64 +1234,160 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                 style={{ animationDelay: `${-(idx * 1.4).toFixed(1)}s` }}
                 aria-label={animal.name}
               >
-                {/* Soft ground oval shadow */}
-                <div className="absolute bottom-1 left-1/2 -translate-x-1/2 w-24 h-6 rounded-full bg-[#2e4819]/28 blur-[3px]" />
-
-                {isSelected && (
-                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-28 h-8 rounded-full border-3 border-[#ffe675] bg-[#fff4a8]/28 shadow-[0_0_16px_rgba(255,232,120,0.9)]" />
-                )}
-
-                <AnimalVisual
-                  animalId={animal.animalId}
-                  imageUrl={cfg.imageUrl}
-                  flip={slot.flip}
-                  hungry={!animal.fed}
-                  className="w-28 h-24 sm:w-36 sm:h-32 overflow-visible drop-shadow-[0_6px_8px_rgba(32,52,18,0.22)] transition-transform group-hover:scale-105 animate-zone-bob"
-                  style={{ animationDelay: `${-(idx * 0.55).toFixed(2)}s` }}
-                />
-
-                {/* COMPACT Harvest Bubble: only small bobbing product icon so scene stays clean */}
-                {animal.readyToCollect ? (
-                  <div
-                    className="absolute -top-3 left-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-[#fffdf7] border-2 border-[#4ea64b] shadow-[0_3px_10px_rgba(0,0,0,0.22)] flex items-center justify-center animate-bounce"
-                    title={`Thu hoạch ${cfg.produceName}`}
-                  >
-                    <span className="text-lg leading-none">{cfg.produceIcon}</span>
-                  </div>
-                ) : !animal.fed ? (
-                  <div
-                    className="absolute -top-2 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-[#ffeff0] border-2 border-[#df6468] shadow flex items-center justify-center"
-                    title="Đang đói bụng"
-                  >
-                    <span className="text-xs leading-none">🍽️</span>
-                  </div>
-                ) : null}
-
-                {/* Compact Durability Label (always visible when <= 2 harvests left, or on hover/selected) */}
                 {(() => {
                   const maxH = animal.maxHarvests ?? getAnimalMaxHarvests(animal.animalId);
                   const usedH = animal.harvestCount ?? 0;
+                  const adultReq = getAnimalAdultFeedsRequired(animal.animalId);
+                  const growthFeeds = Math.max(usedH, animal.growthFeedCount ?? (animal.growthStage === 'adult' ? adultReq : 0));
+                  const isAdult = animal.growthStage === 'adult' || growthFeeds >= adultReq;
+                  const growthPct = Math.min(100, Math.round((growthFeeds / Math.max(1, adultReq)) * 100));
                   const leftH = Math.max(0, maxH - usedH);
-                  const tone =
-                    leftH <= 1
-                      ? 'bg-rose-600/95 text-white border-rose-200'
-                      : leftH <= 2
-                      ? 'bg-amber-500/95 text-white border-amber-200'
-                      : 'bg-[#fffaf0]/92 text-[#5b3416] border-[#c49a64]';
-                  const visClass =
-                    isSelected || leftH <= 2 ? 'opacity-100' : 'opacity-0 group-hover:opacity-100';
+                  const scaleClass = isAdult ? 'scale-100' : 'scale-[0.78]';
+                  const variant = getAnimalVariant(animal.variantId);
+                  const variantRarity = animal.variantRarity ?? variant?.rarity ?? 'common';
+                  const vMeta = getAnimalVariantRarityMeta(variantRarity);
+                  const filterStyle = variant?.cssFilter && variant.cssFilter !== 'none' ? variant.cssFilter : undefined;
+
                   return (
-                    <div
-                      className={`pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded-full border text-[9px] font-black tabular-nums shadow-sm transition-opacity ${tone} ${visClass}`}
-                    >
-                      {usedH}/{maxH} lượt
-                    </div>
+                    <>
+                      {/* Crisp soft ground shadow under feet */}
+                      <div className="absolute bottom-1 left-1/2 -translate-x-1/2 w-24 h-6 rounded-full bg-[#183010]/38 blur-[3px]" />
+
+                      {/* Subtle golden/mythic aura for adult or rare animals */}
+                      {(isAdult || variantRarity === 'rare' || variantRarity === 'mythic') && (
+                        <div
+                          className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-24 h-7 rounded-full blur-[5px] pointer-events-none"
+                          style={{
+                            backgroundColor:
+                              variant?.glowColor ?? 'rgba(252, 211, 77, 0.28)',
+                          }}
+                        />
+                      )}
+
+                      {isSelected && (
+                        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-28 h-8 rounded-full border-3 border-[#ffe675] bg-[#fff4a8]/28 shadow-[0_0_16px_rgba(255,232,120,0.9)]" />
+                      )}
+
+                      <AnimalVisual
+                        animalId={animal.animalId}
+                        imageUrl={cfg.imageUrl}
+                        flip={slot.flip}
+                        hungry={!animal.fed && leftH > 0}
+                        className={`w-28 h-24 sm:w-32 sm:h-28 overflow-visible drop-shadow-[0_6px_8px_rgba(24,48,16,0.28)] transition-transform group-hover:scale-105 animate-zone-bob origin-bottom ${scaleClass}`}
+                        style={{
+                          animationDelay: `${-(idx * 0.55).toFixed(2)}s`,
+                          filter: filterStyle,
+                        }}
+                      />
+
+                      {/* Tiny crown badge for Rare / Mythic variants */}
+                      {vMeta.showCrown && (
+                        <span
+                          className="pointer-events-none absolute -top-2 left-1 text-sm drop-shadow-[0_2px_2px_rgba(0,0,0,0.4)]"
+                          title={animal.variantName || vMeta.label}
+                        >
+                          👑
+                        </span>
+                      )}
+
+                      {/* Tiny star indicator for adults (no bulky text pills!) */}
+                      {isAdult && (
+                        <span
+                          className="pointer-events-none absolute bottom-1 right-1 text-[11px] leading-none text-amber-300 drop-shadow-[0_1px_2px_rgba(120,53,15,0.95)]"
+                          title="Trưởng thành"
+                        >
+                          ✦
+                        </span>
+                      )}
+
+                      {/* Ultra-thin mini progress bar under baby animals */}
+                      {!isAdult && (
+                        <div
+                          className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 w-11 h-1 rounded-full bg-black/25 overflow-hidden"
+                          title={`Con non ${growthPct}%`}
+                        >
+                          <div
+                            className="h-full bg-sky-300 rounded-full"
+                            style={{ width: `${growthPct}%` }}
+                          />
+                        </div>
+                      )}
+
+                      {/* Compact corner product / status bubble (never covers face) */}
+                      {animal.readyToCollect ? (
+                        <div
+                          className="absolute -top-2 -right-1 w-7 h-7 rounded-full bg-[#fffdf7] border-2 border-[#4ea64b] shadow-[0_3px_8px_rgba(0,0,0,0.24)] flex items-center justify-center animate-bounce"
+                          title={`Thu hoạch ${cfg.produceName}`}
+                        >
+                          <span className="text-sm leading-none">{cfg.produceIcon}</span>
+                        </div>
+                      ) : leftH === 0 ? (
+                        <div
+                          className="absolute -top-2 -right-1 w-7 h-7 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 border-2 border-white shadow-md flex items-center justify-center animate-bounce"
+                          title="Sẵn sàng Xuất chuồng"
+                        >
+                          <span className="text-xs leading-none">🚚</span>
+                        </div>
+                      ) : !animal.fed ? (
+                        <div
+                          className="absolute -top-1.5 -right-0.5 w-6 h-6 rounded-full bg-[#ffeff0] border-2 border-[#df6468] shadow flex items-center justify-center"
+                          title="Đang đói bụng"
+                        >
+                          <span className="text-[10px] leading-none">🍽️</span>
+                        </div>
+                      ) : null}
+                    </>
                   );
                 })()}
               </button>
             </div>
           );
         })}
+
+        {/* Flying Harvest Icons */}
+        {flyingIcons.map(fi => (
+          <div
+            key={fi.id}
+            className="animate-barn-fly absolute text-2xl pointer-events-none z-[50] -translate-x-1/2 -translate-y-1/2"
+            style={{ left: fi.left, top: fi.top }}
+          >
+            {fi.icon}
+          </div>
+        ))}
+
+        {/* Interactive Barn Messes (mud puddles & crawling bugs) */}
+        {zoneMesses.map(mess => (
+          <button
+            key={mess.id}
+            type="button"
+            onClick={() => {
+              const res = onCleanBarnMess?.(mess.id);
+              if (res?.ok) {
+                soundService.playCoin();
+                spawnFlyingIcon(`${mess.x}%`, `${mess.y}%`, mess.kind === 'bug' ? '✨' : '🫧');
+                onShowToast(
+                  mess.kind === 'bug'
+                    ? `Đã bắt bọ sạch sẽ! +${res.xp ?? 7} XP`
+                    : `Đã dọn sạch vũng bẩn! +${res.xp ?? 7} XP`,
+                  'success'
+                );
+              }
+            }}
+            className="absolute -translate-x-1/2 -translate-y-1/2 z-[620] cursor-pointer hover:scale-125 active:scale-95 transition-transform"
+            style={{ left: `${mess.x}%`, top: `${mess.y}%` }}
+            title={mess.kind === 'bug' ? 'Bấm để bắt bọ (+XP)' : 'Bấm để dọn bẩn (+XP)'}
+          >
+            <div
+              className={`w-9 h-9 rounded-full flex items-center justify-center shadow-md border-2 ${
+                mess.kind === 'bug'
+                  ? 'bg-lime-100/95 border-emerald-600 animate-bounce'
+                  : 'bg-amber-900/75 border-amber-950'
+              }`}
+            >
+              <span className="text-lg leading-none">{mess.kind === 'bug' ? '🐞' : '💩'}</span>
+            </div>
+          </button>
+        ))}
 
         {/* Sparkle Feedback */}
         {cleanSparkles.map(s => (
@@ -1162,6 +1460,98 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
               );
             })}
           </div>
+
+          {/* Capacity + Upgrade + Overflow indicator */}
+          <div className="pointer-events-auto flex items-center justify-center gap-1.5 flex-wrap">
+            <div className="bg-[#fffaf0]/92 border-2 border-[#b78a58] rounded-xl px-2.5 py-1 text-[11px] font-extrabold text-[#5c3618] shadow-sm flex items-center gap-1.5 tabular-nums">
+              <span>Lv.{zoneLevel}</span>
+              <span className="opacity-40">·</span>
+              <span className={zoneAnimals.length >= zoneCap ? 'text-rose-700' : ''}>
+                {zoneAnimals.length}/{zoneCap} con
+              </span>
+            </div>
+
+            {hiddenAnimalCount > 0 && (
+              <div className="bg-amber-100/95 border border-amber-500 text-amber-950 rounded-xl px-2.5 py-1 text-[10.5px] font-black shadow-sm tabular-nums">
+                Đang hiện {displayedAnimals.length}/{zoneAnimals.length}
+              </div>
+            )}
+
+            {nextBarnTier && onUpgradeBarn && (
+              <button
+                type="button"
+                onClick={() => {
+                  const res = onUpgradeBarn(activeZone);
+                  if (res.ok) {
+                    soundService.playLevelUp();
+                    triggerSparkles();
+                    onShowToast(
+                      `Đã nâng cấp ${zoneCfg.label} lên Lv.${res.newLevel} (tối đa ${res.newCapacity} con)!`,
+                      'success'
+                    );
+                  } else {
+                    onShowToast(res.reason ?? 'Chưa đủ vàng để nâng cấp chuồng!', 'error');
+                  }
+                }}
+                className="bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-105 text-white border border-emerald-800 shadow-[0_2px_0_#065f46] active:translate-y-0.5 rounded-xl px-2.5 py-1 text-[11px] font-black flex items-center gap-1 transition cursor-pointer tabular-nums"
+              >
+                <ArrowUpCircle size={13} />
+                Nâng cấp → {nextBarnTier.capacity} con ({nextBarnTier.upgradeCoins.toLocaleString()}🪙)
+              </button>
+            )}
+
+            {zoneMesses.length > 0 && (
+              <div className="bg-rose-100/95 border border-rose-400 text-rose-800 rounded-xl px-2 py-1 text-[10.5px] font-black shadow-sm">
+                ⚠️ Có {zoneMesses.length} bẩn/bọ (-15% tốc độ)
+              </div>
+            )}
+          </div>
+
+          {/* Active Breeding Nest Banner */}
+          {zoneBreedJobs.length > 0 && (
+            <div className="pointer-events-auto flex items-center justify-center gap-2 flex-wrap">
+              {zoneBreedJobs.map(job => {
+                const remainSec = Math.max(0, Math.ceil((job.finishAt - now) / 1000));
+                const ready = remainSec <= 0;
+                const mm = Math.floor(remainSec / 60);
+                const ss = String(remainSec % 60).padStart(2, '0');
+                return (
+                  <button
+                    key={job.id}
+                    type="button"
+                    disabled={!ready}
+                    onClick={() => {
+                      const res = onClaimBreedingJob?.(job.id);
+                      if (res?.ok && res.animal) {
+                        soundService.playLevelUp();
+                        triggerSparkles();
+                        onShowToast(
+                          res.isRareOrMythic
+                            ? `🎉 Chúc mừng! Bé HIẾM ${res.animal.variantName} đã chào đời!`
+                            : `🐣 Bé ${res.animal.variantName} đã nở trong chuồng!`,
+                          'success'
+                        );
+                      } else if (res?.reason) {
+                        onShowToast(res.reason, 'error');
+                      }
+                    }}
+                    className={`rounded-xl px-3 py-1.5 text-[11px] font-black border-2 shadow-sm flex items-center gap-1.5 tabular-nums transition ${
+                      ready
+                        ? 'bg-gradient-to-r from-amber-300 to-pink-400 text-amber-950 border-amber-700 animate-bounce cursor-pointer'
+                        : 'bg-[#fffaf0]/95 text-[#6b4423] border-[#d3ae79]'
+                    }`}
+                  >
+                    <span>{ready ? '🐣' : '🥚'}</span>
+                    <span>
+                      {ready
+                        ? 'Bé mới sẵn sàng nở! Bấm nhận'
+                        : `Đang ấp giống · ${mm}:${ss}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Selected Animal Corner Card */}
@@ -1179,27 +1569,56 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
           const maxHarvests = selectedAnimal.maxHarvests ?? getAnimalMaxHarvests(selectedAnimal.animalId);
           const harvestCount = selectedAnimal.harvestCount ?? 0;
           const remainingHarvests = Math.max(0, maxHarvests - harvestCount);
-          const durabilityPct = Math.max(0, Math.min(100, (remainingHarvests / Math.max(1, maxHarvests)) * 100));
-          const durabilityBarColor =
-            remainingHarvests <= 1
-              ? 'bg-rose-500'
-              : remainingHarvests <= 2
-              ? 'bg-amber-500'
-              : 'bg-emerald-500';
-          const estSellPrice = calculateAnimalSellPrice(selectedCfg.buyPrice, harvestCount, maxHarvests);
+          const growthFeeds = Math.max(
+            harvestCount,
+            selectedAnimal.growthFeedCount ?? (selectedAnimal.growthStage === 'adult' ? getAnimalAdultFeedsRequired(selectedAnimal.animalId) : 0)
+          );
+          const payout = getAnimalMarketPayout(
+            selectedAnimal.animalId,
+            harvestCount,
+            growthFeeds,
+            selectedAnimal.variantId
+          );
+          const isAdult = payout.isAdult;
 
           return (
-            <div className="absolute top-28 right-3 sm:right-4 z-40 w-68 bg-[#fffaf0]/96 backdrop-blur border-2 border-[#a87846] rounded-3xl p-3.5 shadow-[0_12px_28px_rgba(45,28,12,0.28)] animate-fade-in">
+            <div className="absolute top-28 right-3 sm:right-4 z-40 w-72 bg-[#fffaf0]/96 backdrop-blur border-2 border-[#a87846] rounded-3xl p-3.5 shadow-[0_12px_28px_rgba(45,28,12,0.28)] animate-fade-in">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-3xl bg-[#fcf1d4] p-1.5 rounded-2xl border border-[#dfbe87] shrink-0">
                     {selectedCfg.icon}
                   </span>
                   <div className="min-w-0">
-                    <h4 className="font-extrabold text-[#5b3416] text-sm truncate">{selectedAnimal.name}</h4>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${badge.className}`}>
-                      {badge.label}
-                    </span>
+                    <h4 className="font-extrabold text-[#5b3416] text-sm truncate">
+                      {selectedAnimal.variantName || selectedAnimal.name}
+                    </h4>
+                    <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                      {(() => {
+                        const selVar = getAnimalVariant(selectedAnimal.variantId);
+                        const vMeta = selVar ? getAnimalVariantRarityMeta(selVar.rarity) : null;
+                        if (vMeta && selVar && selVar.rarity !== 'common') {
+                          return (
+                            <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border ${vMeta.badgeClass}`}>
+                              {vMeta.showCrown ? '👑 ' : ''}{vMeta.label} x{selVar.sellMultiplier}
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${badge.className}`}>
+                            {badge.label}
+                          </span>
+                        );
+                      })()}
+                      <span
+                        className={`text-[9px] font-black px-1.5 py-0.5 rounded border ${
+                          isAdult
+                            ? 'bg-amber-100 text-amber-900 border-amber-400'
+                            : 'bg-sky-100 text-sky-900 border-sky-300'
+                        }`}
+                      >
+                        {isAdult ? '✨ Trưởng thành' : '🐣 Con non'}
+                      </span>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -1210,120 +1629,178 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                 </button>
               </div>
 
-              <div className="mt-2.5 text-xs font-semibold text-[#6e4a2a]">
-                Sản phẩm: <span className="font-extrabold text-[#4d2c12]">{selectedCfg.produceIcon} {selectedCfg.produceName}</span> · +{selectedCfg.produceSellPrice} 🪙
+              <div className="mt-2 space-y-0.5 text-[11px] font-semibold text-[#6e4a2a]">
+                <div>
+                  Phụ phẩm: <span className="font-extrabold text-[#4d2c12]">{selectedCfg.produceIcon} {selectedCfg.produceName}</span> · +{selectedCfg.produceSellPrice} 🪙 ({harvestCount}/{maxHarvests})
+                </div>
+                <div>
+                  Xuất chuồng: <span className="font-extrabold text-emerald-700">{payout.meatIcon} {selectedCfg.meatQty ?? 2} {payout.meatName}</span> + Vàng + XP
+                </div>
               </div>
 
-              {/* Lifespan / Durability Meter */}
+              {/* Growth Stage Meter (Con non -> Trưởng thành) */}
               <div className="mt-2 bg-[#f8eed6] border border-[#dfc28d] rounded-xl px-2.5 py-1.5">
                 <div className="flex items-center justify-between text-[10.5px] font-extrabold text-[#6b4423] mb-1">
-                  <span>Độ bền: {harvestCount}/{maxHarvests} lượt</span>
-                  <span
-                    className={`tabular-nums ${
-                      remainingHarvests <= 1
-                        ? 'text-rose-600'
-                        : remainingHarvests <= 2
-                        ? 'text-amber-700'
-                        : 'text-emerald-700'
-                    }`}
-                  >
-                    Còn lại: {remainingHarvests} lượt
+                  <span>{isAdult ? 'Đã trưởng thành!' : `Lớn lên (${growthFeeds}/${payout.adultFeedsRequired} bữa ăn)`}</span>
+                  <span className={`tabular-nums ${isAdult ? 'text-emerald-700' : 'text-sky-700'}`}>
+                    {payout.growthPct}%
                   </span>
                 </div>
                 <div className="h-2 bg-[#e8d5b0] rounded-full overflow-hidden">
                   <div
-                    className={`h-full transition-all duration-500 ${durabilityBarColor}`}
-                    style={{ width: `${durabilityPct}%` }}
+                    className={`h-full transition-all duration-500 ${isAdult ? 'bg-gradient-to-r from-amber-400 to-emerald-500' : 'bg-sky-400'}`}
+                    style={{ width: `${payout.growthPct}%` }}
                   />
                 </div>
-                {remainingHarvests === 1 && (
-                  <p className="mt-1 text-[9.5px] font-bold text-rose-600">
-                    Lần thu hoạch tới sẽ là lần cuối trước khi rời chuồng!
+                {isAdult && remainingHarvests === 0 && (
+                  <p className="mt-1 text-[9.5px] font-black text-orange-700">
+                    Đã xong phụ phẩm — hãy Xuất chuồng để thu lời & nuôi lứa mới!
                   </p>
                 )}
               </div>
 
-              <div className="mt-2">
-                <div className="flex items-center justify-between text-[11px] font-extrabold text-[#6b4423] mb-1">
-                  <span className="flex items-center gap-1">
-                    {selectedAnimal.readyToCollect ? 'Sẵn sàng thu!' : selectedAnimal.fed ? <><Clock size={12} /> Đang sản xuất</> : 'Đang đói bụng'}
-                  </span>
-                  <span className="tabular-nums">{selectedAnimal.fed && !selectedAnimal.readyToCollect ? `${remainSec}s` : `${Math.round(pct)}%`}</span>
+              {remainingHarvests > 0 && (
+                <div className="mt-2">
+                  <div className="flex items-center justify-between text-[11px] font-extrabold text-[#6b4423] mb-1">
+                    <span className="flex items-center gap-1">
+                      {selectedAnimal.readyToCollect ? 'Sẵn sàng thu!' : selectedAnimal.fed ? <><Clock size={12} /> Đang tạo phụ phẩm</> : 'Đang đói bụng'}
+                    </span>
+                    <span className="tabular-nums">{selectedAnimal.fed && !selectedAnimal.readyToCollect ? `${remainSec}s` : `${Math.round(pct)}%`}</span>
+                  </div>
+                  <div className="h-2.5 bg-[#f2e4c7] rounded-full overflow-hidden border border-[#d6b680]">
+                    <div
+                      className={`progress-striped h-full transition-all duration-500 ${
+                        selectedAnimal.readyToCollect ? 'bg-[#56b54c]' : 'bg-[#f0a835]'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2.5 bg-[#f2e4c7] rounded-full overflow-hidden border border-[#d6b680]">
-                  <div
-                    className={`progress-striped h-full transition-all duration-500 ${
-                      selectedAnimal.readyToCollect ? 'bg-[#56b54c]' : 'bg-[#f0a835]'
-                    }`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
+              )}
 
-              <div className="mt-3">
-                {!selectedAnimal.fed ? (
-                  selectedFeedStock > 0 ? (
+              <div className="mt-3 space-y-2">
+                {remainingHarvests > 0 && (
+                  !selectedAnimal.fed ? (
+                    selectedFeedStock > 0 ? (
+                      <button
+                        onClick={() => {
+                          if (onFeedAnimal(selectedAnimal.id)) {
+                            soundService.playPlant();
+                            onShowToast(`Đã cho ${selectedAnimal.name} ăn ${selectedFeedCfg.shortName}!`, 'success');
+                          }
+                        }}
+                        className="w-full bg-gradient-to-b from-[#ffa94d] to-[#e47924] text-white font-extrabold text-xs py-2 rounded-xl border border-[#ab5314] shadow-[0_3px_0_#9b4810] active:translate-y-0.5 flex items-center justify-center gap-1.5"
+                      >
+                        <Utensils size={14} /> Cho ăn ({selectedFeedCfg.icon} còn {selectedFeedStock})
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => openQuickFeedShop(selectedFeedId)}
+                        className="w-full bg-gradient-to-b from-[#ff7a7a] to-[#df4343] text-white font-extrabold text-xs py-2 rounded-xl border border-[#a82626] shadow-[0_3px_0_#922020] active:translate-y-0.5 flex items-center justify-center gap-1.5"
+                      >
+                        <AlertCircle size={14} /> Hết thức ăn! Mua ngay
+                      </button>
+                    )
+                  ) : selectedAnimal.readyToCollect ? (
                     <button
                       onClick={() => {
-                        if (onFeedAnimal(selectedAnimal.id)) {
-                          soundService.playPlant();
-                          onShowToast(`Đã cho ${selectedAnimal.name} ăn ${selectedFeedCfg.shortName}!`, 'success');
+                        const dispIdx = displayedAnimals.findIndex(d => d.id === selectedAnimal.id);
+                        const res = onCollectAnimal(selectedAnimal.id);
+                        if (res) {
+                          if (dispIdx >= 0) {
+                            const slot = PASTURE_SLOTS[dispIdx % PASTURE_SLOTS.length];
+                            spawnFlyingIcon(slot.left, slot.top, res.icon);
+                          }
+                          soundService.playCoin();
+                          soundService.playHarvest();
+                          triggerSparkles();
+                          if (res.retired) {
+                            onShowToast(
+                              `${res.animalName} đã hoàn thành phụ phẩm! Bấm Xuất chuồng để nhận Vàng + ${selectedCfg.meatName ?? 'Thịt'} + XP nhé.`,
+                              'info'
+                            );
+                          } else {
+                            onShowToast(
+                              `Thu hoạch ${res.count} ${res.produceName}! (+${res.xp} XP · Còn ${Math.max(0, res.maxHarvests - res.harvestCount)} lượt)`,
+                              'success'
+                            );
+                          }
                         }
                       }}
-                      className="w-full bg-gradient-to-b from-[#ffa94d] to-[#e47924] text-white font-extrabold text-xs py-2 rounded-xl border border-[#ab5314] shadow-[0_3px_0_#9b4810] active:translate-y-0.5 flex items-center justify-center gap-1.5"
+                      className="w-full bg-gradient-to-b from-[#63c158] to-[#439c3a] text-white font-extrabold text-xs py-2 rounded-xl border border-[#307428] shadow-[0_3px_0_#2b6824] active:translate-y-0.5 flex items-center justify-center gap-1.5"
                     >
-                      <Utensils size={14} /> Cho ăn ({selectedFeedCfg.icon} còn {selectedFeedStock})
+                      <Gift size={14} /> Thu hoạch (+{selectedCfg.xpReward} XP)
                     </button>
                   ) : (
-                    <button
-                      onClick={() => openQuickFeedShop(selectedFeedId)}
-                      className="w-full bg-gradient-to-b from-[#ff7a7a] to-[#df4343] text-white font-extrabold text-xs py-2 rounded-xl border border-[#a82626] shadow-[0_3px_0_#922020] active:translate-y-0.5 flex items-center justify-center gap-1.5"
-                    >
-                      <AlertCircle size={14} /> Hết thức ăn! Mua ngay
-                    </button>
+                    <div className="text-center text-xs font-bold text-[#8a5d32] bg-[#f7ebd0] py-1.5 rounded-xl">
+                      Đợi thêm {remainSec} giây...
+                    </div>
                   )
-                ) : selectedAnimal.readyToCollect ? (
-                  <button
-                    onClick={() => {
-                      const res = onCollectAnimal(selectedAnimal.id);
-                      if (res) {
-                        soundService.playCoin();
-                        soundService.playHarvest();
-                        triggerSparkles();
-                        if (res.retired) {
-                          setSelectedId(null);
+                )}
+
+                {onPetAnimal && (() => {
+                  const petCdRemainSec = selectedAnimal.pettedAt
+                    ? Math.max(0, Math.ceil((selectedAnimal.pettedAt + 2 * 3600 * 1000 - now) / 1000))
+                    : 0;
+                  const formatCd = (s: number) => {
+                    const h = Math.floor(s / 3600);
+                    const m = Math.floor((s % 3600) / 60);
+                    if (h > 0) return `${h}g${m}p`;
+                    if (m > 0) return `${m}p`;
+                    return `${s}s`;
+                  };
+                  const canPet = petCdRemainSec <= 0;
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canPet}
+                      onClick={() => {
+                        const res = onPetAnimal(selectedAnimal.id);
+                        if (res.ok) {
+                          soundService.playCoin();
+                          const dispIdx = displayedAnimals.findIndex(d => d.id === selectedAnimal.id);
+                          if (dispIdx >= 0) {
+                            const slot = PASTURE_SLOTS[dispIdx % PASTURE_SLOTS.length];
+                            spawnFlyingIcon(slot.left, slot.top, Math.random() > 0.5 ? '🫧' : '💖');
+                          }
                           onShowToast(
-                            `${res.animalName} đã hết hạn thu hoạch và rời chuồng! Hãy mua con mới nhé. (+${res.count} ${res.produceName}, +${res.xp} XP)`,
-                            'info'
-                          );
-                        } else {
-                          onShowToast(
-                            `Thu hoạch ${res.count} ${res.produceName}! (+${res.xp} XP · Còn ${Math.max(0, res.maxHarvests - res.harvestCount)} lượt)`,
+                            `Đã tắm & vuốt ve ${selectedAnimal.name}! +${res.xp ?? 10} XP${res.timeSavedSec ? ` · Giảm ${res.timeSavedSec}s chờ!` : ''}`,
                             'success'
                           );
+                        } else {
+                          onShowToast(res.reason ?? 'Bé mới được tắm/vuốt ve rồi!', 'info');
                         }
-                      }
-                    }}
-                    className="w-full bg-gradient-to-b from-[#63c158] to-[#439c3a] text-white font-extrabold text-xs py-2 rounded-xl border border-[#307428] shadow-[0_3px_0_#2b6824] active:translate-y-0.5 flex items-center justify-center gap-1.5"
-                  >
-                    <Gift size={14} /> Thu hoạch (+{selectedCfg.xpReward} XP)
-                  </button>
-                ) : (
-                  <div className="text-center text-xs font-bold text-[#8a5d32] bg-[#f7ebd0] py-1.5 rounded-xl">
-                    Đợi thêm {remainSec} giây...
-                  </div>
-                )}
+                      }}
+                      className={`w-full font-extrabold text-xs py-1.5 rounded-xl border transition flex items-center justify-center gap-1.5 ${
+                        canPet
+                          ? 'bg-gradient-to-b from-pink-400 to-rose-500 text-white border-rose-700 shadow-[0_2px_0_#9f1239] active:translate-y-0.5 cursor-pointer'
+                          : 'bg-pink-50 text-pink-400 border-pink-200 cursor-not-allowed'
+                      }`}
+                    >
+                      <Heart size={13} />
+                      {canPet ? 'Tắm / Vuốt ve (+10 XP)' : `Đã chăm (chờ ${formatCd(petCdRemainSec)})`}
+                    </button>
+                  );
+                })()}
 
                 {onSellAnimal && (
                   <button
                     type="button"
+                    disabled={!isAdult}
                     onClick={() => {
+                      if (!isAdult) return;
                       soundService.playClick();
                       setConfirmSellId(selectedAnimal.id);
                     }}
-                    className="mt-2 w-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold text-[11px] py-1.5 rounded-xl border border-rose-300 transition flex items-center justify-center gap-1"
+                    className={`w-full font-black text-xs py-2 rounded-xl border-2 transition flex items-center justify-center gap-1 ${
+                      isAdult
+                        ? 'bg-gradient-to-b from-amber-400 to-orange-500 hover:brightness-105 text-white border-orange-900 shadow-[0_3px_0_#7c2d12] cursor-pointer active:translate-y-0.5'
+                        : 'bg-stone-100 text-stone-400 border-stone-300 cursor-not-allowed text-[11px] py-1.5'
+                    }`}
                   >
-                    🏷️ Bán lại lỗ (+{estSellPrice.toLocaleString()} 🪙)
+                    {isAdult
+                      ? `🚚 Xuất chuồng (+${payout.marketCoins.toLocaleString()}🪙 + ${payout.meatQty} ${payout.meatIcon})`
+                      : `Chờ trưởng thành (${payout.growthPct}%) để xuất`}
                   </button>
                 )}
               </div>
@@ -1348,9 +1825,14 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                 </button>
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto p-3.5 grid grid-cols-1 gap-2.5">
+                {isZoneFull && (
+                  <div className="bg-amber-50 border border-amber-400 text-amber-900 rounded-2xl px-3 py-2 text-[11.5px] font-bold">
+                    Chuồng đã đầy ({zoneAnimals.length}/{zoneCap} con)! {nextBarnTier ? `Hãy nâng cấp chuồng lên Lv.${nextBarnTier.level} (${nextBarnTier.upgradeCoins.toLocaleString()}🪙) để mở thêm chỗ.` : 'Bạn có thể xuất chuồng con đã trưởng thành để nuôi lứa mới.'}
+                  </div>
+                )}
                 {zoneBuyableAnimals.map(cfg => {
                   const locked = playerLevel < cfg.requiredLevel;
-                  const canBuy = !locked && playerCoins >= cfg.buyPrice && Boolean(onBuyAnimal);
+                  const canBuy = !locked && !isZoneFull && playerCoins >= cfg.buyPrice && Boolean(onBuyAnimal);
                   const badge = RARITY_BADGES[cfg.rarity ?? 'common'];
                   return (
                     <div key={cfg.id} className="bg-white border border-[#e3cfa8] rounded-2xl p-2.5 flex items-center justify-between gap-2.5 shadow-sm">
@@ -1367,8 +1849,8 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                             <h5 className="font-extrabold text-xs text-[#5b3416] truncate">{cfg.name}</h5>
                             <span className={`text-[9px] font-bold px-1 rounded border ${badge.className}`}>{badge.label}</span>
                           </div>
-                          <p className="text-[10px] font-semibold text-[#7a5a3a] mt-0.5">
-                            {cfg.produceIcon} {cfg.produceName} · +{cfg.produceSellPrice} 🪙 · {cfg.productionTime}s · +{cfg.xpReward} XP · Tối đa {getAnimalMaxHarvests(cfg.id)} lượt
+                          <p className="text-[10px] font-semibold text-[#7a5a3a] mt-0.5 leading-snug">
+                            Phụ phẩm: {cfg.produceIcon} {cfg.produceName} (+{cfg.produceSellPrice}🪙) · Xuất chuồng: {cfg.meatIcon} {cfg.meatQty ?? 2} {cfg.meatName} + Vàng
                           </p>
                         </div>
                       </div>
@@ -1382,7 +1864,12 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                             triggerSparkles();
                             onShowToast(`Đã thả ${cfg.name} vào ${zoneCfg.label}!`, 'success');
                           } else {
-                            onShowToast('Không đủ vàng!', 'error');
+                            onShowToast(
+                              isZoneFull
+                                ? `Chuồng đã đầy (${zoneAnimals.length}/${zoneCap})!`
+                                : 'Không đủ vàng!',
+                              'error'
+                            );
                           }
                         }}
                         className={`shrink-0 text-[11px] font-extrabold px-3 py-2 rounded-xl border transition active:translate-y-0.5 ${
@@ -1391,7 +1878,7 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                             : 'bg-stone-100 text-stone-400 border-stone-300 cursor-not-allowed'
                         }`}
                       >
-                        {locked ? `Lv.${cfg.requiredLevel}` : `${cfg.buyPrice.toLocaleString()} 🪙`}
+                        {locked ? `Lv.${cfg.requiredLevel}` : isZoneFull ? 'Đã đầy' : `${cfg.buyPrice.toLocaleString()} 🪙`}
                       </button>
                     </div>
                   );
@@ -1401,16 +1888,24 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
           </div>
         )}
 
-        {/* Confirm Sell Animal Modal (z-[999]) */}
+        {/* Confirm Export / Sell Animal Modal (z-[999]) */}
         {confirmSellId && (() => {
           const target = animals.find(a => a.id === confirmSellId);
           const targetCfg = target ? ANIMALS_CONFIG.find(c => c.id === target.animalId) : null;
           if (!target || !targetCfg) return null;
-          const maxHarvests = target.maxHarvests ?? getAnimalMaxHarvests(target.animalId);
           const harvestCount = target.harvestCount ?? 0;
-          const remainingHarvests = Math.max(0, maxHarvests - harvestCount);
-          const refund = calculateAnimalSellPrice(targetCfg.buyPrice, harvestCount, maxHarvests);
-          const loss = Math.max(0, targetCfg.buyPrice - refund);
+          const growthFeeds = Math.max(
+            harvestCount,
+            target.growthFeedCount ?? (target.growthStage === 'adult' ? getAnimalAdultFeedsRequired(target.animalId) : 0)
+          );
+          const payout = getAnimalMarketPayout(
+            target.animalId,
+            harvestCount,
+            growthFeeds,
+            target.variantId
+          );
+          const isAdult = payout.isAdult;
+
           return (
             <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
               <div className="bg-[#fffaf0] border-2 border-[#a87846] rounded-3xl p-5 max-w-sm w-full shadow-2xl text-center animate-fade-in">
@@ -1421,33 +1916,47 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                     className="w-16 h-16 overflow-visible"
                   />
                 </div>
-                <h3 className="text-base font-black text-[#5b3416]">Bán {target.name}?</h3>
-                <p className="text-[11px] font-bold text-rose-700 mt-1">
-                  Bán lại vật nuôi luôn thấp hơn giá mua ban đầu.
+                <h3 className="text-base font-black text-[#5b3416]">
+                  {isAdult ? `Xuất chuồng ${target.name}?` : `Bán sớm ${target.name}?`}
+                </h3>
+                <p className={`text-[11.5px] font-bold mt-1 leading-snug ${isAdult ? 'text-[#6b4423]' : 'text-rose-700'}`}>
+                  {isAdult
+                    ? `Xuất chuồng ${target.name} để nhận ${payout.marketCoins.toLocaleString()} Vàng + ${payout.meatQty} ${payout.meatName}? Ô chuồng sẽ trống để nuôi lứa mới.`
+                    : `Bé chưa trưởng thành (${payout.growthPct}%). Bán sớm sẽ không nhận được thịt & bị lỗ vốn!`}
                 </p>
                 <div className="mt-3 bg-[#f7ecd2] border border-[#dfc28d] rounded-2xl p-3 space-y-1.5 text-xs text-left">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#7a5a3a]">Giá mua ban đầu:</span>
-                    <span className="font-extrabold text-[#5b3416] tabular-nums">{targetCfg.buyPrice.toLocaleString()} 🪙</span>
+                    <span className="font-semibold text-[#7a5a3a]">Vốn giống + cám ước tính:</span>
+                    <span className="font-extrabold text-[#5b3416] tabular-nums">{payout.totalCost.toLocaleString()} 🪙</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#7a5a3a]">Lượt thu hoạch còn lại:</span>
-                    <span className="font-extrabold text-amber-800 tabular-nums">{remainingHarvests}/{maxHarvests} lượt</span>
+                    <span className="font-semibold text-[#7a5a3a]">Vàng xuất chuồng:</span>
+                    <span className="font-black text-emerald-700 tabular-nums">+{payout.marketCoins.toLocaleString()} 🪙</span>
                   </div>
-                  <div className="flex items-center justify-between pt-1 border-t border-[#dfc28d]">
-                    <span className="font-bold text-emerald-800">Tiền nhận lại:</span>
-                    <span className="font-black text-emerald-700 tabular-nums">+{refund.toLocaleString()} 🪙</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-rose-700">Chênh lệch lỗ:</span>
-                    <span className="font-black text-rose-600 tabular-nums">-{loss.toLocaleString()} 🪙</span>
-                  </div>
+                  {isAdult && (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[#7a5a3a]">Nguyên liệu thịt nhận thêm:</span>
+                        <span className="font-black text-orange-700">
+                          {payout.meatIcon} +{payout.meatQty} {payout.meatName} (~{payout.meatValue.toLocaleString()} 🪙)
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[#7a5a3a]">XP thưởng:</span>
+                        <span className="font-black text-sky-700">+{payout.xpReward} XP</span>
+                      </div>
+                      <div className="flex items-center justify-between pt-1 border-t border-[#dfc28d]">
+                        <span className="font-bold text-emerald-800">Hiệu quả cả vòng đời:</span>
+                        <span className="font-black text-emerald-700 tabular-nums">x{payout.profitMultiplier} vốn</span>
+                      </div>
+                    </>
+                  )}
                 </div>
                 <div className="mt-4 flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => setConfirmSellId(null)}
-                    className="flex-1 py-2.5 rounded-xl border-2 border-stone-300 bg-white hover:bg-stone-50 text-stone-700 text-xs font-black transition"
+                    className="flex-1 py-2.5 rounded-xl border-2 border-stone-300 bg-white hover:bg-stone-50 text-stone-700 text-xs font-black transition cursor-pointer"
                   >
                     Giữ lại
                   </button>
@@ -1457,22 +1966,33 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                       const res = onSellAnimal?.(target.id);
                       if (res?.ok) {
                         soundService.playCoin();
+                        if (res.isAdult) soundService.playHarvest();
+                        triggerSparkles();
                         setSelectedId(null);
                         setConfirmSellId(null);
-                        const soldRefund = res.refund ?? refund;
-                        const soldLoss = res.loss ?? loss;
-                        onShowToast(
-                          `Đã bán ${res.name ?? target.name}: +${soldRefund.toLocaleString()} 🪙 (lỗ ${soldLoss.toLocaleString()} 🪙).`,
-                          'info'
-                        );
+                        if (res.isAdult) {
+                          onShowToast(
+                            `Đã xuất chuồng ${res.name ?? target.name}: +${(res.refund ?? payout.marketCoins).toLocaleString()} 🪙 + ${res.meatQty ?? payout.meatQty} ${res.meatName ?? payout.meatName} (+${res.xpReward ?? payout.xpReward} XP)!`,
+                            'success'
+                          );
+                        } else {
+                          onShowToast(
+                            `Đã bán sớm ${res.name ?? target.name}: +${(res.refund ?? payout.marketCoins).toLocaleString()} 🪙.`,
+                            'info'
+                          );
+                        }
                       } else {
                         setConfirmSellId(null);
-                        onShowToast(res?.reason ?? 'Không thể bán vật nuôi!', 'error');
+                        onShowToast(res?.reason ?? 'Không thể xuất chuồng!', 'error');
                       }
                     }}
-                    className="flex-1 py-2.5 rounded-xl border-2 border-rose-800 bg-gradient-to-b from-rose-500 to-rose-600 text-white text-xs font-black shadow-[0_3px_0_#881337] active:translate-y-0.5 transition"
+                    className={`flex-1 py-2.5 rounded-xl border-2 text-white text-xs font-black active:translate-y-0.5 transition cursor-pointer ${
+                      isAdult
+                        ? 'border-orange-900 bg-gradient-to-b from-amber-400 to-orange-500 shadow-[0_3px_0_#7c2d12]'
+                        : 'border-rose-800 bg-gradient-to-b from-rose-500 to-rose-600 shadow-[0_3px_0_#881337]'
+                    }`}
                   >
-                    Xác nhận bán
+                    {isAdult ? '🚚 Xuất chuồng' : 'Xác nhận bán'}
                   </button>
                 </div>
               </div>
@@ -1534,7 +2054,410 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
         >
           <Gift size={14} /> Thu hoạch ({readyCount})
         </button>
+
+        {onStartBreeding && (
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              const adults = zoneAnimals.filter(a => {
+                const req = getAnimalAdultFeedsRequired(a.animalId);
+                const gf = Math.max(a.harvestCount ?? 0, a.growthFeedCount ?? (a.growthStage === 'adult' ? req : 0));
+                return a.growthStage === 'adult' || gf >= req;
+              });
+              setBreedParentA(adults[0]?.id ?? '');
+              setBreedParentB(adults[1]?.id ?? '');
+              setBreedMode('home');
+              setShowBreedModal(true);
+            }}
+            className="bg-gradient-to-b from-pink-400 to-rose-500 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-rose-800 shadow-[0_2px_0_#9f1239] active:translate-y-0.5 flex items-center gap-1 transition"
+          >
+            💕 Lai giống ({breedsRemainingToday}/2)
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            soundService.playClick();
+            setShowCodexModal(true);
+          }}
+          className="bg-gradient-to-b from-violet-400 to-indigo-500 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-indigo-800 shadow-[0_2px_0_#312e81] active:translate-y-0.5 flex items-center gap-1 transition"
+        >
+          <BookOpen size={13} /> Sổ tay ({zoneUnlockedCount}/{zoneVariants.length})
+        </button>
       </div>
+
+      {/* Breeding Modal */}
+      {showBreedModal && (() => {
+        const breedCfg = BARN_BREED_CONFIG[activeZone];
+        const breedFeedCfg = FEEDS_CONFIG.find(f => f.id === breedCfg.feedId);
+        const breedFeedStock = feedInventory[breedCfg.feedId] ?? 0;
+        const myAdults = zoneAnimals.filter(a => {
+          const req = getAnimalAdultFeedsRequired(a.animalId);
+          const gf = Math.max(a.harvestCount ?? 0, a.growthFeedCount ?? (a.growthStage === 'adult' ? req : 0));
+          return a.growthStage === 'adult' || gf >= req;
+        });
+
+        const friendOptions = friends
+          .map(fr => {
+            const snap = friendFarms[fr.uid];
+            const adults = (snap?.animals ?? []).filter(a => {
+              if (getBarnZoneForAnimal(a.animalId) !== activeZone) return false;
+              const req = getAnimalAdultFeedsRequired(a.animalId);
+              const gf = Math.max(a.harvestCount ?? 0, a.growthFeedCount ?? (a.growthStage === 'adult' ? req : 0));
+              return a.growthStage === 'adult' || gf >= req;
+            });
+            return { friend: fr, adults };
+          })
+          .filter(x => x.adults.length > 0);
+
+        const activeFriendEntry = friendOptions.find(x => x.friend.uid === breedFriendUid) ?? friendOptions[0] ?? null;
+        const activeFriendAnimal =
+          activeFriendEntry?.adults.find(a => a.id === breedFriendAnimalId) ?? activeFriendEntry?.adults[0] ?? null;
+
+        const spaceLeft = zoneCap - (zoneAnimals.length + zoneBreedJobs.length);
+        const canBreedHome =
+          breedMode === 'home' &&
+          breedsRemainingToday > 0 &&
+          spaceLeft > 0 &&
+          Boolean(breedParentA && breedParentB && breedParentA !== breedParentB) &&
+          playerCoins >= breedCfg.feeCoins &&
+          breedFeedStock >= 1;
+        const canBreedFriend =
+          breedMode === 'friend' &&
+          breedsRemainingToday > 0 &&
+          spaceLeft > 0 &&
+          Boolean(breedParentA && activeFriendEntry && activeFriendAnimal) &&
+          playerCoins >= breedCfg.feeCoins &&
+          breedFeedStock >= 1;
+
+        return (
+          <div
+            className="fixed inset-0 z-[999] flex items-center justify-center bg-black/55 backdrop-blur-sm p-3 sm:p-4"
+            onClick={() => setShowBreedModal(false)}
+          >
+            <div
+              className="w-full max-w-md max-h-[86vh] bg-[#fffaf0] border-3 border-[#b57c4b] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-fade-in"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="shrink-0 bg-gradient-to-b from-pink-400 to-rose-500 px-4 py-3 flex items-center justify-between gap-2 text-white">
+                <div>
+                  <h3 className="font-black text-sm sm:text-base">
+                    💕 Lai giống · {zoneCfg.label}
+                  </h3>
+                  <p className="text-[10.5px] font-bold text-pink-100">
+                    Còn {breedsRemainingToday}/2 lượt hôm nay · Chỗ trống: {Math.max(0, spaceLeft)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBreedModal(false)}
+                  className="w-8 h-8 rounded-full bg-white/25 hover:bg-white/40 font-black text-sm"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
+                {/* 2 Breeding Modes */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBreedMode('home')}
+                    className={`py-2 rounded-xl text-xs font-black border-2 transition ${
+                      breedMode === 'home'
+                        ? 'bg-pink-100 text-rose-900 border-pink-500'
+                        : 'bg-white text-[#7a5a3a] border-[#e2c7a2]'
+                    }`}
+                  >
+                    🏠 Chuồng nhà
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBreedMode('friend')}
+                    className={`py-2 rounded-xl text-xs font-black border-2 transition ${
+                      breedMode === 'friend'
+                        ? 'bg-sky-100 text-sky-900 border-sky-500'
+                        : 'bg-white text-[#7a5a3a] border-[#e2c7a2]'
+                    }`}
+                  >
+                    🤝 Ghép ké bạn bè
+                  </button>
+                </div>
+
+                <div className="bg-amber-50 border border-amber-300 rounded-2xl p-2.5 text-[11px] font-bold text-[#6b4423] leading-snug">
+                  <div>
+                    Phí: <strong>{breedCfg.feeCoins} 🪙</strong> + <strong>1 {breedFeedCfg?.icon} {breedFeedCfg?.shortName}</strong> (còn {breedFeedStock}) · Đợi nở: <strong>{breedCfg.durationMinutes} phút</strong>
+                  </div>
+                  <div className="mt-0.5 text-[10.5px] text-amber-900">
+                    Tỉ lệ: Thường 70% · Khá 22% · <span className="text-amber-700">Hiếm 7%</span> · <span className="text-fuchsia-700">Thần Thoại 1%</span>
+                  </div>
+                </div>
+
+                {spaceLeft <= 0 && (
+                  <div className="bg-rose-50 border border-rose-300 text-rose-700 rounded-xl px-3 py-2 text-[11px] font-bold">
+                    Chuồng đã đầy! Hãy xuất chuồng bớt hoặc nâng cấp chuồng để có chỗ đón bé mới.
+                  </div>
+                )}
+
+                {myAdults.length === 0 ? (
+                  <div className="bg-stone-100 border border-stone-300 rounded-xl px-3 py-3 text-center text-xs font-bold text-stone-600">
+                    Bạn chưa có con vật <strong>Trưởng thành 100%</strong> nào trong {zoneCfg.label}. Hãy cho ăn để bé lớn nhé!
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <p className="text-[11px] font-black text-[#5b3416] mb-1">Bố / Mẹ #1 (chuồng nhà):</p>
+                      <select
+                        value={breedParentA}
+                        onChange={e => setBreedParentA(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border-2 border-[#d4b082] bg-white text-xs font-bold text-[#5b3416]"
+                      >
+                        {myAdults.map(a => (
+                          <option key={a.id} value={a.id}>
+                            {a.variantName || a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {breedMode === 'home' ? (
+                      <div>
+                        <p className="text-[11px] font-black text-[#5b3416] mb-1">Bố / Mẹ #2 (chuồng nhà):</p>
+                        {myAdults.length < 2 ? (
+                          <p className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                            Cần ít nhất 2 bé trưởng thành ở chuồng nhà, hoặc chuyển sang tab “Ghép ké bạn bè”!
+                          </p>
+                        ) : (
+                          <select
+                            value={breedParentB}
+                            onChange={e => setBreedParentB(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border-2 border-[#d4b082] bg-white text-xs font-bold text-[#5b3416]"
+                          >
+                            {myAdults.map(a => (
+                              <option key={a.id} value={a.id} disabled={a.id === breedParentA}>
+                                {a.variantName || a.name} {a.id === breedParentA ? '(đã chọn)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    ) : friendOptions.length === 0 ? (
+                      <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2.5 text-[11px] font-bold text-sky-900">
+                        Chưa tải được chuồng bạn bè có thú trưởng thành ở {zoneCfg.label}. Bạn có thể bấm “Ghé thăm” bạn bè trong lớp để đồng bộ chuồng rồi ghép ké nhé!
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div>
+                          <p className="text-[11px] font-black text-[#5b3416] mb-1">Chọn bạn bè:</p>
+                          <select
+                            value={activeFriendEntry?.friend.uid ?? ''}
+                            onChange={e => {
+                              setBreedFriendUid(e.target.value);
+                              setBreedFriendAnimalId('');
+                            }}
+                            className="w-full px-3 py-2 rounded-xl border-2 border-sky-300 bg-white text-xs font-bold text-[#5b3416]"
+                          >
+                            {friendOptions.map(x => (
+                              <option key={x.friend.uid} value={x.friend.uid}>
+                                {x.friend.name} ({x.adults.length} bé trưởng thành)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {activeFriendEntry && (
+                          <div>
+                            <p className="text-[11px] font-black text-[#5b3416] mb-1">Chọn bé của {activeFriendEntry.friend.name}:</p>
+                            <select
+                              value={activeFriendAnimal?.id ?? ''}
+                              onChange={e => setBreedFriendAnimalId(e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl border-2 border-sky-300 bg-white text-xs font-bold text-[#5b3416]"
+                            >
+                              {activeFriendEntry.adults.map(a => (
+                                <option key={a.id} value={a.id}>
+                                  {a.variantName || a.name}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="text-[10.5px] font-bold text-emerald-700 mt-1">
+                              * {activeFriendEntry.friend.name} không bị mất thú và nhận +50 🪙 cảm ơn!
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  disabled={breedMode === 'home' ? !canBreedHome : !canBreedFriend}
+                  onClick={() => {
+                    if (!onStartBreeding) return;
+                    const res =
+                      breedMode === 'home'
+                        ? onStartBreeding({
+                            zoneId: activeZone,
+                            parentAId: breedParentA,
+                            parentBId: breedParentB,
+                          })
+                        : activeFriendEntry && activeFriendAnimal
+                        ? onStartBreeding({
+                            zoneId: activeZone,
+                            parentAId: breedParentA,
+                            friendUid: activeFriendEntry.friend.uid,
+                            friendName: activeFriendEntry.friend.name,
+                            friendParentId: activeFriendAnimal.id,
+                            friendParentName: activeFriendAnimal.variantName || activeFriendAnimal.name,
+                            friendParentAnimalId: activeFriendAnimal.animalId,
+                            friendParentVariantId: activeFriendAnimal.variantId,
+                          })
+                        : { ok: false, reason: 'Thiếu thông tin ghép đôi!' };
+
+                    if (res.ok) {
+                      soundService.playLevelUp();
+                      triggerSparkles();
+                      setShowBreedModal(false);
+                      onShowToast(
+                        `Đã bắt đầu ấp giống lai (${breedCfg.durationMinutes} phút)!`,
+                        'success'
+                      );
+                    } else {
+                      onShowToast(res.reason ?? 'Không thể lai giống!', 'error');
+                    }
+                  }}
+                  className={`w-full py-2.5 rounded-2xl text-xs font-black border-2 transition ${
+                    (breedMode === 'home' ? canBreedHome : canBreedFriend)
+                      ? 'bg-gradient-to-b from-pink-400 to-rose-500 text-white border-rose-800 shadow-[0_3px_0_#9f1239] active:translate-y-0.5 cursor-pointer'
+                      : 'bg-stone-100 text-stone-400 border-stone-300 cursor-not-allowed'
+                  }`}
+                >
+                  🥚 Bắt đầu ấp giống ({breedCfg.feeCoins} 🪙 + 1 cám)
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Variant Collection Codex Modal ("Sổ tay") */}
+      {showCodexModal && (
+        <div
+          className="fixed inset-0 z-[999] flex items-center justify-center bg-black/55 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setShowCodexModal(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[86vh] bg-[#fffaf0] border-3 border-indigo-500 rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-fade-in"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="shrink-0 bg-gradient-to-b from-violet-500 to-indigo-600 px-4 py-3 flex items-center justify-between gap-2 text-white">
+              <div>
+                <h3 className="font-black text-sm sm:text-base">📖 Sổ Tay Biến Thể Giống Hiếm</h3>
+                <p className="text-[10.5px] font-bold text-indigo-100">
+                  Đã mở khóa: {unlockedAnimalVariants.length}/16 biến thể
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCodexModal(false)}
+                className="w-8 h-8 rounded-full bg-white/25 hover:bg-white/40 font-black text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
+              {BARN_ZONES_CONFIG.map(z => {
+                const vars = getAnimalVariantsForZone(z.id);
+                const doneCount = vars.filter(v => unlockedSet.has(v.id)).length;
+                const allDone = doneCount === vars.length;
+                const claimed = claimedVariantZoneRewards.includes(z.id);
+                const rCfg = BARN_BREED_CONFIG[z.id];
+                return (
+                  <div key={z.id} className="bg-[#f9f1e2] border-2 border-[#dfc39a] rounded-2xl p-3">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="font-black text-xs sm:text-sm text-[#5b3416]">
+                        {z.icon} {z.label} ({doneCount}/{vars.length})
+                      </span>
+                      {allDone && !claimed && onClaimVariantZoneReward ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = onClaimVariantZoneReward(z.id);
+                            if (res.ok) {
+                              soundService.playLevelUp();
+                              onShowToast(
+                                `Hoàn tất 100% ${z.label}: +${res.coins} 🪙 & +${res.gems} 💎!`,
+                                'success'
+                              );
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 border border-amber-700 text-[10.5px] font-black animate-pulse cursor-pointer"
+                        >
+                          🎁 Nhận {rCfg.codexRewardCoins}🪙 + {rCfg.codexRewardGems}💎
+                        </button>
+                      ) : claimed ? (
+                        <span className="text-[10.5px] font-black text-emerald-700">✅ Đã nhận thưởng</span>
+                      ) : (
+                        <span className="text-[10px] font-bold text-[#8b6642]">
+                          Mốc 100%: {rCfg.codexRewardCoins}🪙 + {rCfg.codexRewardGems}💎
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {vars.map(v => {
+                        const isOpen = unlockedSet.has(v.id);
+                        const vMeta = getAnimalVariantRarityMeta(v.rarity);
+                        const baseCfg = ANIMALS_CONFIG.find(c => c.id === v.baseAnimalId);
+                        return (
+                          <div
+                            key={v.id}
+                            className={`rounded-xl border-2 p-2 text-center ${
+                              isOpen ? vMeta.borderClass : 'border-stone-300 bg-stone-100/80'
+                            }`}
+                          >
+                            <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
+                              <AnimalVisual
+                                animalId={v.baseAnimalId}
+                                imageUrl={baseCfg?.imageUrl}
+                                className="w-11 h-11 overflow-visible"
+                                style={{
+                                  filter: isOpen
+                                    ? v.cssFilter !== 'none'
+                                      ? v.cssFilter
+                                      : undefined
+                                    : 'brightness(0) opacity(0.32)',
+                                }}
+                              />
+                              {isOpen && vMeta.showCrown && (
+                                <span className="absolute -top-1 -right-1 text-xs">👑</span>
+                              )}
+                            </div>
+                            <p className="text-[10.5px] font-black text-[#5b3416] mt-1 leading-tight truncate">
+                              {isOpen ? v.name : '???'}
+                            </p>
+                            <div className="flex items-center justify-center gap-1 mt-0.5 flex-wrap">
+                              <span className={`text-[8.5px] font-black px-1 py-0.2 rounded border ${vMeta.badgeClass}`}>
+                                {vMeta.label}
+                              </span>
+                              {isOpen && v.sellMultiplier > 1 && (
+                                <span className="text-[8.5px] font-black text-emerald-700">
+                                  x{v.sellMultiplier}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Quick Feed Shop Popup */}
       {showFeedShop && (

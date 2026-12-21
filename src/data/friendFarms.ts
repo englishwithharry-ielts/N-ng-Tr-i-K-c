@@ -1,4 +1,4 @@
-import { FriendFarmSnapshot, SoilPlot, CareEventType } from '../types/game';
+import { FriendFarmSnapshot, SoilPlot, CareEventType, FarmDecorationsState } from '../types/game';
 import { TOTAL_PLOTS } from './gameConfig';
 
 function makeFriendPlots(
@@ -28,129 +28,7 @@ function makeFriendPlots(
 }
 
 export function createInitialFriendFarms(): Record<string, FriendFarmSnapshot> {
-  const now = Date.now();
-  return {
-    f_1: {
-      uid: 'f_1',
-      name: 'Bà Xã Nông Trại',
-      level: 12,
-      avatar: '👩‍🌾',
-      plots: makeFriendPlots(14, [
-        { id: 1, cropId: 'strawberry', stage: 3 },
-        { id: 2, cropId: 'watermelon', stage: 3 },
-        { id: 3, cropId: 'sunflower', stage: 3 },
-        { id: 4, cropId: 'carrot', stage: 2, careEvent: 'dry' },
-        { id: 5, cropId: 'tomato', stage: 2, careEvent: 'weeds' },
-        { id: 6, cropId: 'pumpkin', stage: 3 },
-        { id: 7, cropId: 'corn', stage: 2, careEvent: 'pests' },
-        { id: 8, cropId: 'cabbage', stage: 3 },
-        { id: 9, cropId: 'rice', stage: 2, careEvent: 'dry' },
-        { id: 10, cropId: 'strawberry', stage: 2 },
-        { id: 11, cropId: 'potato', stage: 3 },
-        { id: 12, cropId: 'sunflower', stage: 2, careEvent: 'weeds' },
-      ]),
-      animals: [
-        { id: 'f1_a1', animalId: 'cow', name: 'Bò Sữa Bông', fed: true, fedAt: now - 60000, readyToCollect: true, readyAt: now },
-        { id: 'f1_a2', animalId: 'sheep', name: 'Cừu Mây', fed: true, fedAt: now - 60000, readyToCollect: false, readyAt: now + 90000 },
-        { id: 'f1_a3', animalId: 'chicken', name: 'Gà Ta', fed: true, fedAt: now - 60000, readyToCollect: true, readyAt: now },
-        { id: 'f1_a4', animalId: 'rabbit', name: 'Thỏ Trắng', fed: true, fedAt: now - 60000, readyToCollect: false, readyAt: now + 60000 },
-      ],
-      fish: [
-        { id: 'f1_fish1', fishId: 'koi', name: 'Cá Koi #1', releasedAt: now - 120000, readyAt: now, readyToCollect: true },
-        { id: 'f1_fish2', fishId: 'carp', name: 'Cá chép vàng #2', releasedAt: now - 60000, readyAt: now + 60000, readyToCollect: false },
-        { id: 'f1_fish3', fishId: 'dragon_carp', name: 'Cá chép rồng #3', releasedAt: now - 30000, readyAt: now + 120000, readyToCollect: false },
-      ],
-      guardDog: { breedId: 'corgi', name: 'Corgi Miu', foodLevel: 90, isGuarding: true, lastFedAt: now - 10000 },
-      guardDogChance: 0.35,
-    },
-    f_2: {
-      uid: 'f_2',
-      name: 'Út Miền Tây',
-      level: 8,
-      avatar: '👧',
-      plots: makeFriendPlots(12, [
-        { id: 1, cropId: 'watermelon', stage: 3 },
-        { id: 2, cropId: 'rice', stage: 3 },
-        { id: 3, cropId: 'corn', stage: 2, careEvent: 'pests' },
-        { id: 4, cropId: 'tomato', stage: 3 },
-        { id: 5, cropId: 'carrot', stage: 2, careEvent: 'dry' },
-        { id: 6, cropId: 'strawberry', stage: 3 },
-        { id: 7, cropId: 'cabbage', stage: 2, careEvent: 'weeds' },
-        { id: 8, cropId: 'potato', stage: 2 },
-        { id: 9, cropId: 'sunflower', stage: 3 },
-      ]),
-      animals: [
-        { id: 'f2_a1', animalId: 'duck', name: 'Vịt Cỏ', fed: true, fedAt: now - 60000, readyToCollect: true, readyAt: now },
-        { id: 'f2_a2', animalId: 'duck', name: 'Vịt Bầu', fed: true, fedAt: now - 60000, readyToCollect: false, readyAt: now + 60000 },
-        { id: 'f2_a3', animalId: 'pig', name: 'Heo Con', fed: true, fedAt: now - 60000, readyToCollect: true, readyAt: now },
-      ],
-      fish: [
-        { id: 'f2_fish1', fishId: 'snakehead', name: 'Cá lóc đồng #1', releasedAt: now - 60000, readyAt: now, readyToCollect: true },
-        { id: 'f2_fish2', fishId: 'tilapia', name: 'Cá rô phi #2', releasedAt: now - 30000, readyAt: now + 60000, readyToCollect: false },
-      ],
-      guardDog: { breedId: 'yellow_dog', name: 'Cún Vàng Út', foodLevel: 85, isGuarding: true, lastFedAt: now - 20000 },
-      guardDogChance: 0.3,
-    },
-    f_3: {
-      uid: 'f_3',
-      name: 'Lão Nông Tri Điền',
-      level: 15,
-      avatar: '👨‍🌾',
-      plots: makeFriendPlots(18, [
-        { id: 1, cropId: 'rice', stage: 3 },
-        { id: 2, cropId: 'rice', stage: 3 },
-        { id: 3, cropId: 'pumpkin', stage: 3 },
-        { id: 4, cropId: 'pumpkin', stage: 2, careEvent: 'weeds' },
-        { id: 5, cropId: 'sunflower', stage: 3 },
-        { id: 6, cropId: 'watermelon', stage: 3 },
-        { id: 7, cropId: 'cabbage', stage: 2, careEvent: 'pests' },
-        { id: 8, cropId: 'strawberry', stage: 3 },
-        { id: 9, cropId: 'corn', stage: 2, careEvent: 'dry' },
-        { id: 10, cropId: 'tomato', stage: 3 },
-        { id: 11, cropId: 'carrot', stage: 2, careEvent: 'pests' },
-        { id: 12, cropId: 'potato', stage: 3 },
-        { id: 13, cropId: 'rice', stage: 2, careEvent: 'dry' },
-        { id: 14, cropId: 'sunflower', stage: 3 },
-      ]),
-      animals: [
-        { id: 'f3_a1', animalId: 'cow', name: 'Bò Đốm', fed: true, fedAt: now - 60000, readyToCollect: true, readyAt: now },
-        { id: 'f3_a2', animalId: 'cow', name: 'Bò Nâu', fed: true, fedAt: now - 60000, readyToCollect: false, readyAt: now + 120000 },
-        { id: 'f3_a3', animalId: 'sheep', name: 'Cừu Bông', fed: true, fedAt: now - 60000, readyToCollect: true, readyAt: now },
-        { id: 'f3_a4', animalId: 'pig', name: 'Heo Sữa', fed: true, fedAt: now - 60000, readyToCollect: false, readyAt: now + 80000 },
-        { id: 'f3_a5', animalId: 'chicken', name: 'Gà Trống', fed: true, fedAt: now - 60000, readyToCollect: true, readyAt: now },
-      ],
-      fish: [
-        { id: 'f3_fish1', fishId: 'dragon_carp', name: 'Cá chép rồng #1', releasedAt: now - 120000, readyAt: now, readyToCollect: true },
-        { id: 'f3_fish2', fishId: 'koi', name: 'Cá Koi #2', releasedAt: now - 60000, readyAt: now, readyToCollect: true },
-        { id: 'f3_fish3', fishId: 'carp', name: 'Cá chép vàng #3', releasedAt: now - 30000, readyAt: now + 60000, readyToCollect: false },
-      ],
-      guardDog: { breedId: 'husky', name: 'Husky Sói', foodLevel: 95, isGuarding: true, lastFedAt: now - 5000 },
-      guardDogChance: 0.4,
-    },
-    f_4: {
-      uid: 'f_4',
-      name: 'Cô Ba Sài Gòn',
-      level: 5,
-      avatar: '👩‍🦰',
-      plots: makeFriendPlots(8, [
-        { id: 1, cropId: 'carrot', stage: 3 },
-        { id: 2, cropId: 'tomato', stage: 3 },
-        { id: 3, cropId: 'strawberry', stage: 2, careEvent: 'dry' },
-        { id: 4, cropId: 'corn', stage: 2, careEvent: 'weeds' },
-        { id: 5, cropId: 'potato', stage: 3 },
-        { id: 6, cropId: 'carrot', stage: 2, careEvent: 'pests' },
-      ]),
-      animals: [
-        { id: 'f4_a1', animalId: 'rabbit', name: 'Thỏ Ngọc', fed: true, fedAt: now - 60000, readyToCollect: true, readyAt: now },
-        { id: 'f4_a2', animalId: 'chicken', name: 'Gà Bông', fed: true, fedAt: now - 60000, readyToCollect: false, readyAt: now + 50000 },
-      ],
-      fish: [
-        { id: 'f4_fish1', fishId: 'carp', name: 'Cá chép vàng #1', releasedAt: now - 30000, readyAt: now + 30000, readyToCollect: false },
-      ],
-      guardDog: { breedId: 'corgi', name: 'Bánh Quy', foodLevel: 80, isGuarding: true, lastFedAt: now - 30000 },
-      guardDogChance: 0.32,
-    },
-  };
+  return {};
 }
 
 /**
@@ -198,6 +76,8 @@ export function createFallbackFriendFarmSnapshot(friend: {
     fish: [
       { id: `${friend.uid}_fish1`, fishId: 'carp', name: 'Cá chép vàng #1', releasedAt: now - 60000, readyAt: now, readyToCollect: true },
     ],
+    pondAlgae: 45,
+    pondTheme: 'classic',
     guardDog: { breedId: 'corgi', name: 'Cún Giữ Vườn', foodLevel: 85, isGuarding: true, lastFedAt: now - 30000 },
     guardDogChance: 0.3,
   };
@@ -216,7 +96,10 @@ export function buildFriendFarmSnapshotFromCloud(
       plots: SoilPlot[];
       animals: FriendFarmSnapshot['animals'];
       fishPond: FriendFarmSnapshot['fish'];
+      pondAlgae: number;
+      pondTheme: FriendFarmSnapshot['pondTheme'];
       guardDog: FriendFarmSnapshot['guardDog'];
+      decorations: FarmDecorationsState;
     }> | null;
   },
   fallback: { name: string; level: number; avatar?: string }
@@ -242,6 +125,10 @@ export function buildFriendFarmSnapshotFromCloud(
     })),
     animals: Array.isArray(gs.animals) ? gs.animals : [],
     fish: Array.isArray(gs.fishPond) ? gs.fishPond : [],
+    pondAlgae: typeof gs.pondAlgae === 'number' && Number.isFinite(gs.pondAlgae)
+      ? Math.min(100, Math.max(0, gs.pondAlgae))
+      : 20,
+    pondTheme: gs.pondTheme ?? 'classic',
     guardDog: gs.guardDog ?? {
       breedId: 'corgi',
       name: 'Cún Giữ Vườn',
@@ -250,5 +137,6 @@ export function buildFriendFarmSnapshotFromCloud(
       lastFedAt: now,
     },
     guardDogChance: gs.guardDog?.isGuarding ? 0.35 : 0,
+    decorations: gs.decorations,
   };
 }

@@ -55,6 +55,8 @@ export interface PetSpeciesConfig {
   requiredLevel: number;
   description: string;
   skill: PetSkillDef;
+  exclusiveBadge?: 'achievement' | 'event';
+  exclusiveHint?: string;
   anatomy: PetAnatomyConfig;
   legacySpecies: 'dog' | 'cat' | 'wolf' | 'rabbit';
   /** Optional real transparent .webp/.png sprite URL (e.g. './images/pets/panda.webp') */
@@ -74,6 +76,7 @@ export interface PetFoodConfig {
   friendlinessGain: number;
   guardHours: number;
   xpBonus?: number;
+  craftOnly?: boolean;
   compatibleGroups: PetGroup[];
   favoritePetIds: string[];
   description: string;
@@ -121,7 +124,7 @@ export interface PetItemsState {
 }
 
 export type PetMiniGameDifficulty = 'easy' | 'medium' | 'hard';
-export type PetMiniGameRank = 'S' | 'A' | 'B';
+export type PetMiniGameRank = 'S' | 'A' | 'B' | 'C' | 'F';
 
 export const PET_RARITY_META: Record<PetRarity, { label: string; badgeClass: string; borderClass: string; glow: string }> = {
   common: {
@@ -844,15 +847,17 @@ export const PET_SPECIES_CONFIG: PetSpeciesConfig[] = [
     earColor: '#f7c6da',
     collarColor: '#b8e1ff',
     biteChance: 0.5,
-    upgradeCostCoins: 7200,
-    upgradeCostGems: 40,
-    requiredLevel: 12,
-    description: 'Bờm cầu vồng pastel và chiếc sừng vàng tỏa sáng, đem phép màu đến ao cá và vườn cây.',
+    upgradeCostCoins: 0,
+    upgradeCostGems: 0,
+    requiredLevel: 1,
+    description: 'Thú cưng ĐỘC QUYỀN không bán bằng Vàng! Bờm cầu vồng pastel và chiếc sừng vàng tỏa sáng, mang đến phép màu cho cả nông trại.',
     skill: {
       icon: '🌈',
-      label: '+10% cá hiếm, +10% rơi Kim cương & +12% XP thu hoạch',
-      effects: { fishing_rare_pct: 10, gem_drop_pct: 10, harvest_xp_pct: 12 },
+      label: 'Tự bắt sâu 1 lần/ngày, +5% Vàng bán, +10% cá hiếm & +12% XP thu hoạch',
+      effects: { sell_gold_pct: 5, fishing_rare_pct: 10, harvest_xp_pct: 12 },
     },
+    exclusiveBadge: 'achievement',
+    exclusiveHint: 'Nhận từ mốc Điểm danh 14 ngày liên tục!',
     anatomy: { bodyKind: 'unicorn', earKind: 'unicorn_horn', tailKind: 'unicorn', markings: 'unicorn_mane', neckY: 112, hatY: 40, eyeY: 80, accentColor: '#f5b7d2', secondaryColor: '#98d8f5' },
     legacySpecies: 'rabbit',
   },
@@ -1076,15 +1081,49 @@ export const PET_FOODS_CONFIG: PetFoodConfig[] = [
     name: 'Bánh quy thú cưng',
     icon: '🍪',
     rarity: 'common',
-    buyPriceCoins: 65,
+    buyPriceCoins: 95, // ~1.5x backup price vs self-milled pet food
     requiredLevel: 1,
-    hungerGain: 30,
-    happinessGain: 16,
-    friendlinessGain: 6,
+    hungerGain: 28,
+    happinessGain: 12,
+    friendlinessGain: 4,
     guardHours: 1.5,
     compatibleGroups: ['dog', 'cat', 'forest', 'meadow', 'mythic'],
     favoritePetIds: ['corgi', 'yellow_dog', 'hamster', 'cockatiel'],
-    description: 'Bánh quy hình dấu chân giòn thơm, bé nào cũng mê!',
+    description: 'Bánh quy cơ bản mua ở cửa hàng — tự xay tại Xưởng Thức Ăn ngon & nhiều XP hơn!',
+  },
+  {
+    id: 'food_milled_pet',
+    name: 'Thức Ăn Thú Cưng (Tự xay)',
+    icon: '🥣',
+    rarity: 'rare',
+    buyPriceCoins: 0,
+    requiredLevel: 1,
+    hungerGain: 45,
+    happinessGain: 20,
+    friendlinessGain: 8,
+    guardHours: 2.5,
+    xpBonus: 15,
+    craftOnly: true,
+    compatibleGroups: ['dog', 'cat', 'forest', 'meadow', 'mythic'],
+    favoritePetIds: ['yellow_dog', 'corgi', 'munchkin_cat', 'lop_bunny'],
+    description: 'Tự xay từ Cà rốt & Lúa nước: +45 no, +20 vui vẻ, +8 thân thiết & +15 XP!',
+  },
+  {
+    id: 'food_milled_treat',
+    name: 'Bánh Thưởng Thú Cưng',
+    icon: '🧁',
+    rarity: 'epic',
+    buyPriceCoins: 0,
+    requiredLevel: 1,
+    hungerGain: 60,
+    happinessGain: 100, // Hồi đầy độ vui vẻ!
+    friendlinessGain: 14,
+    guardHours: 4,
+    xpBonus: 32,
+    craftOnly: true,
+    compatibleGroups: ['dog', 'cat', 'forest', 'meadow', 'mythic'],
+    favoritePetIds: ['yellow_dog', 'corgi', 'golden_retriever', 'persian_cat', 'mini_unicorn'],
+    description: 'Tự xay từ Trứng gà, Dâu tây & Lúa nước: hồi ĐẦY độ vui vẻ +32 XP thưởng!',
   },
   {
     id: 'food_shrimp',

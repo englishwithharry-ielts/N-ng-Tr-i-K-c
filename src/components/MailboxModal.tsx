@@ -25,6 +25,9 @@ interface MailboxModalProps {
   ) => { ok: boolean; targetTab?: ActiveTab | 'orders' | 'events'; bonusCoins?: number; bonusXp?: number; joinedTeamName?: string };
   onNavigateTarget: (tab?: ActiveTab | 'orders' | 'events') => void;
   onSyncCloud: () => Promise<void>;
+  onClaimGift?: (mailId: string) => { ok: boolean; coins?: number; reason?: string };
+  remainingGiftClaims?: number;
+  onVisitFriend?: (friendUid: string) => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -53,6 +56,9 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
   onAcceptQuestInvite,
   onNavigateTarget,
   onSyncCloud,
+  onClaimGift,
+  remainingGiftClaims = 2,
+  onVisitFriend,
   onShowToast,
   onClose,
 }) => {
@@ -250,7 +256,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                       type="text"
                       value={toCustom}
                       onChange={e => setToCustom(e.target.value)}
-                      placeholder="Hoặc nhập ID (VD: 10C8_MinhAnh)"
+                      placeholder="Hoặc nhập ID (VD: 10A1_TenBan)"
                       className="bg-amber-50 border-2 border-amber-300 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-emerald-600"
                     />
                   </div>
@@ -367,6 +373,36 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                       >
                         {mail.content}
                       </p>
+                      {mail.payload?.coinsGift && mail.payload.coinsGift > 0 && onClaimGift && (
+                        <div className="mt-2 pl-12 flex items-center gap-2 flex-wrap">
+                          {normalizeMailStatus(mail.status) === 'accepted' ? (
+                            <span className="text-[10.5px] font-black text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-xl">
+                              ✓ Đã nhận quà
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                soundService.playClick();
+                                const res = onClaimGift(mail.id);
+                                if (res.ok) {
+                                  soundService.playCoin();
+                                  onShowToast(`Đã nhận quà +${res.coins} 🪙!`, 'success');
+                                } else {
+                                  onShowToast(res.reason ?? 'Chưa thể nhận quà!', 'error');
+                                }
+                              }}
+                              className="text-[10.5px] font-black bg-amber-500 hover:bg-amber-600 text-white px-3 py-1 rounded-xl shadow flex items-center gap-1"
+                            >
+                              <Gift size={12} /> Nhận quà +{Math.min(200, mail.payload.coinsGift)} 🪙
+                            </button>
+                          )}
+                          <span className="text-[10px] font-bold text-amber-700">
+                            (Còn {remainingGiftClaims}/2 lượt nhận/ngày)
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -514,22 +550,44 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                   Chưa có hoạt động nào được ghi lại.
                 </div>
               ) : (
-                farmLogs.map(log => (
-                  <div
-                    key={log.id}
-                    className="bg-white rounded-2xl px-3.5 py-2.5 border border-[#c4a478] flex items-center gap-3"
-                  >
-                    <span className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-center text-base shrink-0">
-                      {log.icon}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-[#5e3415] leading-snug">{log.text}</p>
-                      <span className="text-[10px] font-bold text-amber-700/80">
-                        {formatRelativeTime(log.createdAt)}
+                farmLogs.map(log => {
+                  const matchedFriend = onVisitFriend
+                    ? friends.find(
+                        f =>
+                          f.name &&
+                          log.text.toLowerCase().includes(f.name.toLowerCase())
+                      )
+                    : undefined;
+                  return (
+                    <div
+                      key={log.id}
+                      className="bg-white rounded-2xl px-3.5 py-2.5 border border-[#c4a478] flex items-center gap-3"
+                    >
+                      <span className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-center text-base shrink-0">
+                        {log.icon}
                       </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-[#5e3415] leading-snug">{log.text}</p>
+                        <span className="text-[10px] font-bold text-amber-700/80">
+                          {formatRelativeTime(log.createdAt)}
+                        </span>
+                      </div>
+                      {matchedFriend && onVisitFriend && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundService.playClick();
+                            onClose();
+                            onVisitFriend(matchedFriend.uid);
+                          }}
+                          className="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-black border border-emerald-800 shadow-[0_2px_0_#065f46] active:translate-y-0.5 transition cursor-pointer"
+                        >
+                          Ghé đáp lễ
+                        </button>
+                      )}
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           )}

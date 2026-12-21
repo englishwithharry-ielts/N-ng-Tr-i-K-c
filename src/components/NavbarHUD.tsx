@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AvatarConfig, EquippedOutfitState, UserProfile } from '../types/game';
+import { AvatarConfig, EquippedOutfitState, ExclusiveRewardsState, UserProfile } from '../types/game';
 import { Volume2, VolumeX, Shield, Trophy, Music, Pencil, Shirt, Mail, Maximize2, Minimize2 } from 'lucide-react';
 import { soundService } from '../services/sound';
 import { ambientMusic } from '../services/ambientMusic';
@@ -9,6 +9,7 @@ interface NavbarHUDProps {
   profile: UserProfile;
   avatarConfig: AvatarConfig;
   equippedOutfit?: EquippedOutfitState;
+  exclusiveRewards?: ExclusiveRewardsState;
   muted: boolean;
   claimableAchievements?: number;
   unreadMailCount?: number;
@@ -24,6 +25,7 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
   profile,
   avatarConfig,
   equippedOutfit,
+  exclusiveRewards,
   muted,
   claimableAchievements = 0,
   unreadMailCount = 0,
@@ -118,10 +120,24 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
             soundService.playClick();
             onOpenAvatarEditor();
           }}
-          title="Bấm để chỉnh sửa khuôn mặt nhân vật"
-          className="hud-avatar-pill group flex items-center gap-1.5 sm:gap-2 bg-emerald-950/60 hover:bg-emerald-950/75 backdrop-blur-md text-white pl-1 pr-2.5 sm:pr-3 py-1 rounded-full border border-white/25 shadow-[0_3px_12px_rgba(0,0,0,0.22)] min-w-0 transition text-left cursor-pointer"
+          title={
+            exclusiveRewards?.neighborTitle
+              ? 'Hàng Xóm Quốc Dân • Bấm để chỉnh sửa khuôn mặt nhân vật'
+              : 'Bấm để chỉnh sửa khuôn mặt nhân vật'
+          }
+          className={`hud-avatar-pill group flex items-center gap-1.5 sm:gap-2 backdrop-blur-md text-white pl-1 pr-2.5 sm:pr-3 py-1 rounded-full shadow-[0_3px_12px_rgba(0,0,0,0.22)] min-w-0 transition text-left cursor-pointer ${
+            exclusiveRewards?.neighborTitle
+              ? 'bg-gradient-to-r from-amber-900/80 via-emerald-950/75 to-amber-900/80 border-2 border-amber-300 ring-2 ring-amber-400/40 hover:brightness-110'
+              : 'bg-emerald-950/60 hover:bg-emerald-950/75 border border-white/25'
+          }`}
         >
-          <div className="hud-avatar-circle shrink-0 relative w-7 h-7 sm:w-9 sm:h-9 bg-amber-100 border border-amber-700/80 rounded-full flex items-center justify-center shadow-inner overflow-visible">
+          <div
+            className={`hud-avatar-circle shrink-0 relative w-7 h-7 sm:w-9 sm:h-9 bg-amber-100 rounded-full flex items-center justify-center shadow-inner overflow-visible ${
+              exclusiveRewards?.neighborTitle
+                ? 'border-2 border-amber-300 ring-2 ring-yellow-300/60'
+                : 'border border-amber-700/80'
+            }`}
+          >
             <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
               <FarmerAvatarSvg config={avatarConfig} equippedOutfit={equippedOutfit} headOnly className="w-full h-full" />
             </div>
@@ -135,9 +151,29 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
 
           <div className="flex flex-col min-w-0 leading-none">
             <div className="flex items-center gap-1 min-w-0">
-              <span className="font-black text-[11px] sm:text-xs tracking-wide truncate max-w-[70px] sm:max-w-[150px] drop-shadow">
+              <span
+                className={`font-black text-[11px] sm:text-xs tracking-wide truncate max-w-[70px] sm:max-w-[150px] drop-shadow ${
+                  exclusiveRewards?.neighborTitle ? 'text-amber-200' : ''
+                }`}
+              >
                 {profile.name}
               </span>
+              {exclusiveRewards?.chefBadge && (
+                <span
+                  title="Bếp Trưởng Thượng Hạng (Lò Nướng Vàng -15% thời gian chờ)"
+                  className="shrink-0 inline-flex items-center justify-center text-[10px] sm:text-[11px] bg-amber-400/90 border border-amber-900/60 rounded-full px-1 leading-tight shadow-sm"
+                >
+                  👨‍🍳
+                </span>
+              )}
+              {exclusiveRewards?.neighborTitle && (
+                <span
+                  title="Hàng Xóm Quốc Dân (Bình Tưới Vàng +15% tốc độ cây)"
+                  className="hidden md:inline-block bg-gradient-to-r from-amber-300 to-yellow-200 text-amber-950 text-[7.5px] px-1.5 py-[1px] rounded-full font-black border border-amber-700 whitespace-nowrap"
+                >
+                  ★ HÀNG XÓM
+                </span>
+              )}
               {profile.isAdmin && (
                 <span className="hidden md:inline-block bg-rose-500 text-white text-[8px] px-1.5 py-[1px] rounded-full font-mono border border-rose-800">
                   ADMIN
@@ -203,9 +239,7 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
         >
           <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.5} />
           {unreadMailCount > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[8.5px] font-black border border-white flex items-center justify-center shadow">
-              {unreadMailCount > 9 ? '9+' : unreadMailCount}
-            </span>
+            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border border-white" />
           )}
         </button>
 
@@ -221,7 +255,7 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
         >
           <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.5} />
           {claimableAchievements > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border border-white animate-pulse" />
+            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border border-white" />
           )}
         </button>
 

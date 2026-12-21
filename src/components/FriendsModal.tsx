@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AvatarConfig, Friend } from '../types/game';
-import { PlayerLookupResult, SAMPLE_PLAYERS_DIRECTORY } from '../data/socialConfig';
+import { PlayerLookupResult } from '../data/socialConfig';
 import { lookupPlayerById } from '../services/cloudSync';
 import { soundService } from '../services/sound';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
@@ -79,7 +79,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     setPreview(null);
     setSearchError(null);
     if (!clean) {
-      setSearchError('Vui lòng nhập ID bạn bè (VD: 10C8_MinhAnh).');
+      setSearchError('Vui lòng nhập ID bạn bè trên hệ thống (VD: 10A1_TenBan).');
       return;
     }
     if (clean.toLowerCase() === currentUserId.toLowerCase()) {
@@ -99,29 +99,19 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     setSearching(false);
 
     if (res.found) {
+      if (res.userId.trim().toLowerCase() === currentUserId.trim().toLowerCase()) {
+        setSearchError('Bạn không thể tự kết bạn với chính mình!');
+        return;
+      }
       setPreview(res);
       return;
     }
 
-    // Fallback to offline sample classmate directory for easy local testing
-    const sampleMatch = SAMPLE_PLAYERS_DIRECTORY.find(
-      p => p.userId.toLowerCase() === clean.toLowerCase()
+    setSearchError(
+      res.online
+        ? 'Không tìm thấy người chơi có ID này trên Google Sheets!'
+        : 'Chưa kết nối được Google Sheets. Vui lòng thử lại sau!'
     );
-    if (sampleMatch) {
-      setPreview({
-        found: true,
-        online: res.online,
-        isSample: true,
-        userId: sampleMatch.userId,
-        name: sampleMatch.name,
-        level: sampleMatch.level,
-        avatar: sampleMatch.avatar,
-        avatarConfig: sampleMatch.avatarConfig,
-      });
-      return;
-    }
-
-    setSearchError('Không tìm thấy người chơi có ID này!');
     onShowToast('Không tìm thấy người chơi có ID này!', 'error');
   };
 
@@ -229,7 +219,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               onKeyDown={e => {
                 if (e.key === 'Enter') void handleSearch();
               }}
-              placeholder="Nhập ID bạn bè (VD: 10C8_MinhAnh)"
+              placeholder="Nhập ID bạn bè (VD: 10A1_TenBan)"
               className="flex-1 min-w-0 bg-amber-50/70 border-2 border-amber-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none focus:border-emerald-600"
             />
             <button
@@ -241,24 +231,6 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               {searching ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
               <span>Tìm &amp; Gửi lời mời</span>
             </button>
-          </div>
-
-          {/* Quick Sample IDs helper chip strip for offline testing */}
-          <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] font-bold text-amber-800">Thử nhanh:</span>
-            {SAMPLE_PLAYERS_DIRECTORY.slice(0, 3).map(s => (
-              <button
-                key={s.userId}
-                type="button"
-                onClick={() => {
-                  setSearchId(s.userId);
-                  setSearchError(null);
-                }}
-                className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-400 transition"
-              >
-                {s.userId}
-              </button>
-            ))}
           </div>
 
           {searchError && (
@@ -285,7 +257,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                     </span>
                   </div>
                   <div className="text-[11px] font-bold text-emerald-700 truncate">
-                    ID: {preview.userId} {preview.isSample ? '· (Bạn mẫu offline)' : '· (Google Sheets)'}
+                    ID: {preview.userId} · (Google Sheets)
                   </div>
                 </div>
               </div>
@@ -310,8 +282,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         {/* Friends List */}
         <div className="mt-3 flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2.5">
           {friends.length === 0 ? (
-            <div className="text-center py-8 text-amber-900/70 font-bold text-sm bg-white rounded-2xl border-2 border-dashed border-amber-300">
-              Chưa có bạn bè nào. Hãy nhập ID bạn cùng lớp để gửi lời mời nhé!
+            <div className="text-center py-8 px-4 text-amber-900/75 font-bold text-sm bg-white rounded-2xl border-2 border-dashed border-amber-300">
+              Chưa có bạn bè nào trên hệ thống — hãy mời bạn cùng lớp tham gia nhé!
             </div>
           ) : (
             friends.map(friend => {

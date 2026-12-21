@@ -1,4 +1,4 @@
-import { CropConfig, AnimalConfig, Mission, Achievement, DogBreedConfig, ProcessingRecipe, ProcessingMachineConfig, ProgressionTierConfig, SoilTier, FishConfig, PondDecorConfig, PetItemConfig, PetDecorItemConfig, PetRoomDecorState, Rarity, FactoryLevelConfig, RecipeCraftGroup, RecipeStepConfig } from '../types/game';
+import { CropConfig, AnimalConfig, Mission, Achievement, DogBreedConfig, ProcessingRecipe, FeedMillRecipe, ProcessingMachineConfig, ProgressionTierConfig, SoilTier, FishConfig, PondDecorConfig, PetItemConfig, PetDecorItemConfig, PetRoomDecorState, Rarity, FactoryLevelConfig, RecipeCraftGroup, RecipeStepConfig } from '../types/game';
 import { LEGACY_DOG_BREEDS } from './petsConfig';
 
 export const RARITY_BADGES: Record<Rarity, { label: string; className: string }> = {
@@ -243,10 +243,10 @@ export const CROPS_CONFIG: CropConfig[] = [
     name: 'Hành tây',
     icon: '🧅',
     rarity: 'common',
-    seedPrice: 95,
-    sellPrice: 270,
-    growthTime: 340,
-    xpReward: 150,
+    seedPrice: 125,
+    sellPrice: 375,
+    growthTime: 480,
+    xpReward: 165,
     requiredLevel: 7,
     description: 'Củ hành tây thơm nồng, bí quyết món sò điệp nướng mỡ hành.'
   },
@@ -255,10 +255,10 @@ export const CROPS_CONFIG: CropConfig[] = [
     name: 'Ớt chuông',
     icon: '🫑',
     rarity: 'rare',
-    seedPrice: 110,
-    sellPrice: 315,
-    growthTime: 420,
-    xpReward: 175,
+    seedPrice: 140,
+    sellPrice: 420,
+    growthTime: 540,
+    xpReward: 195,
     requiredLevel: 8,
     description: 'Ớt chuông giòn ngọt sắc màu, hợp chế biến tôm rim mặn.'
   },
@@ -317,10 +317,10 @@ export const CROPS_CONFIG: CropConfig[] = [
     name: 'Lúa mì vàng',
     icon: '🌾',
     rarity: 'rare',
-    seedPrice: 190,
-    sellPrice: 560,
-    growthTime: 640,
-    xpReward: 310,
+    seedPrice: 215,
+    sellPrice: 640,
+    growthTime: 720,
+    xpReward: 320,
     requiredLevel: 12,
     description: 'Bông lúa mì vàng óng làm bột nướng bánh quy & pizza nông trại.'
   },
@@ -361,18 +361,18 @@ export const CROPS_CONFIG: CropConfig[] = [
     description: 'Thanh long ruột đỏ mọng nước đặc sản vùng nắng gió.'
   },
 
-  // === GIAI ĐOẠN 4: ĐẠI ĐIỀN CHỦ (Lv.16 - Lv.22) ===
+  // === GIAI ĐOẠN 4: ĐẠI ĐIỀN CHỦ (Lv.16 - Lv.22) — CÂY TRUNG BÌNH (30p–90p) ===
   {
     id: 'melon',
     name: 'Dưa lưới vàng',
     icon: '🍈',
     rarity: 'special',
     seedPrice: 380,
-    sellPrice: 1180,
-    growthTime: 1200,
-    xpReward: 620,
+    sellPrice: 1200,
+    growthTime: 1800,
+    xpReward: 640,
     requiredLevel: 16,
-    description: 'Dưa lưới ruột cam thơm lừng, đặc sản cao cấp cực được giá.'
+    description: 'Dưa lưới ruột cam thơm lừng, đặc sản trung bình cực được giá (30 phút).'
   },
   {
     id: 'mangosteen',
@@ -380,121 +380,121 @@ export const CROPS_CONFIG: CropConfig[] = [
     icon: '🟣',
     rarity: 'special',
     seedPrice: 420,
-    sellPrice: 1310,
-    growthTime: 1320,
-    xpReward: 690,
+    sellPrice: 1360,
+    growthTime: 2100,
+    xpReward: 720,
     requiredLevel: 17,
-    description: 'Nữ hoàng trái cây miền nhiệt đới, vị chua ngọt thanh tao.'
+    description: 'Nữ hoàng trái cây miền nhiệt đới, vị chua ngọt thanh tao (35 phút).'
   },
   {
     id: 'lavender',
     name: 'Hoa oải hương',
     icon: '🪻',
     rarity: 'special',
-    seedPrice: 440,
-    sellPrice: 1390,
-    growthTime: 1380,
-    xpReward: 740,
+    seedPrice: 450,
+    sellPrice: 1480,
+    growthTime: 2400,
+    xpReward: 790,
     requiredLevel: 18,
-    description: 'Sắc tím thư giãn dùng pha trà oải hương & chưng cất tinh dầu.'
+    description: 'Sắc tím thư giãn dùng pha trà oải hương & chưng cất tinh dầu (40 phút).'
   },
   {
     id: 'green_tea',
     name: 'Trà xanh',
     icon: '🍵',
     rarity: 'rare',
-    seedPrice: 460,
-    sellPrice: 1450,
-    growthTime: 1440,
-    xpReward: 780,
+    seedPrice: 480,
+    sellPrice: 1600,
+    growthTime: 2700,
+    xpReward: 850,
     requiredLevel: 19,
-    description: 'Búp trà xanh tươi non, pha trà xanh sữa thơm dịu cực chạy.'
+    description: 'Búp trà xanh tươi non, pha trà xanh sữa thơm dịu cực chạy (45 phút).'
   },
   {
     id: 'coffee',
     name: 'Cà phê',
     icon: '☕',
     rarity: 'rare',
-    seedPrice: 490,
-    sellPrice: 1560,
-    growthTime: 1500,
-    xpReward: 840,
+    seedPrice: 560,
+    sellPrice: 1920,
+    growthTime: 3600,
+    xpReward: 1020,
     requiredLevel: 20,
-    description: 'Hạt cà phê rang đậm đà, làm nên ly cà phê sữa đá trứ danh.'
+    description: 'Hạt cà phê rang đậm đà, làm nên ly cà phê sữa đá trứ danh (1 giờ).'
   },
   {
     id: 'soybean',
     name: 'Đậu nành',
     icon: '🫛',
     rarity: 'rare',
-    seedPrice: 510,
-    sellPrice: 1620,
-    growthTime: 1560,
-    xpReward: 880,
+    seedPrice: 620,
+    sellPrice: 2160,
+    growthTime: 4200,
+    xpReward: 1120,
     requiredLevel: 21,
-    description: 'Hạt đậu nành giàu đạm bổ dưỡng, phối cùng bột nhân sâm thượng hạng.'
+    description: 'Hạt đậu nành giàu đạm bổ dưỡng, phối cùng bột nhân sâm thượng hạng (70 phút).'
   },
   {
     id: 'blue_rose',
     name: 'Hoa hồng xanh',
     icon: '💠',
     rarity: 'special',
-    seedPrice: 560,
-    sellPrice: 1820,
-    growthTime: 1680,
-    xpReward: 960,
+    seedPrice: 750,
+    sellPrice: 2680,
+    growthTime: 5400,
+    xpReward: 1320,
     requiredLevel: 22,
-    description: 'Đóa hồng xanh huyền bí tượng trưng cho điều kỳ diệu.'
+    description: 'Đóa hồng xanh huyền bí tượng trưng cho điều kỳ diệu (90 phút).'
   },
 
-  // === GIAI ĐOẠN 5: HUYỀN THOẠI NÔNG TRẠI (Lv.23+) ===
+  // === GIAI ĐOẠN 5: HUYỀN THOẠI NÔNG TRẠI (Lv.23+) — CÂY DÀI NGÀY (4h–6h) ===
   {
     id: 'ginseng',
     name: 'Sâm Ngọc Linh',
     icon: '🫚',
     rarity: 'special',
-    seedPrice: 780,
-    sellPrice: 2800,
-    growthTime: 2400,
-    xpReward: 1400,
+    seedPrice: 1400,
+    sellPrice: 5800,
+    growthTime: 14400,
+    xpReward: 2400,
     requiredLevel: 23,
-    description: 'Quốc bảo sâm quý hiếm ngàn năm mang lại vô số Vàng và XP.'
+    description: 'Quốc bảo sâm quý hiếm (4 giờ), lãi tổng cực lớn khi trồng qua đêm!'
   },
   {
     id: 'magic_bean',
     name: 'Đậu thần kỳ',
     icon: '🫘',
     rarity: 'special',
-    seedPrice: 980,
-    sellPrice: 3900,
-    growthTime: 3000,
-    xpReward: 1950,
+    seedPrice: 1700,
+    sellPrice: 7000,
+    growthTime: 16200,
+    xpReward: 2950,
     requiredLevel: 25,
-    description: 'Hạt đậu phép màu trong truyền thuyết, thu hoạch cực khủng!'
+    description: 'Hạt đậu phép màu (4,5 giờ), thu hoạch cực khủng khi quay lại!'
   },
   {
     id: 'snow_lotus',
     name: 'Hoa sen tuyết',
     icon: '🪷',
     rarity: 'special',
-    seedPrice: 1250,
-    sellPrice: 4850,
-    growthTime: 3300,
-    xpReward: 2450,
+    seedPrice: 2050,
+    sellPrice: 8400,
+    growthTime: 18000,
+    xpReward: 3450,
     requiredLevel: 27,
-    description: 'Đóa sen tuyết tinh khiết trên đỉnh núi cao, nguyên liệu vòng cổ quý.'
+    description: 'Đóa sen tuyết tinh khiết (5 giờ), nguyên liệu vòng cổ quý giá.'
   },
   {
     id: 'golden_fruit',
     name: 'Trái cây hoàng kim',
     icon: '🌟',
     rarity: 'special',
-    seedPrice: 1600,
-    sellPrice: 6400,
-    growthTime: 3600,
-    xpReward: 3200,
+    seedPrice: 2500,
+    sellPrice: 10800,
+    growthTime: 21600,
+    xpReward: 4200,
     requiredLevel: 30,
-    description: 'Trái cây huyền thoại tỏa ánh vàng rực, giá trị và XP tối thượng!'
+    description: 'Trái cây huyền thoại (6 giờ), tổng lãi & XP tối thượng!'
   }
 ];
 
@@ -507,11 +507,17 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     buyPrice: 200,
     produceName: 'Trứng gà',
     produceIcon: '🥚',
-    produceSellPrice: 60,
+    produceSellPrice: 95,
     productionTime: 60,
     xpReward: 25,
     requiredLevel: 1,
-    description: 'Đẻ nhanh ổn định, phù hợp người mới bắt đầu.'
+    adultFeedsRequired: 2,
+    meatName: 'Thịt Gà',
+    meatIcon: '🍗',
+    meatQty: 2,
+    meatSellPrice: 85,
+    marketXpReward: 35,
+    description: 'Trong lúc nuôi đẻ Trứng gà; trưởng thành xuất chuồng nhận Vàng + Thịt Gà.'
   },
   {
     id: 'bantam',
@@ -521,11 +527,17 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     buyPrice: 280,
     produceName: 'Trứng gà tre',
     produceIcon: '🥚',
-    produceSellPrice: 88,
+    produceSellPrice: 115,
     productionTime: 70,
     xpReward: 34,
     requiredLevel: 2,
-    description: 'Nhỏ gọn nhẹ nhàng, ít tốn công chăm sóc mà trứng thơm ngon.'
+    adultFeedsRequired: 2,
+    meatName: 'Thịt Gà',
+    meatIcon: '🍗',
+    meatQty: 2,
+    meatSellPrice: 85,
+    marketXpReward: 42,
+    description: 'Đẻ Trứng gà tre thơm ngon; trưởng thành xuất chuồng nhận Vàng + Thịt Gà.'
   },
   {
     id: 'black_chicken',
@@ -539,7 +551,13 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     productionTime: 105,
     xpReward: 58,
     requiredLevel: 2,
-    description: 'Lông đen mượt quý hiếm, trứng bổ dưỡng bán giá cao.'
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Gà',
+    meatIcon: '🍗',
+    meatQty: 3,
+    meatSellPrice: 85,
+    marketXpReward: 68,
+    description: 'Đẻ Trứng gà ác bổ dưỡng; trưởng thành xuất chuồng nhận Vàng + Thịt Gà.'
   },
   {
     id: 'duck',
@@ -549,11 +567,17 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     buyPrice: 350,
     produceName: 'Trứng vịt',
     produceIcon: '🥚',
-    produceSellPrice: 110,
+    produceSellPrice: 135,
     productionTime: 120,
     xpReward: 45,
     requiredLevel: 3,
-    description: 'Vịt bầu mũm mĩm cho sản lượng & giá trị ổn định.'
+    adultFeedsRequired: 2,
+    meatName: 'Thịt Vịt',
+    meatIcon: '🍖',
+    meatQty: 2,
+    meatSellPrice: 120,
+    marketXpReward: 52,
+    description: 'Đẻ Trứng vịt béo ngậy; trưởng thành xuất chuồng nhận Vàng + Thịt Vịt.'
   },
   {
     id: 'goose',
@@ -567,7 +591,13 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     productionTime: 150,
     xpReward: 82,
     requiredLevel: 4,
-    description: 'Ngỗng cổ cao thanh lịch cung cấp lông vũ mềm chế tạo Gối lông vũ.'
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Vịt',
+    meatIcon: '🍖',
+    meatQty: 3,
+    meatSellPrice: 120,
+    marketXpReward: 85,
+    description: 'Cho Lông ngỗng trắng mềm; trưởng thành xuất chuồng nhận Vàng + Thịt Vịt.'
   },
   {
     id: 'rabbit',
@@ -581,7 +611,13 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     productionTime: 180,
     xpReward: 80,
     requiredLevel: 4,
-    description: 'Chú thỏ trắng đáng yêu mang lại lông mềm và may mắn.'
+    adultFeedsRequired: 2,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 2,
+    meatSellPrice: 160,
+    marketXpReward: 80,
+    description: 'Cho Lông thỏ may mắn; trưởng thành xuất chuồng nhận Vàng + Thịt Thỏ.'
   },
   {
     id: 'lop_rabbit',
@@ -595,7 +631,13 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     productionTime: 200,
     xpReward: 108,
     requiredLevel: 5,
-    description: 'Tai dài cụp mềm siêu cưng, lông xám mượt có giá trị cao.'
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Thỏ',
+    meatIcon: '🍖',
+    meatQty: 3,
+    meatSellPrice: 160,
+    marketXpReward: 105,
+    description: 'Cho Len thỏ xám mượt; trưởng thành xuất chuồng nhận Vàng + Thịt Thỏ.'
   },
   {
     id: 'pig',
@@ -603,13 +645,19 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     icon: '🐷',
     rarity: 'rare',
     buyPrice: 1000,
-    produceName: 'Nấm cục',
-    produceIcon: '🍄',
+    produceName: 'Thịt Ba Chỉ',
+    produceIcon: '🥓',
     produceSellPrice: 340,
     productionTime: 300,
     xpReward: 140,
     requiredLevel: 6,
-    description: 'Heo hồng tinh nghịch đánh hơi tìm nấm quý.'
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 3,
+    meatSellPrice: 260,
+    marketXpReward: 150,
+    description: 'Nuôi lấy Thịt Ba Chỉ tươi ngon; xuất chuồng nhận Vàng lớn + Thịt Heo!'
   },
   {
     id: 'mini_boar',
@@ -617,13 +665,19 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     icon: '🐗',
     rarity: 'special',
     buyPrice: 1350,
-    produceName: 'Nấm thông rừng',
-    produceIcon: '🍄',
+    produceName: 'Thịt Heo Rừng',
+    produceIcon: '🥓',
     produceSellPrice: 430,
     productionTime: 280,
     xpReward: 230,
     requiredLevel: 7,
-    description: 'Nhanh nhẹn dẻo dai, săn nấm rừng mang lại điểm XP cực cao!'
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Heo',
+    meatIcon: '🥩',
+    meatQty: 4,
+    meatSellPrice: 260,
+    marketXpReward: 210,
+    description: 'Nuôi lấy Thịt Heo Rừng hảo hạng; xuất chuồng nhận Vàng + Thịt Heo giá trị cao!'
   },
   {
     id: 'sheep',
@@ -637,7 +691,13 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     productionTime: 480,
     xpReward: 250,
     requiredLevel: 8,
-    description: 'Cừu trắng bộ lông dày ấm áp cung cấp len dệt Khăn len.'
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Cừu',
+    meatIcon: '🍖',
+    meatQty: 3,
+    meatSellPrice: 380,
+    marketXpReward: 240,
+    description: 'Cừu trắng cho Lông cừu ấm áp; xuất chuồng nhận Vàng + Thịt Cừu.'
   },
   {
     id: 'cow',
@@ -651,7 +711,13 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     productionTime: 600,
     xpReward: 400,
     requiredLevel: 10,
-    description: 'Bò sữa đốm đen trắng hiền lành cho dòng sữa tươi thơm ngon.'
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Bò',
+    meatIcon: '🥩',
+    meatQty: 3,
+    meatSellPrice: 620,
+    marketXpReward: 380,
+    description: 'Bò sữa cho Sữa tươi thơm ngon; xuất chuồng nhận Vàng + Thịt Bò tươi!'
   },
   {
     id: 'golden_cow',
@@ -666,7 +732,13 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     xpReward: 540,
     requiredLevel: 11,
     maxHarvests: 10,
-    description: 'Giống bò vàng quý cho sữa đặc béo ngậy và XP vượt trội.'
+    adultFeedsRequired: 3,
+    meatName: 'Thịt Bò',
+    meatIcon: '🥩',
+    meatQty: 4,
+    meatSellPrice: 620,
+    marketXpReward: 480,
+    description: 'Giống bò vàng quý cho Sữa vàng; xuất chuồng nhận Vàng + Thịt Bò thượng hạng!'
   }
 ];
 
@@ -696,6 +768,132 @@ export function getAnimalMaxHarvests(animalId: string): number {
   }
 }
 
+export const ANIMAL_MEAT_PRICE_MAP: Record<string, { price: number; icon: string }> = {
+  'Thịt Gà': { price: 85, icon: '🍗' },
+  'Thịt Vịt': { price: 120, icon: '🍖' },
+  'Thịt Thỏ': { price: 160, icon: '🍖' },
+  'Thịt Heo': { price: 260, icon: '🥩' },
+  'Thịt Cừu': { price: 380, icon: '🍖' },
+  'Thịt Bò': { price: 620, icon: '🥩' },
+};
+
+export function getAnimalAdultFeedsRequired(animalId: string): number {
+  const cfg = ANIMALS_CONFIG.find(a => a.id === animalId);
+  return cfg?.adultFeedsRequired ?? 2;
+}
+
+export function getAnimalFeedUnitCost(animalId: string): number {
+  if (animalId === 'pig' || animalId === 'mini_boar') return 17; // pig_feed: 85/5
+  if (animalId === 'rabbit' || animalId === 'lop_rabbit' || animalId === 'sheep' || animalId === 'cow' || animalId === 'golden_cow') {
+    return 13; // grass_carrot: 65/5
+  }
+  return 9; // poultry_feed: 45/5
+}
+
+export function getAnimalMarketPayout(
+  animalId: string,
+  harvestCount: number,
+  growthFeedCount?: number,
+  variantId?: string
+): {
+  isAdult: boolean;
+  growthPct: number;
+  adultFeedsRequired: number;
+  marketCoins: number;
+  meatName: string;
+  meatIcon: string;
+  meatQty: number;
+  meatUnitPrice: number;
+  meatValue: number;
+  xpReward: number;
+  totalCost: number;
+  byproductValue: number;
+  profitMultiplier: number;
+  variantMultiplier: number;
+} {
+  const cfg = ANIMALS_CONFIG.find(a => a.id === animalId);
+  if (!cfg) {
+    return {
+      isAdult: false,
+      growthPct: 0,
+      adultFeedsRequired: 2,
+      marketCoins: 0,
+      meatName: 'Thịt',
+      meatIcon: '🥩',
+      meatQty: 0,
+      meatUnitPrice: 0,
+      meatValue: 0,
+      xpReward: 0,
+      totalCost: 0,
+      byproductValue: 0,
+      profitMultiplier: 1,
+      variantMultiplier: 1,
+    };
+  }
+  const adultFeedsRequired = cfg.adultFeedsRequired ?? 2;
+  const effectiveFeeds = Math.max(harvestCount, growthFeedCount ?? 0);
+  const isAdult = effectiveFeeds >= adultFeedsRequired;
+  const growthPct = Math.min(100, Math.round((effectiveFeeds / Math.max(1, adultFeedsRequired)) * 100));
+  const feedUnitCost = getAnimalFeedUnitCost(animalId);
+  const totalCost = cfg.buyPrice + feedUnitCost * Math.max(adultFeedsRequired, effectiveFeeds);
+  const byproductValue = Math.max(0, harvestCount) * cfg.produceSellPrice;
+  const meatName = cfg.meatName ?? 'Thịt Heo';
+  const meatIcon = cfg.meatIcon ?? '🥩';
+  const meatUnitPrice = cfg.meatSellPrice ?? ANIMAL_MEAT_PRICE_MAP[meatName]?.price ?? 100;
+
+  if (!isAdult) {
+    // Early sale before adulthood: partial refund only, no meat bonus
+    const maxH = getAnimalMaxHarvests(animalId);
+    const refund = calculateAnimalSellPrice(cfg.buyPrice, harvestCount, maxH);
+    const estCost = cfg.buyPrice + feedUnitCost * effectiveFeeds;
+    return {
+      isAdult: false,
+      growthPct,
+      adultFeedsRequired,
+      marketCoins: refund,
+      meatName,
+      meatIcon,
+      meatQty: 0,
+      meatUnitPrice,
+      meatValue: 0,
+      xpReward: 0,
+      totalCost: estCost,
+      byproductValue,
+      profitMultiplier: estCost > 0 ? Number(((refund + byproductValue) / estCost).toFixed(2)) : 1,
+      variantMultiplier: 1,
+    };
+  }
+
+  const variantMult = variantId ? getAnimalVariant(variantId)?.sellMultiplier ?? 1 : 1;
+  const meatQty = cfg.meatQty ?? 2;
+  const meatValue = meatQty * meatUnitPrice;
+  // Guarantee clear profit on Xuất chuồng: marketCoins + meatValue >= 1.15x buyPrice
+  // and (marketCoins + meatValue + byproductValue) >= 1.45x (buyPrice + feed costs)
+  const targetCoinsForLifecycle = Math.ceil((totalCost * 1.45 - meatValue - byproductValue) / 10) * 10;
+  const minCoinsAboveBuy = Math.ceil((cfg.buyPrice * 1.15 - meatValue) / 10) * 10;
+  const floorCoins = Math.round(cfg.buyPrice * 0.55);
+  const baseMarketCoins = Math.max(floorCoins, minCoinsAboveBuy, targetCoinsForLifecycle);
+  const marketCoins = Math.round((baseMarketCoins * variantMult) / 10) * 10;
+  const totalReturn = marketCoins + meatValue + byproductValue;
+
+  return {
+    isAdult: true,
+    growthPct: 100,
+    adultFeedsRequired,
+    marketCoins,
+    meatName,
+    meatIcon,
+    meatQty,
+    meatUnitPrice,
+    meatValue,
+    xpReward: cfg.marketXpReward ?? Math.round(cfg.xpReward * 1.1),
+    totalCost,
+    byproductValue,
+    profitMultiplier: totalCost > 0 ? Number((totalReturn / totalCost).toFixed(2)) : 1.5,
+    variantMultiplier: variantMult,
+  };
+}
+
 export function calculateAnimalSellPrice(
   buyPrice: number,
   harvestCount: number,
@@ -704,62 +902,61 @@ export function calculateAnimalSellPrice(
   const safeMax = Math.max(1, maxHarvests);
   const safeUsed = Math.min(safeMax, Math.max(0, harvestCount));
   const remaining = safeMax - safeUsed;
-  if (remaining <= 0) return 0;
+  if (remaining <= 0) return Math.round(buyPrice * 0.55);
   const raw = Math.round(buyPrice * 0.65 * (remaining / safeMax));
-  // Minimum 12% of buyPrice when at least 1 harvest remains; always strictly below buyPrice
-  const minFloor = Math.round(buyPrice * 0.12);
+  const minFloor = Math.round(buyPrice * 0.15);
   return Math.min(Math.round(buyPrice * 0.65), Math.max(minFloor, raw));
 }
 
 export const FACTORY_LEVELS_CONFIG: FactoryLevelConfig[] = [
   {
     level: 1,
-    slots: 1,
+    slots: 2,
     speedBonusPct: 0,
     doubleChancePct: 0,
     requiredLevel: 1,
     costCoins: 0,
     costGems: 0,
-    label: 'Cơ bản (Mở sẵn)',
+    label: 'Cơ bản (2 ô chờ)',
   },
   {
     level: 2,
-    slots: 2,
+    slots: 3,
     speedBonusPct: 10,
     doubleChancePct: 0,
     requiredLevel: 8,
-    costCoins: 25000,
+    costCoins: 20000,
     costGems: 0,
-    label: 'Dây chuyền đôi',
+    label: 'Dây chuyền 3 ô',
   },
   {
     level: 3,
-    slots: 3,
+    slots: 4,
     speedBonusPct: 20,
     doubleChancePct: 10,
     requiredLevel: 14,
-    costCoins: 65000,
+    costCoins: 70000,
     costGems: 0,
     label: 'Xưởng chuyên nghiệp',
   },
   {
     level: 4,
-    slots: 4,
+    slots: 5,
     speedBonusPct: 30,
     doubleChancePct: 20,
     requiredLevel: 20,
-    costCoins: 150000,
+    costCoins: 165000,
     costGems: 30,
     label: 'Nhà máy hiện đại',
   },
   {
     level: 5,
-    slots: 5,
+    slots: 6,
     speedBonusPct: 45,
     doubleChancePct: 35,
     requiredLevel: 26,
-    costCoins: 350000,
-    costGems: 80,
+    costCoins: 380000,
+    costGems: 85,
     label: 'Tổ hợp tối thượng',
   },
 ];
@@ -767,6 +964,39 @@ export const FACTORY_LEVELS_CONFIG: FactoryLevelConfig[] = [
 export function getFactoryLevelConfig(level: number): FactoryLevelConfig {
   const clamped = Math.min(5, Math.max(1, Math.floor(level || 1)));
   return FACTORY_LEVELS_CONFIG.find(c => c.level === clamped) ?? FACTORY_LEVELS_CONFIG[0];
+}
+
+export function formatDurationVi(totalSec: number): string {
+  const sec = Math.max(0, Math.ceil(totalSec));
+  if (sec < 60) return `${sec}s`;
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) {
+    return m > 0 ? `${h}g ${m}p` : `${h}g`;
+  }
+  return s > 0 && m < 10 ? `${m}p ${s}s` : `${m}p`;
+}
+
+export function getBalancedRecipeCraftTimeSec(recipe: Pick<ProcessingRecipe, 'requiredLevel' | 'processTime'>): number {
+  const lv = recipe.requiredLevel || 1;
+  const raw = Math.max(20, Math.min(100, recipe.processTime || 35));
+  const norm = (raw - 20) / 80; // 0..1
+  if (lv <= 6) {
+    // Cơ bản (cấp thấp): 10 – 30 phút (600 – 1800s)
+    const minutes = Math.round(10 + Math.min(1, lv / 6) * 12 + norm * 8);
+    return Math.min(30, Math.max(10, minutes)) * 60;
+  }
+  if (lv <= 17) {
+    // Trung bình: 45 phút – 2 tiếng (2700 – 7200s)
+    const lvRatio = (lv - 7) / 10;
+    const minutes = Math.round((45 + lvRatio * 55 + norm * 20) / 5) * 5;
+    return Math.min(120, Math.max(45, minutes)) * 60;
+  }
+  // Cao cấp / 3★: 3 – 5 tiếng (10800 – 18000s)
+  const hiRatio = Math.min(1, (lv - 18) / 10);
+  const minutes = Math.round((180 + hiRatio * 90 + norm * 30) / 15) * 15;
+  return Math.min(300, Math.max(180, minutes)) * 60;
 }
 
 export function getRecipeStageDurations(
@@ -1036,6 +1266,68 @@ export const INITIAL_ACHIEVEMENTS: Achievement[] = [
     progress: 0,
     rewardGems: 10,
     claimed: false
+  },
+  // === THÀNH TỰU DÀI HẠN & PHẦN THƯỞNG ĐỘC QUYỀN ===
+  {
+    id: 'lt_streak_14',
+    title: 'Chăm Chỉ',
+    description: 'Điểm danh 14 ngày liên tục để nhận thú cưng độc quyền',
+    icon: '🦄',
+    target: 14,
+    progress: 0,
+    rewardGems: 25,
+    claimed: false,
+    category: 'exclusive',
+    exclusiveLabel: 'Độc Quyền',
+    exclusiveBadgeType: 'achievement',
+    rewardSummary: '🦄 Kỳ Lân Mini (Tự bắt sâu 1/ngày, +5% Vàng bán) + 25💎',
+    rewardPetId: 'mini_unicorn',
+  },
+  {
+    id: 'lt_neighbor_20',
+    title: 'Hàng Xóm Quốc Dân',
+    description: 'Tưới nước / bắt sâu / nhổ cỏ hộ bạn bè 20 lần',
+    icon: '🚿',
+    target: 20,
+    progress: 0,
+    rewardGems: 20,
+    claimed: false,
+    category: 'exclusive',
+    exclusiveLabel: 'Thành Tựu',
+    exclusiveBadgeType: 'achievement',
+    rewardSummary: '🚿 Bình Tưới Vàng (+15% tốc độ lớn cây) + Khung tên đặc biệt + 20💎',
+    rewardItemKey: 'goldenWateringCan',
+  },
+  {
+    id: 'lt_chef_30',
+    title: 'Bếp Trưởng Thượng Hạng',
+    description: 'Chế biến 30 món đạt chuẩn Thượng Hạng (3⭐) ở Nhà Máy',
+    icon: '👨‍🍳',
+    target: 30,
+    progress: 0,
+    rewardGems: 25,
+    claimed: false,
+    category: 'exclusive',
+    exclusiveLabel: 'Thành Tựu',
+    exclusiveBadgeType: 'achievement',
+    rewardSummary: '🔥 Lò Nướng Vàng (-15% thời gian chờ Nhà Máy) + Huy hiệu Đầu bếp + 25💎',
+    rewardItemKey: 'goldenOven',
+  },
+  {
+    id: 'lt_fish_10',
+    title: 'Vua Sưu Tập',
+    description: 'Mở khóa và sở hữu đủ 10 loài cá trong Ao Cá',
+    icon: '🐠',
+    target: 10,
+    progress: 0,
+    rewardGems: 25,
+    claimed: false,
+    category: 'exclusive',
+    exclusiveLabel: 'Độc Quyền',
+    exclusiveBadgeType: 'achievement',
+    rewardSummary: '👑 Cá Koi Hoàng Kim độc quyền thả ao + 25💎',
+    rewardFishId: 'golden_koi',
+    rewardItemKey: 'goldenKoi',
   }
 ];
 
@@ -1083,11 +1375,11 @@ export const FISH_CONFIG: FishConfig[] = [
     bodyColor: '#ec4899',
     finColor: '#fbcfe8',
     buyPrice: 180,
-    sellPrice: 255,
+    sellPrice: 275,
     growTime: 300,
     xpReward: 42,
     requiredLevel: 3,
-    description: 'Cá bảy màu nhỏ xinh rực rỡ sắc cầu vồng, lớn nhanh (lãi 42%).'
+    description: 'Cá bảy màu nhỏ xinh rực rỡ sắc cầu vồng, lớn nhanh (lãi 53%).'
   },
 
   // === GIAI ĐOẠN 2: NÔNG DÂN LÀNH NGHỀ (Lv.5 - Lv.9) ===
@@ -1115,11 +1407,11 @@ export const FISH_CONFIG: FishConfig[] = [
     bodyColor: '#475569',
     finColor: '#94a3b8',
     buyPrice: 300,
-    sellPrice: 420,
+    sellPrice: 455,
     growTime: 540,
     xpReward: 68,
     requiredLevel: 6,
-    description: 'Cá trê đồng khỏe mạnh râu dài đặc trưng (lãi 40%).'
+    description: 'Cá trê đồng khỏe mạnh râu dài đặc trưng (lãi 52%).'
   },
   {
     id: 'giant_prawn',
@@ -1145,11 +1437,11 @@ export const FISH_CONFIG: FishConfig[] = [
     bodyColor: '#d97706',
     finColor: '#fef3c7',
     buyPrice: 390,
-    sellPrice: 560,
+    sellPrice: 595,
     growTime: 660,
     xpReward: 92,
     requiredLevel: 8,
-    description: 'Ốc hương biển vỏ vân nâu thơm ngọt giòn sần sật (lãi 44%).'
+    description: 'Ốc hương biển vỏ vân nâu thơm ngọt giòn sần sật (lãi 53%).'
   },
 
   // === GIAI ĐOẠN 3: CHỦ TRANG TRẠI (Lv.10 - Lv.15) ===
@@ -1177,11 +1469,11 @@ export const FISH_CONFIG: FishConfig[] = [
     bodyColor: '#fb7136',
     finColor: '#ffd6a5',
     buyPrice: 420,
-    sellPrice: 600,
+    sellPrice: 740,
     growTime: 720,
     xpReward: 95,
     requiredLevel: 11,
-    description: 'Cá vàng vây voan thướt tha như lụa (lãi 43%).'
+    description: 'Cá vàng vây voan thướt tha như lụa (lãi 76%).'
   },
   {
     id: 'field_crab',
@@ -1222,11 +1514,11 @@ export const FISH_CONFIG: FishConfig[] = [
     bodyColor: '#f59e0b',
     finColor: '#fffbeb',
     buyPrice: 680,
-    sellPrice: 980,
+    sellPrice: 1020,
     growTime: 1020,
     xpReward: 155,
     requiredLevel: 14,
-    description: 'Sò điệp béo ngậy cực hợp nướng mỡ hành thơm nức (lãi 44%).'
+    description: 'Sò điệp béo ngậy cực hợp nướng mỡ hành thơm nức (lãi 50%).'
   },
 
   // === GIAI ĐOẠN 4: ĐẠI ĐIỀN CHỦ (Lv.16 - Lv.22) ===
@@ -1269,11 +1561,11 @@ export const FISH_CONFIG: FishConfig[] = [
     bodyColor: '#dc2626',
     finColor: '#fca5a5',
     buyPrice: 1050,
-    sellPrice: 1520,
+    sellPrice: 1600,
     growTime: 1440,
     xpReward: 225,
     requiredLevel: 18,
-    description: 'Tôm hùm đất càng đỏ rực thịt dai ngọt đậm đà (lãi 45%).'
+    description: 'Tôm hùm đất càng đỏ rực thịt dai ngọt đậm đà (lãi 52%).'
   },
   {
     id: 'mini_octopus',
@@ -1331,7 +1623,7 @@ export const FISH_CONFIG: FishConfig[] = [
     bodyColor: '#eab308',
     finColor: '#16a34a',
     buyPrice: 1200,
-    sellPrice: 1680,
+    sellPrice: 1880,
     growTime: 2700,
     xpReward: 320,
     gemReward: 1,
@@ -1372,6 +1664,25 @@ export const FISH_CONFIG: FishConfig[] = [
     gemDropChance: 0.28,
     requiredLevel: 30,
     description: 'Sinh vật huyền thoại hiền hòa, 28% thưởng +2 Kim cương & XP khủng!'
+  },
+  {
+    id: 'golden_koi',
+    name: 'Cá Koi Hoàng Kim',
+    icon: '👑',
+    rarity: 'special',
+    waterCategory: 'freshwater',
+    bodyColor: '#facc15',
+    finColor: '#fef08a',
+    buyPrice: 0,
+    sellPrice: 3600,
+    growTime: 1800,
+    xpReward: 520,
+    gemReward: 2,
+    gemDropChance: 0.35,
+    requiredLevel: 1,
+    description: 'Loài cá ĐỘC QUYỀN không bán bằng Vàng! Phần thưởng vinh danh khi đạt mốc Vua Sưu Tập 10 loài cá.',
+    exclusiveBadge: 'achievement',
+    exclusiveHint: 'Mở khóa từ mốc Thành Tựu Vua Sưu Tập (10 loài cá)!',
   }
 ];
 
@@ -1382,9 +1693,9 @@ export const POND_CAPACITY_TIERS: Array<{
   requiredLevel: number;
 }> = [
   { capacity: 6, upgradeCoins: 0, upgradeGems: 0, requiredLevel: 5 },
-  { capacity: 8, upgradeCoins: 1200, upgradeGems: 0, requiredLevel: 6 },
-  { capacity: 10, upgradeCoins: 2800, upgradeGems: 5, requiredLevel: 8 },
-  { capacity: 12, upgradeCoins: 5200, upgradeGems: 12, requiredLevel: 10 },
+  { capacity: 8, upgradeCoins: 1500, upgradeGems: 0, requiredLevel: 6 },
+  { capacity: 10, upgradeCoins: 4500, upgradeGems: 8, requiredLevel: 8 },
+  { capacity: 12, upgradeCoins: 12000, upgradeGems: 20, requiredLevel: 10 },
 ];
 
 export const POND_DECOR_CONFIG: PondDecorConfig[] = [
@@ -1423,6 +1734,258 @@ export const POND_DECOR_CONFIG: PondDecorConfig[] = [
     description: 'Cây cầu gỗ vòm cổ kính treo đèn lồng đỏ ấm cúng bắc qua góc hồ.',
   },
 ];
+
+// =========================================================
+// AO CÁ VUI VẺ — PHÔNG NỀN THỦY CUNG, LAI CÁ & BIẾN THỂ HIẾM
+// =========================================================
+
+export interface PondThemeConfig {
+  id: 'classic' | 'coral' | 'night_aquarium' | 'sunken_castle';
+  name: string;
+  icon: string;
+  priceCoins: number;
+  requiredLevel: number;
+  description: string;
+  previewBg: string;
+}
+
+export const POND_THEMES_CONFIG: PondThemeConfig[] = [
+  {
+    id: 'classic',
+    name: 'Ao Làng Cổ Điển',
+    icon: '🪷',
+    priceCoins: 0,
+    requiredLevel: 1,
+    description: 'Mặt ao xanh ngọc, bờ cỏ non và lá sen quen thuộc của làng quê.',
+    previewBg: 'linear-gradient(135deg,#6be6dd,#14869e)',
+  },
+  {
+    id: 'coral',
+    name: 'Đáy Cát San Hô',
+    icon: '🪸',
+    priceCoins: 800,
+    requiredLevel: 5,
+    description: 'Nước xanh ngọc trong vắt với cát vàng, sao biển và rạn san hô rực rỡ.',
+    previewBg: 'linear-gradient(135deg,#7ef9f0,#0ea5e9)',
+  },
+  {
+    id: 'night_aquarium',
+    name: 'Thủy Cung Đêm',
+    icon: '🏮',
+    priceCoins: 1500,
+    requiredLevel: 6,
+    description: 'Màu xanh tím dịu mắt cùng hoa đăng phát sáng và đom đóm mặt nước.',
+    previewBg: 'linear-gradient(135deg,#6366f1,#1e1b4b)',
+  },
+  {
+    id: 'sunken_castle',
+    name: 'Lâu Đài Chìm',
+    icon: '🏰',
+    priceCoins: 2500,
+    requiredLevel: 8,
+    description: 'Đại dương sâu thẳm bí ẩn với bóng lâu đài cổ và cột bọt khí lung linh.',
+    previewBg: 'linear-gradient(135deg,#0284c7,#082f49)',
+  },
+];
+
+export function getPondThemeConfig(themeId?: string): PondThemeConfig {
+  return POND_THEMES_CONFIG.find(t => t.id === themeId) ?? POND_THEMES_CONFIG[0];
+}
+
+export interface FishVariantConfig {
+  id: string;
+  fishId: string; // maps to existing FISH_CONFIG artwork
+  name: string;
+  rarity: 'common' | 'uncommon' | 'rare' | 'mythic';
+  cssFilter: string;
+  crown?: boolean;
+  auraColor?: string;
+  sellMultiplier: number;
+  hint: string;
+}
+
+export const FISH_BREED_FEE_COINS = 120;
+export const FISH_BREED_DURATION_MIN = 15; // 15 phút ấp trứng cá
+export const MAX_DAILY_FISH_BREEDS = 2;
+export const MAX_DAILY_FRIEND_BUBBLE_STEALS = 3;
+export const MAX_DAILY_FRIEND_INTRUDER_HELPS = 3;
+
+export const FISH_VARIANTS_CONFIG: FishVariantConfig[] = [
+  // Thường
+  {
+    id: 'fv_carp_classic',
+    fishId: 'carp',
+    name: 'Cá Chép Vàng',
+    rarity: 'common',
+    cssFilter: 'none',
+    sellMultiplier: 1.0,
+    hint: 'Giống cá quen thuộc dễ nuôi trong ao làng.',
+  },
+  {
+    id: 'fv_tilapia_river',
+    fishId: 'tilapia',
+    name: 'Cá Rô Sông Xanh',
+    rarity: 'common',
+    cssFilter: 'hue-rotate(15deg) saturate(1.15)',
+    sellMultiplier: 1.05,
+    hint: 'Vảy óng xanh dịu mát, hay nổi bọt sớm mai.',
+  },
+  {
+    id: 'fv_goldfish_pearl',
+    fishId: 'veil_goldfish',
+    name: 'Cá Vàng Đuôi Lụa',
+    rarity: 'common',
+    cssFilter: 'saturate(1.25) brightness(1.06)',
+    sellMultiplier: 1.1,
+    hint: 'Đuôi voan mềm mại lấp lánh dưới nắng.',
+  },
+  // Khá
+  {
+    id: 'fv_koi_kohaku',
+    fishId: 'koi',
+    name: 'Cá Koi Đỏ Trắng',
+    rarity: 'uncommon',
+    cssFilter: 'saturate(1.3) contrast(1.08)',
+    auraColor: 'rgba(251,146,60,0.45)',
+    sellMultiplier: 1.25,
+    hint: 'Nở ra khi lai các loài cá chép hoặc cá rô.',
+  },
+  {
+    id: 'fv_guppy_neon',
+    fishId: 'guppy',
+    name: 'Cá Bảy Màu Neon',
+    rarity: 'uncommon',
+    cssFilter: 'hue-rotate(45deg) saturate(1.55) brightness(1.08)',
+    auraColor: 'rgba(236,72,153,0.45)',
+    sellMultiplier: 1.3,
+    hint: 'Sắc màu neon rực rỡ bơi thành từng dải sáng.',
+  },
+  {
+    id: 'fv_clownfish_reef',
+    fishId: 'salmon',
+    name: 'Cá Hề Rạn San Hô',
+    rarity: 'uncommon',
+    cssFilter: 'hue-rotate(-14deg) saturate(1.7) brightness(1.06)',
+    auraColor: 'rgba(249,115,22,0.45)',
+    sellMultiplier: 1.35,
+    hint: 'Màu cam rực nổi bật như cá hề đại dương.',
+  },
+  // Hiếm / Quý Tộc
+  {
+    id: 'fv_dragon_royal',
+    fishId: 'dragon_carp',
+    name: 'Cá Rồng Hoàng Gia',
+    rarity: 'rare',
+    cssFilter: 'hue-rotate(-18deg) saturate(1.6) brightness(1.1)',
+    crown: true,
+    auraColor: 'rgba(250,204,21,0.65)',
+    sellMultiplier: 1.65,
+    hint: 'Biến thể quý tộc mang vảy vàng rực và vương miện.',
+  },
+  {
+    id: 'fv_mini_whale_sky',
+    fishId: 'mini_whale',
+    name: 'Cá Voi Mini Mây Trời',
+    rarity: 'rare',
+    cssFilter: 'hue-rotate(15deg) saturate(1.35) brightness(1.12)',
+    crown: true,
+    auraColor: 'rgba(56,189,248,0.65)',
+    sellMultiplier: 1.75,
+    hint: 'Cá voi tí hon hiền hòa tỏa ánh sáng xanh da trời.',
+  },
+  {
+    id: 'fv_starfish_seahorse',
+    fishId: 'tuna',
+    name: 'Cá Ngựa Ánh Sao',
+    rarity: 'rare',
+    cssFilter: 'hue-rotate(115deg) saturate(1.65) brightness(1.14)',
+    crown: true,
+    auraColor: 'rgba(192,132,252,0.7)',
+    sellMultiplier: 1.8,
+    hint: 'Ánh tím lấp lánh như bầu trời đầy sao đêm.',
+  },
+  // Thần Thoại
+  {
+    id: 'fv_carp_dragon_myth',
+    fishId: 'golden_koi',
+    name: 'Cá Chép Hóa Rồng',
+    rarity: 'mythic',
+    cssFilter: 'hue-rotate(-10deg) saturate(1.85) brightness(1.18) contrast(1.08)',
+    crown: true,
+    auraColor: 'rgba(253,224,71,0.9)',
+    sellMultiplier: 2.35,
+    hint: 'Huyền thoại vượt vũ môn — cực hiếm khi lai cá!',
+  },
+  {
+    id: 'fv_rainbow_fairy_myth',
+    fishId: 'deep_pearl',
+    name: 'Cá Tiên Cầu Vồng',
+    rarity: 'mythic',
+    cssFilter: 'hue-rotate(195deg) saturate(2.1) brightness(1.18)',
+    crown: true,
+    auraColor: 'rgba(244,114,182,0.9)',
+    sellMultiplier: 2.5,
+    hint: 'Tỏa ánh cầu vồng lấp lánh mang lại tài lộc dồi dào.',
+  },
+];
+
+export function getFishVariant(variantId?: string): FishVariantConfig | undefined {
+  if (!variantId) return undefined;
+  return FISH_VARIANTS_CONFIG.find(v => v.id === variantId);
+}
+
+export function getFishVariantRarityMeta(rarity?: 'common' | 'uncommon' | 'rare' | 'mythic') {
+  switch (rarity) {
+    case 'mythic':
+      return {
+        label: 'Thần Thoại',
+        badgeClass: 'bg-gradient-to-r from-amber-300 via-pink-300 to-cyan-300 text-purple-950 border-purple-700',
+        borderClass: 'border-amber-400',
+      };
+    case 'rare':
+      return {
+        label: 'Quý Tộc',
+        badgeClass: 'bg-amber-100 text-amber-900 border-amber-500',
+        borderClass: 'border-amber-300',
+      };
+    case 'uncommon':
+      return {
+        label: 'Khá',
+        badgeClass: 'bg-sky-100 text-sky-900 border-sky-400',
+        borderClass: 'border-sky-300',
+      };
+    default:
+      return {
+        label: 'Thường',
+        badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
+        borderClass: 'border-stone-200',
+      };
+  }
+}
+
+export function rollFishVariant(
+  parentAFishId: string,
+  parentBFishId: string,
+  coBreedBonus = false
+): FishVariantConfig {
+  const r = Math.random();
+  const mythicChance = coBreedBonus ? 0.14 : 0.07;
+  const rareChance = coBreedBonus ? 0.36 : 0.24;
+  const uncommonChance = coBreedBonus ? 0.78 : 0.66;
+
+  let tier: 'common' | 'uncommon' | 'rare' | 'mythic' = 'common';
+  if (r < mythicChance) tier = 'mythic';
+  else if (r < rareChance) tier = 'rare';
+  else if (r < uncommonChance) tier = 'uncommon';
+
+  // Favor matching parent if available in tier
+  const pool = FISH_VARIANTS_CONFIG.filter(v => v.rarity === tier);
+  const matching = pool.filter(v => v.fishId === parentAFishId || v.fishId === parentBFishId);
+  if (matching.length > 0 && Math.random() < 0.55) {
+    return matching[Math.floor(Math.random() * matching.length)];
+  }
+  return pool[Math.floor(Math.random() * pool.length)] ?? FISH_VARIANTS_CONFIG[0];
+}
 
 export const DOG_FEED_COST = 40;
 export const DOG_STEAL_PENALTY = 20;
@@ -1770,6 +2333,100 @@ const RAW_PROCESSING_RECIPES: ProcessingRecipe[] = [
     xpReward: 240,
     requiredLevel: 12,
     description: 'Bánh quy bơ sữa giòn tan thơm nức mũi, lãi +35%!'
+  },
+  {
+    id: 'meat_sandwich',
+    name: 'Bánh mì kẹp thịt gà',
+    icon: '🥪',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'crop', itemId: 'rice', name: 'Lúa nước', icon: '🌾', quantity: 2 },
+      { itemType: 'product', itemId: 'Thịt Gà', name: 'Thịt Gà', icon: '🍗', quantity: 1 },
+      { itemType: 'crop', itemId: 'tomato', name: 'Cà chua', icon: '🍅', quantity: 1 }
+    ],
+    processTime: 30,
+    sellPrice: 400,
+    xpReward: 75,
+    requiredLevel: 3,
+    description: 'Bánh mì giòn kẹp Thịt Gà & cà chua tươi mát giàu năng lượng!'
+  },
+  {
+    id: 'grilled_chicken',
+    name: 'Gà nướng khoai tây',
+    icon: '🍗',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'product', itemId: 'Thịt Gà', name: 'Thịt Gà', icon: '🍗', quantity: 2 },
+      { itemType: 'crop', itemId: 'potato', name: 'Khoai tây', icon: '🥔', quantity: 1 }
+    ],
+    processTime: 35,
+    sellPrice: 480,
+    xpReward: 92,
+    requiredLevel: 4,
+    description: 'Gà quay vàng óng thơm lừng kèm khoai tây nghiền béo bùi.'
+  },
+  {
+    id: 'pork_sausage',
+    name: 'Xúc xích heo hun khói',
+    icon: '🌭',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'product', itemId: 'Thịt Heo', name: 'Thịt Heo', icon: '🥩', quantity: 2 },
+      { itemType: 'crop', itemId: 'corn', name: 'Bắp ngô', icon: '🌽', quantity: 1 }
+    ],
+    processTime: 45,
+    sellPrice: 920,
+    xpReward: 165,
+    requiredLevel: 6,
+    description: 'Xúc xích làm từ Thịt Heo tươi & bắp ngọt thơm nức!'
+  },
+  {
+    id: 'pork_banh_mi',
+    name: 'Bánh mì thịt nướng',
+    icon: '🥖',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'product', itemId: 'Thịt Heo', name: 'Thịt Heo', icon: '🥩', quantity: 1 },
+      { itemType: 'product', itemId: 'Thịt Ba Chỉ', name: 'Thịt Ba Chỉ', icon: '🥓', quantity: 1 },
+      { itemType: 'crop', itemId: 'rice', name: 'Lúa nước', icon: '🌾', quantity: 2 }
+    ],
+    processTime: 50,
+    sellPrice: 1180,
+    xpReward: 195,
+    requiredLevel: 7,
+    description: 'Đặc sản bánh mì Việt Nam nhân thịt heo & ba chỉ nướng đậm đà!'
+  },
+  {
+    id: 'lamb_stew',
+    name: 'Cừu hầm rau củ',
+    icon: '🍲',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'product', itemId: 'Thịt Cừu', name: 'Thịt Cừu', icon: '🍖', quantity: 1 },
+      { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 2 },
+      { itemType: 'crop', itemId: 'potato', name: 'Khoai tây', icon: '🥔', quantity: 1 }
+    ],
+    processTime: 55,
+    sellPrice: 950,
+    xpReward: 210,
+    requiredLevel: 8,
+    description: 'Nồi cừu hầm mềm ngọt với cà rốt và khoai tây nông trại.'
+  },
+  {
+    id: 'shaking_beef',
+    name: 'Bò lúc lắc',
+    icon: '🥩',
+    machine: 'bakery',
+    ingredients: [
+      { itemType: 'product', itemId: 'Thịt Bò', name: 'Thịt Bò', icon: '🥩', quantity: 2 },
+      { itemType: 'crop', itemId: 'tomato', name: 'Cà chua', icon: '🍅', quantity: 2 },
+      { itemType: 'crop', itemId: 'potato', name: 'Khoai tây', icon: '🥔', quantity: 1 }
+    ],
+    processTime: 65,
+    sellPrice: 2450,
+    xpReward: 340,
+    requiredLevel: 10,
+    description: 'Bò lúc lắc mềm mọng áp chảo lửa lớn cùng cà chua & khoai tây!'
   },
   {
     id: 'farm_pizza',
@@ -2238,10 +2895,32 @@ const RAW_PROCESSING_RECIPES: ProcessingRecipe[] = [
   }
 ];
 
+// Auto-enforce balanced factory profit margin: ALWAYS 1.50x - 1.90x raw ingredient cost (before +20% 3★ bonus)
+const RAW_INGREDIENT_PRICE_MAP: Record<string, number> = {};
+CROPS_CONFIG.forEach(c => { RAW_INGREDIENT_PRICE_MAP[c.id] = c.sellPrice; });
+ANIMALS_CONFIG.forEach(a => { RAW_INGREDIENT_PRICE_MAP[a.produceName] = a.produceSellPrice; });
+Object.entries(ANIMAL_MEAT_PRICE_MAP).forEach(([k, v]) => { RAW_INGREDIENT_PRICE_MAP[k] = v.price; });
+FISH_CONFIG.forEach(f => { RAW_INGREDIENT_PRICE_MAP[f.id] = f.sellPrice; });
+
 export const PROCESSING_RECIPES: ProcessingRecipe[] = RAW_PROCESSING_RECIPES.map(recipe => {
   const meta = buildDefaultStepsForRecipe(recipe);
+  let rawCost = 0;
+  for (const ing of recipe.ingredients) {
+    const unit = RAW_INGREDIENT_PRICE_MAP[ing.itemId] ?? RAW_INGREDIENT_PRICE_MAP[ing.name] ?? 0;
+    rawCost += unit * ing.quantity;
+  }
+  const targetMult = recipe.requiredLevel >= 16 ? 1.8 : recipe.requiredLevel >= 8 ? 1.65 : 1.55;
+  const minSell = Math.ceil((rawCost * 1.45) / 5) * 5;
+  const targetSell = Math.ceil((rawCost * targetMult) / 5) * 5;
+  const maxSell = Math.floor((rawCost * 1.95) / 5) * 5;
+  const balancedSellPrice =
+    rawCost > 0
+      ? Math.max(minSell, Math.min(maxSell, targetSell))
+      : recipe.sellPrice;
   return {
     ...recipe,
+    craftTime: recipe.craftTime ?? getBalancedRecipeCraftTimeSec(recipe),
+    sellPrice: balancedSellPrice,
     craftGroup: recipe.craftGroup ?? meta.craftGroup,
     steps: recipe.steps && recipe.steps.length > 0 ? recipe.steps : meta.steps,
   };
@@ -2277,8 +2956,8 @@ export const SOIL_TIERS_CONFIG: Record<SoilTier, SoilTierConfig> = {
     timeMultiplier: 0.8,
     xpMultiplier: 1.1,
     yieldBonus: 0,
-    upgradeCoins: 1500,
-    upgradeGems: 5,
+    upgradeCoins: 2000,
+    upgradeGems: 6,
     badgeColor: '#b91c1c',
     description: 'Giảm 20% thời gian trồng · +10% XP.',
   },
@@ -2288,8 +2967,8 @@ export const SOIL_TIERS_CONFIG: Record<SoilTier, SoilTierConfig> = {
     timeMultiplier: 0.65,
     xpMultiplier: 1.25,
     yieldBonus: 1,
-    upgradeCoins: 4000,
-    upgradeGems: 15,
+    upgradeCoins: 6500,
+    upgradeGems: 18,
     badgeColor: '#1f2937',
     description: 'Giảm 35% thời gian trồng · +25% sản lượng & XP.',
   },
@@ -2306,18 +2985,31 @@ export interface DailyRewardConfig {
   day: number;
   coins: number;
   gems: number;
+  xp?: number;
+  feedId?: string;
+  feedQty?: number;
+  feedLabel?: string;
+  exclusivePetId?: string;
+  isMilestone?: boolean;
   label: string;
   icon: string;
 }
 
 export const DAILY_CHECKIN_REWARDS: DailyRewardConfig[] = [
-  { day: 1, coins: 100, gems: 0, label: '+100 Vàng', icon: '🪙' },
-  { day: 2, coins: 0, gems: 5, label: '+5 Kim cương', icon: '💎' },
-  { day: 3, coins: 200, gems: 0, label: '+200 Vàng', icon: '🪙' },
-  { day: 4, coins: 150, gems: 5, label: '+150 🪙 · +5 💎', icon: '🎁' },
-  { day: 5, coins: 300, gems: 0, label: '+300 Vàng', icon: '💰' },
-  { day: 6, coins: 0, gems: 12, label: '+12 Kim cương', icon: '💎' },
-  { day: 7, coins: 500, gems: 20, label: '+500 🪙 · +20 💎', icon: '👑' },
+  { day: 1, coins: 120, gems: 0, xp: 30, label: '+120🪙 · +30 XP', icon: '🪙' },
+  { day: 2, coins: 0, gems: 5, xp: 35, feedId: 'poultry_feed', feedQty: 2, feedLabel: 'Cám gà', label: '+5💎 · +2 Cám', icon: '💎' },
+  { day: 3, coins: 220, gems: 0, xp: 50, label: '+220🪙 · +50 XP', icon: '💰' },
+  { day: 4, coins: 180, gems: 5, xp: 55, feedId: 'fish_pellet', feedQty: 2, feedLabel: 'Cám cá', label: '+180🪙 · +5💎', icon: '🎁' },
+  { day: 5, coins: 320, gems: 0, xp: 80, feedId: 'grass_carrot', feedQty: 2, feedLabel: 'Cỏ & cà rốt', label: '+320🪙 · +80 XP', icon: '🧺' },
+  { day: 6, coins: 0, gems: 12, xp: 90, feedId: 'premium_bait', feedQty: 2, feedLabel: 'Mồi xịn', label: '+12💎 · +2 Mồi', icon: '🎣' },
+  { day: 7, coins: 600, gems: 20, xp: 150, isMilestone: true, label: 'Rương Hiếm: +600🪙 · +20💎', icon: '👑' },
+  { day: 8, coins: 260, gems: 0, xp: 80, feedId: 'pig_feed', feedQty: 2, feedLabel: 'Cám heo', label: '+260🪙 · +2 Cám', icon: '🪙' },
+  { day: 9, coins: 0, gems: 8, xp: 90, label: '+8💎 · +90 XP', icon: '💎' },
+  { day: 10, coins: 400, gems: 0, xp: 110, feedId: 'premium_bait', feedQty: 2, feedLabel: 'Mồi xịn', label: '+400🪙 · +2 Mồi', icon: '💰' },
+  { day: 11, coins: 300, gems: 8, xp: 120, label: '+300🪙 · +8💎', icon: '🎁' },
+  { day: 12, coins: 500, gems: 0, xp: 140, feedId: 'pet_chicken_leg', feedQty: 2, feedLabel: 'Đùi gà Pet', label: '+500🪙 · +2 Đùi gà', icon: '🍗' },
+  { day: 13, coins: 0, gems: 16, xp: 160, label: '+16💎 · +160 XP', icon: '✨' },
+  { day: 14, coins: 1000, gems: 30, xp: 260, exclusivePetId: 'mini_unicorn', isMilestone: true, label: 'Kỳ Lân Mini + 1000🪙 · 30💎', icon: '🦄' },
 ];
 
 export const COLLECTION_MILESTONES: Array<{ percent: 25 | 50 | 75 | 100; rewardGems: number; label: string }> = [
@@ -2383,8 +3075,343 @@ export function getBarnZoneForAnimal(animalId: string): 'poultry' | 'rabbit' | '
   return 'poultry';
 }
 
+export const BARN_CAPACITY_TIERS: Array<{
+  level: 1 | 2 | 3;
+  capacity: number;
+  upgradeCoins: number;
+}> = [
+  { level: 1, capacity: 6, upgradeCoins: 0 },
+  { level: 2, capacity: 9, upgradeCoins: 1200 },
+  { level: 3, capacity: 12, upgradeCoins: 3000 },
+];
+
+export function getBarnCapacityForLevel(level: number): number {
+  const clamped = Math.min(3, Math.max(1, Math.floor(level || 1)));
+  return BARN_CAPACITY_TIERS.find(t => t.level === clamped)?.capacity ?? 6;
+}
+
+// === RARE ANIMAL VARIANTS & BREEDING SYSTEM ===
+export type AnimalVariantRarityKey = 'common' | 'uncommon' | 'rare' | 'mythic';
+
+export interface AnimalVariantConfig {
+  id: string;
+  zoneId: 'poultry' | 'rabbit' | 'pig' | 'livestock';
+  baseAnimalId: string;
+  name: string;
+  rarity: AnimalVariantRarityKey;
+  sellMultiplier: number;
+  cssFilter: string;
+  glowColor?: string;
+  description: string;
+}
+
+export const BARN_BREED_CONFIG: Record<
+  'poultry' | 'rabbit' | 'pig' | 'livestock',
+  {
+    feeCoins: number;
+    durationMinutes: number;
+    feedId: 'poultry_feed' | 'grass_carrot' | 'pig_feed';
+    maxPerDay: number;
+    codexRewardCoins: number;
+    codexRewardGems: number;
+  }
+> = {
+  poultry: {
+    feeCoins: 100,
+    durationMinutes: 15,
+    feedId: 'poultry_feed',
+    maxPerDay: 2,
+    codexRewardCoins: 400,
+    codexRewardGems: 8,
+  },
+  rabbit: {
+    feeCoins: 150,
+    durationMinutes: 18,
+    feedId: 'grass_carrot',
+    maxPerDay: 2,
+    codexRewardCoins: 550,
+    codexRewardGems: 10,
+  },
+  pig: {
+    feeCoins: 220,
+    durationMinutes: 24,
+    feedId: 'pig_feed',
+    maxPerDay: 2,
+    codexRewardCoins: 750,
+    codexRewardGems: 12,
+  },
+  livestock: {
+    feeCoins: 300,
+    durationMinutes: 30,
+    feedId: 'grass_carrot',
+    maxPerDay: 2,
+    codexRewardCoins: 1000,
+    codexRewardGems: 15,
+  },
+};
+
+export const ANIMAL_VARIANTS_CONFIG: AnimalVariantConfig[] = [
+  // Poultry (Gà / Vịt)
+  {
+    id: 'poultry_white',
+    zoneId: 'poultry',
+    baseAnimalId: 'chicken',
+    name: 'Gà Trắng',
+    rarity: 'common',
+    sellMultiplier: 1.0,
+    cssFilter: 'none',
+    description: 'Giống gà khỏe mạnh, quen thuộc trong chuồng.',
+  },
+  {
+    id: 'poultry_apricot',
+    zoneId: 'poultry',
+    baseAnimalId: 'bantam',
+    name: 'Gà Lông Mơ',
+    rarity: 'uncommon',
+    sellMultiplier: 1.3,
+    cssFilter: 'hue-rotate(10deg) saturate(1.32) brightness(1.05)',
+    glowColor: 'rgba(251, 191, 36, 0.35)',
+    description: 'Bộ lông óng ánh sắc mơ chín dịu dàng.',
+  },
+  {
+    id: 'poultry_golden',
+    zoneId: 'poultry',
+    baseAnimalId: 'chicken',
+    name: 'Gà Hoàng Kim',
+    rarity: 'rare',
+    sellMultiplier: 1.8,
+    cssFilter: 'sepia(0.55) saturate(2.1) hue-rotate(8deg) brightness(1.08)',
+    glowColor: 'rgba(250, 204, 21, 0.55)',
+    description: 'Hiếm gặp! Lông ánh vàng rực rỡ mang lại may mắn.',
+  },
+  {
+    id: 'poultry_phoenix',
+    zoneId: 'poultry',
+    baseAnimalId: 'bantam',
+    name: 'Phượng Hoàng Nhỏ',
+    rarity: 'mythic',
+    sellMultiplier: 2.5,
+    cssFilter: 'hue-rotate(-28deg) saturate(2.2) brightness(1.12)',
+    glowColor: 'rgba(251, 113, 133, 0.6)',
+    description: 'Huyền thoại chuồng gia cầm, lấp lánh ánh lửa hồng!',
+  },
+
+  // Rabbit (Thỏ)
+  {
+    id: 'rabbit_white',
+    zoneId: 'rabbit',
+    baseAnimalId: 'rabbit',
+    name: 'Thỏ Trắng',
+    rarity: 'common',
+    sellMultiplier: 1.0,
+    cssFilter: 'none',
+    description: 'Bé thỏ trắng muốt hiền lành đáng yêu.',
+  },
+  {
+    id: 'rabbit_lop_grey',
+    zoneId: 'rabbit',
+    baseAnimalId: 'lop_rabbit',
+    name: 'Thỏ Xám Tai Cụp',
+    rarity: 'uncommon',
+    sellMultiplier: 1.3,
+    cssFilter: 'contrast(1.06) brightness(0.98)',
+    glowColor: 'rgba(148, 163, 184, 0.35)',
+    description: 'Đôi tai cụp mềm mại, rất thích ăn cà rốt.',
+  },
+  {
+    id: 'rabbit_meteor',
+    zoneId: 'rabbit',
+    baseAnimalId: 'rabbit',
+    name: 'Thỏ Sao Băng',
+    rarity: 'rare',
+    sellMultiplier: 1.8,
+    cssFilter: 'hue-rotate(190deg) saturate(1.55) brightness(1.08)',
+    glowColor: 'rgba(56, 189, 248, 0.55)',
+    description: 'Bộ lông ánh xanh trời như vệt sao băng đêm.',
+  },
+  {
+    id: 'rabbit_moon',
+    zoneId: 'rabbit',
+    baseAnimalId: 'lop_rabbit',
+    name: 'Thỏ Ngọc Cung Trăng',
+    rarity: 'mythic',
+    sellMultiplier: 2.5,
+    cssFilter: 'hue-rotate(235deg) saturate(1.45) brightness(1.15)',
+    glowColor: 'rgba(196, 181, 253, 0.65)',
+    description: 'Thần thoại cung trăng, tỏa hào quang tím bạc dịu mắt!',
+  },
+
+  // Pig (Heo)
+  {
+    id: 'pig_pink',
+    zoneId: 'pig',
+    baseAnimalId: 'pig',
+    name: 'Heo Hồng',
+    rarity: 'common',
+    sellMultiplier: 1.0,
+    cssFilter: 'none',
+    description: 'Bé heo hồng tròn trịa vui tính.',
+  },
+  {
+    id: 'pig_spotted',
+    zoneId: 'pig',
+    baseAnimalId: 'mini_boar',
+    name: 'Heo Đốm Đen',
+    rarity: 'uncommon',
+    sellMultiplier: 1.3,
+    cssFilter: 'contrast(1.12) saturate(0.75) brightness(0.96)',
+    glowColor: 'rgba(168, 162, 158, 0.38)',
+    description: 'Chú heo lém lỉnh với hoa văn đốm cá tính.',
+  },
+  {
+    id: 'pig_golden',
+    zoneId: 'pig',
+    baseAnimalId: 'pig',
+    name: 'Heo Vàng May Mắn',
+    rarity: 'rare',
+    sellMultiplier: 1.8,
+    cssFilter: 'sepia(0.55) saturate(2.05) hue-rotate(12deg) brightness(1.08)',
+    glowColor: 'rgba(250, 204, 21, 0.58)',
+    description: 'Heo tài lộc hiếm có, xuất chuồng lãi cực lớn!',
+  },
+  {
+    id: 'pig_angel',
+    zoneId: 'pig',
+    baseAnimalId: 'pig',
+    name: 'Heo Thiên Thần',
+    rarity: 'mythic',
+    sellMultiplier: 2.5,
+    cssFilter: 'hue-rotate(245deg) saturate(1.3) brightness(1.16)',
+    glowColor: 'rgba(244, 114, 182, 0.62)',
+    description: 'Biến thể thần thoại phát sáng hồng tím ngọt ngào!',
+  },
+
+  // Livestock (Bò / Cừu)
+  {
+    id: 'livestock_cow',
+    zoneId: 'livestock',
+    baseAnimalId: 'cow',
+    name: 'Bò Sữa',
+    rarity: 'common',
+    sellMultiplier: 1.0,
+    cssFilter: 'none',
+    description: 'Bò sữa khỏe mạnh trên đồng cỏ xanh.',
+  },
+  {
+    id: 'livestock_brown',
+    zoneId: 'livestock',
+    baseAnimalId: 'cow',
+    name: 'Bò Nâu',
+    rarity: 'uncommon',
+    sellMultiplier: 1.3,
+    cssFilter: 'sepia(0.45) saturate(1.35) brightness(0.94)',
+    glowColor: 'rgba(217, 119, 6, 0.35)',
+    description: 'Bộ lông nâu hạt dẻ ấm áp, năng suất tốt.',
+  },
+  {
+    id: 'livestock_strawberry',
+    zoneId: 'livestock',
+    baseAnimalId: 'golden_cow',
+    name: 'Bò Sữa Dâu',
+    rarity: 'rare',
+    sellMultiplier: 1.8,
+    cssFilter: 'hue-rotate(-40deg) saturate(1.65) brightness(1.08)',
+    glowColor: 'rgba(244, 114, 182, 0.55)',
+    description: 'Sắc lông hồng dâu cực hiếm, giá trị xuất chuồng cao!',
+  },
+  {
+    id: 'livestock_rainbow',
+    zoneId: 'livestock',
+    baseAnimalId: 'golden_cow',
+    name: 'Bò Cầu Vồng',
+    rarity: 'mythic',
+    sellMultiplier: 2.5,
+    cssFilter: 'hue-rotate(130deg) saturate(1.9) brightness(1.12)',
+    glowColor: 'rgba(52, 211, 153, 0.62)',
+    description: 'Thần thoại đồng cỏ, ánh màu cầu vồng rực rỡ!',
+  },
+];
+
+export function getAnimalVariant(variantId?: string | null): AnimalVariantConfig | null {
+  if (!variantId) return null;
+  return ANIMAL_VARIANTS_CONFIG.find(v => v.id === variantId) ?? null;
+}
+
+export function getAnimalVariantsForZone(
+  zoneId: 'poultry' | 'rabbit' | 'pig' | 'livestock'
+): AnimalVariantConfig[] {
+  return ANIMAL_VARIANTS_CONFIG.filter(v => v.zoneId === zoneId);
+}
+
+export function getAnimalVariantRarityMeta(rarity: AnimalVariantRarityKey): {
+  label: string;
+  badgeClass: string;
+  borderClass: string;
+  showCrown: boolean;
+  rateLabel: string;
+} {
+  switch (rarity) {
+    case 'mythic':
+      return {
+        label: 'Thần Thoại',
+        badgeClass: 'bg-gradient-to-r from-fuchsia-500 to-amber-400 text-white border-fuchsia-800',
+        borderClass: 'border-fuchsia-400 bg-gradient-to-b from-fuchsia-50 to-amber-50',
+        showCrown: true,
+        rateLabel: '1%',
+      };
+    case 'rare':
+      return {
+        label: 'Hiếm',
+        badgeClass: 'bg-amber-400 text-amber-950 border-amber-700',
+        borderClass: 'border-amber-400 bg-amber-50',
+        showCrown: true,
+        rateLabel: '7%',
+      };
+    case 'uncommon':
+      return {
+        label: 'Khá',
+        badgeClass: 'bg-sky-100 text-sky-900 border-sky-400',
+        borderClass: 'border-sky-300 bg-sky-50/70',
+        showCrown: false,
+        rateLabel: '22%',
+      };
+    case 'common':
+    default:
+      return {
+        label: 'Thường',
+        badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
+        borderClass: 'border-stone-300 bg-white',
+        showCrown: false,
+        rateLabel: '70%',
+      };
+  }
+}
+
+export function rollAnimalVariant(
+  zoneId: 'poultry' | 'rabbit' | 'pig' | 'livestock',
+  hasRareParent: boolean
+): AnimalVariantConfig {
+  const pool = getAnimalVariantsForZone(zoneId);
+  const r = Math.random() * 100;
+  // Standard: 70% common / 22% uncommon / 7% rare / 1% mythic
+  // Boosted if 1+ parent is rare/mythic: 54% common / 28% uncommon / 14% rare / 4% mythic
+  let targetRarity: AnimalVariantRarityKey = 'common';
+  if (hasRareParent) {
+    if (r < 4) targetRarity = 'mythic';
+    else if (r < 18) targetRarity = 'rare';
+    else if (r < 46) targetRarity = 'uncommon';
+    else targetRarity = 'common';
+  } else {
+    if (r < 1) targetRarity = 'mythic';
+    else if (r < 8) targetRarity = 'rare';
+    else if (r < 30) targetRarity = 'uncommon';
+    else targetRarity = 'common';
+  }
+  return pool.find(v => v.rarity === targetRarity) ?? pool[0];
+}
+
 export const FEEDS_CONFIG: Array<{
-  id: 'poultry_feed' | 'grass_carrot' | 'pig_feed' | 'fish_pellet' | 'premium_bait' | 'pet_bone' | 'pet_chicken_leg' | 'pet_salmon_pate';
+  id: 'poultry_feed' | 'grass_carrot' | 'pig_feed' | 'fish_pellet' | 'golden_fish_feed' | 'premium_bait' | 'pet_bone' | 'pet_chicken_leg' | 'pet_salmon_pate';
   name: string;
   shortName: string;
   icon: string;
@@ -2397,6 +3424,7 @@ export const FEEDS_CONFIG: Array<{
   gemPackSize: number;
   guardHours?: number;
   xpBonus?: number;
+  craftOnly?: boolean;
   description: string;
 }> = [
   {
@@ -2434,26 +3462,42 @@ export const FEEDS_CONFIG: Array<{
     icon: '🥣',
     rarity: 'rare',
     category: 'animal',
-    targetLabel: 'Heo hồng',
+    targetLabel: 'Heo hồng · Heo rừng',
     priceCoins: 85,
     packSize: 5,
     priceGems: 5,
     gemPackSize: 25,
-    description: 'Cám trộn khoáng chất giúp heo khỏe mạnh tìm nấm nhanh hơn.',
+    description: 'Cám trộn khoáng chất giúp heo mau lớn và cho Thịt Ba Chỉ thượng hạng.',
   },
   {
     id: 'fish_pellet',
-    name: 'Thức ăn cá viên',
+    name: 'Cám cá cơ bản',
     shortName: 'Cám cá viên',
     icon: '🫧',
     rarity: 'common',
     category: 'fish',
     targetLabel: 'Tất cả cá & Rùa vàng',
-    priceCoins: 55,
+    priceCoins: 85, // ~1.5x backup price vs self-milling at Xưởng Thức Ăn
     packSize: 5,
-    priceGems: 3,
+    priceGems: 4,
     gemPackSize: 25,
-    description: 'Rắc xuống ao giúp đàn cá bơi tụ lại đớp mồi thư giãn kèm bong bóng (tặng XP nhẹ, tối đa 5 lượt/ngày).',
+    description: 'Bán phòng kẹt khi hết nông sản — tự xay tại Xưởng Thức Ăn lời hơn & nhiều XP hơn!',
+  },
+  {
+    id: 'golden_fish_feed',
+    name: 'Cám cá Vàng cao cấp',
+    shortName: 'Cám cá vàng',
+    icon: '✨',
+    rarity: 'special',
+    category: 'fish',
+    targetLabel: 'Toàn bộ cá trong Ao (tự xay)',
+    priceCoins: 0,
+    packSize: 1,
+    priceGems: 0,
+    gemPackSize: 1,
+    craftOnly: true,
+    xpBonus: 12,
+    description: 'Tự xay tại Xưởng Thức Ăn: cá lớn nhanh +20%, +12 XP & tăng nhẹ tỉ lệ cá hiếm trong 2 giờ!',
   },
   {
     id: 'premium_bait',
@@ -2522,13 +3566,122 @@ export const DEFAULT_FEED_INVENTORY: Record<string, number> = {
   grass_carrot: 4,
   pig_feed: 3,
   fish_pellet: 4,
+  golden_fish_feed: 0,
   premium_bait: 2,
   pet_bone: 2,
   pet_chicken_leg: 1,
   pet_salmon_pate: 0,
 };
 
-export const ORDER_BATCH_DURATION_MS = 30 * 60 * 1000; // 30 phút
+export function getFeedMillSlotsForLevel(factoryLevel: number): number {
+  const lv = Math.min(5, Math.max(1, Math.floor(factoryLevel || 1)));
+  if (lv <= 1) return 2;
+  if (lv === 2) return 3;
+  return 4; // Lv.3–5: 4 ô chờ Cối Xay Cám
+}
+
+export const FEED_MILL_RECIPES: FeedMillRecipe[] = [
+  {
+    id: 'fm_fish_basic',
+    name: 'Cám Cá Cơ Bản',
+    icon: '🫧',
+    outputTarget: 'feedInventory',
+    outputId: 'fish_pellet',
+    outputName: 'Cám cá cơ bản',
+    outputQty: 3,
+    ingredients: [
+      { itemType: 'crop', itemId: 'rice', name: 'Lúa nước', icon: '🌾', quantity: 2 },
+      { itemType: 'crop', itemId: 'corn', name: 'Bắp ngô', icon: '🌽', quantity: 1 },
+    ],
+    craftTime: 5 * 60, // 5 phút
+    xpReward: 14,
+    requiredLevel: 3,
+    benefitTag: 'Nhận 3 túi · Dùng cho Ao Cá',
+    description: 'Tiết kiệm hơn mua lẻ ~1.5x ở Cửa hàng, tận dụng tốt Lúa nước & Ngô.',
+  },
+  {
+    id: 'fm_pet_basic',
+    name: 'Thức Ăn Thú Cưng',
+    icon: '🥣',
+    outputTarget: 'petFood',
+    outputId: 'food_milled_pet',
+    outputName: 'Thức Ăn Thú Cưng (Tự xay)',
+    outputQty: 3,
+    ingredients: [
+      { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 2 },
+      { itemType: 'crop', itemId: 'rice', name: 'Lúa nước', icon: '🌾', quantity: 1 },
+    ],
+    craftTime: 8 * 60, // 8 phút
+    xpReward: 18,
+    requiredLevel: 3,
+    benefitTag: 'Nhận 3 gói · +45 no · +20 vui · +15 XP',
+    description: 'Hạt dinh dưỡng tự xay thơm ngon, nhiều XP & điểm vui vẻ hơn đồ mua sẵn!',
+  },
+  {
+    id: 'fm_fish_gold',
+    name: 'Cám Cá Cao Cấp (Vàng)',
+    icon: '✨',
+    outputTarget: 'feedInventory',
+    outputId: 'golden_fish_feed',
+    outputName: 'Cám cá Vàng cao cấp',
+    outputQty: 2,
+    ingredients: [
+      { itemType: 'crop', itemId: 'corn', name: 'Bắp ngô', icon: '🌽', quantity: 2 },
+      { itemType: 'crop', itemId: 'cabbage', name: 'Cải xanh', icon: '🥬', quantity: 2 },
+      { itemType: 'crop', itemId: 'tomato', name: 'Cà chua', icon: '🍅', quantity: 1 },
+    ],
+    craftTime: 15 * 60, // 15 phút
+    xpReward: 26,
+    requiredLevel: 5,
+    benefitTag: 'Nhận 2 túi · Cá lớn +20% · +15% cá hiếm',
+    description: 'Cám vàng thượng hạng giúp cá lớn nhanh 20% và tăng nhẹ tỉ lệ rớt cá hiếm!',
+  },
+  {
+    id: 'fm_pet_treat',
+    name: 'Bánh Thưởng Thú Cưng',
+    icon: '🧁',
+    outputTarget: 'petFood',
+    outputId: 'food_milled_treat',
+    outputName: 'Bánh Thưởng Thú Cưng',
+    outputQty: 2,
+    ingredients: [
+      { itemType: 'product', itemId: 'Trứng gà', name: 'Trứng gà', icon: '🥚', quantity: 1 },
+      { itemType: 'crop', itemId: 'strawberry', name: 'Dâu tây', icon: '🍓', quantity: 2 },
+      { itemType: 'crop', itemId: 'rice', name: 'Lúa nước', icon: '🌾', quantity: 1 },
+    ],
+    craftTime: 20 * 60, // 20 phút
+    xpReward: 32,
+    requiredLevel: 5,
+    benefitTag: 'Nhận 2 hộp · Đầy 100% vui vẻ · +32 XP',
+    description: 'Hồi đầy độ vui vẻ, tăng mạnh thân thiết & thưởng XP khi cho thú cưng ăn!',
+  },
+];
+
+export const ORDER_BATCH_DURATION_MS = 2 * 60 * 60 * 1000; // 2 tiếng / đơn hàng thường
+export const MAX_NORMAL_ORDERS = 3;
+
+export function getCurrentVipWindowKey(nowMs = Date.now()): string {
+  const d = new Date(nowMs);
+  const hour = d.getHours();
+  if (hour >= 19) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}_19`;
+  }
+  if (hour >= 7) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}_07`;
+  }
+  const prev = new Date(nowMs);
+  prev.setDate(prev.getDate() - 1);
+  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-${String(prev.getDate()).padStart(2, '0')}_19`;
+}
+
+export function getNextVipSlotTimestamp(nowMs = Date.now()): number {
+  const d = new Date(nowMs);
+  const morning = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 7, 0, 0, 0).getTime();
+  const evening = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 19, 0, 0, 0).getTime();
+  if (nowMs < morning) return morning;
+  if (nowMs < evening) return evening;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 7, 0, 0, 0).getTime();
+}
 
 export function getRequiredFeedForAnimal(animalId: string): 'poultry_feed' | 'grass_carrot' | 'pig_feed' {
   if (animalId === 'pig' || animalId === 'mini_boar') return 'pig_feed';
@@ -2544,14 +3697,95 @@ export function getRequiredFeedForAnimal(animalId: string): 'poultry_feed' | 'gr
   return 'poultry_feed';
 }
 
-export const ORDER_CUSTOMERS: Array<{ name: string; emoji: string }> = [
-  { name: 'Bà Tư Tạp Hóa', emoji: '👵' },
-  { name: 'Chú Bảy Đầu Bếp', emoji: '👨‍🍳' },
-  { name: 'Cô Lan Tiệm Bánh', emoji: '👩‍🌾' },
-  { name: 'Em Bo Hàng Xóm', emoji: '🧒' },
-  { name: 'Bác Năm Chợ Phiên', emoji: '👴' },
-  { name: 'Chị Mai Quán Nước', emoji: '👩' },
+export interface TownNpcCustomer {
+  id: string;
+  name: string;
+  emoji: string;
+  role: string;
+  isVipOnly?: boolean;
+  preferredCategories: Array<'basic_crop' | 'bakery_dairy' | 'meat' | 'fruit_sweet' | 'fish_drink' | 'vip'>;
+  dialogues: string[];
+}
+
+export const TOWN_NPC_CUSTOMERS: TownNpcCustomer[] = [
+  {
+    id: 'npc_bac_ba',
+    name: 'Bác Ba Nông Dân',
+    emoji: '👨‍🌾',
+    role: 'Khách hàng thị trấn',
+    preferredCategories: ['basic_crop'],
+    dialogues: [
+      'Nông sản tươi mới hái sáng nay là ngon nhất đó cháu!',
+      'Bác đang gom ít lúa, ngô, rau củ mang ra chợ sớm.',
+      'Vườn cháu dạo này chăm tốt quá, bán bác ít nhé!',
+    ],
+  },
+  {
+    id: 'npc_co_lan',
+    name: 'Cô Lan Tiệm Bánh',
+    emoji: '👩‍🍳',
+    role: 'Khách hàng thị trấn',
+    preferredCategories: ['bakery_dairy'],
+    dialogues: [
+      'Tiệm bánh nhà cô đang thiếu trứng sữa làm mẻ mới nè!',
+      'Có đồ chế biến từ Nhà Máy thì giao giúp cô liền nha~',
+      'Khách thị trấn khen bánh hôm qua thơm nức mũi luôn!',
+    ],
+  },
+  {
+    id: 'npc_chu_tu',
+    name: 'Chú Tư Đầu Bếp',
+    emoji: '🧑‍🍳',
+    role: 'Khách hàng thị trấn',
+    preferredCategories: ['meat'],
+    dialogues: [
+      'Bếp chú đang đỏ lửa, cần thịt tươi ngon để nấu đặc sản!',
+      'Nguyên liệu 3⭐ Thượng Hạng là chú thưởng thêm hậu hĩnh!',
+      'Có thịt heo, thịt gà hay thịt bò thì mang qua cho chú nhé!',
+    ],
+  },
+  {
+    id: 'npc_be_bong',
+    name: 'Bé Bông Tiệm Hoa',
+    emoji: '👧',
+    role: 'Khách hàng thị trấn',
+    preferredCategories: ['fruit_sweet'],
+    dialogues: [
+      'Dâu tây với trái cây chín mọng xinh quá chừng luôn!',
+      'Em mua về làm giỏ quà tặng cô giáo với bạn bè nè~',
+      'Món ngọt nhà bạn làm thơm lừng cả góc phố luôn á!',
+    ],
+  },
+  {
+    id: 'npc_chi_mai',
+    name: 'Chị Mai Quán Nước',
+    emoji: '👩',
+    role: 'Khách hàng thị trấn',
+    preferredCategories: ['fish_drink'],
+    dialogues: [
+      'Quán chị hôm nay đông khách, cần thêm cá tươi & nguyên liệu!',
+      'Cảm ơn em nhé, giao đúng giờ là khách mê tít luôn.',
+      'Trời nắng thế này có đồ tươi mát thì bán chạy lắm!',
+    ],
+  },
+  {
+    id: 'npc_thuong_nhan',
+    name: 'Thương Nhân Bí Ẩn',
+    emoji: '🧔',
+    role: 'Khách hàng VIP',
+    isVipOnly: true,
+    preferredCategories: ['vip'],
+    dialogues: [
+      'Ta chỉ ghé lúc 07:00 và 19:00 — trả gấp đôi Vàng & XP!',
+      'Hàng thượng hạng xứng đáng phần thưởng hiếm đặc biệt.',
+      'Hoàn thành đơn VIP này có thể nhận thêm Mảnh Huy Hiệu đấy!',
+    ],
+  },
 ];
+
+export const ORDER_CUSTOMERS: Array<{ name: string; emoji: string }> = TOWN_NPC_CUSTOMERS.filter(
+  c => !c.isVipOnly
+).map(c => ({ name: c.name, emoji: c.emoji }));
 
 export const LUCKY_WHEEL_PRIZES: Array<{
   id: string;

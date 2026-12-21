@@ -223,7 +223,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
         {shopTab === 'fish' && (() => {
           const catFish = FISH_CONFIG.filter(f =>
-            fishWaterFilter === 'all' ? true : (f.waterCategory ?? 'freshwater') === fishWaterFilter
+            !f.exclusiveBadge && (fishWaterFilter === 'all' ? true : (f.waterCategory ?? 'freshwater') === fishWaterFilter)
           );
           return (
             <div className="shrink-0 mx-4 mt-3 mb-1 space-y-2">
@@ -522,7 +522,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           {shopTab === 'fish' &&
             (() => {
               const catFish = FISH_CONFIG.filter(f =>
-                fishWaterFilter === 'all' ? true : (f.waterCategory ?? 'freshwater') === fishWaterFilter
+                !f.exclusiveBadge && (fishWaterFilter === 'all' ? true : (f.waterCategory ?? 'freshwater') === fishWaterFilter)
               );
               const filteredFish =
                 unlockMode === 'unlocked'
@@ -639,7 +639,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             })()}
 
           {shopTab === 'feeds' &&
-            FEEDS_CONFIG.map(feed => {
+            FEEDS_CONFIG.filter(feed => !feed.craftOnly).map(feed => {
               const badge = RARITY_BADGES[feed.rarity];
               const stock = feedInventory[feed.id] ?? 0;
               const canCoins = playerCoins >= feed.priceCoins && Boolean(onBuyFeed);

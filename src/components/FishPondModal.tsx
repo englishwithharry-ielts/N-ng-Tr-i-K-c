@@ -1,17 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   FeedTypeId,
+  FishBreedJob,
   FishingCatchResult,
+  FishingShadowKind,
   FishingStats,
   FishWaterCategory,
   PondDecorId,
   PondDecorState,
   PondFish,
+  PondIntruderState,
+  PondThemeId,
+  PondTreasureBubble,
 } from '../types/game';
 import {
+  FISH_BREED_DURATION_MIN,
+  FISH_BREED_FEE_COINS,
   FISH_CONFIG,
+  FISH_VARIANTS_CONFIG,
+  getFishVariant,
+  getFishVariantRarityMeta,
+  getPondThemeConfig,
   POND_CAPACITY_TIERS,
   POND_DECOR_CONFIG,
+  POND_THEMES_CONFIG,
   POND_UNLOCK_LEVEL,
   RARITY_BADGES,
   groupItemsByTier,
@@ -60,36 +72,61 @@ interface FishPondModalProps {
   onBuyPondDecor?: (decorId: PondDecorId) => { ok: boolean; reason?: string; name?: string };
   onTogglePondDecor?: (decorId: PondDecorId) => boolean;
   onConsumeBait?: (baitType: 'normal' | 'premium') => { ok: boolean; reason?: string };
-  onClaimFishingCatch?: (baitType: 'normal' | 'premium', isCrit: boolean) => FishingCatchResult;
+  onClaimFishingCatch?: (baitType: 'normal' | 'premium', isCrit: boolean, forcedShadow?: FishingShadowKind) => FishingCatchResult;
+  onTapWater?: () => { rewarded: boolean; coins?: number; xp?: number; remainingToday: number };
   onBuyFeed: (
     feedId: FeedTypeId | string,
     payWith: 'coins' | 'gems'
   ) => { ok: boolean; added: number; name?: string; reason?: string };
+  goldenFishBuffUntil?: number | null;
+  onUseGoldenFishFeed?: () => { ok: boolean; reason?: string; boostedCount: number; xpGained: number; buffUntil?: number };
+  onOpenFeedMill?: () => void;
+  pondTheme?: PondThemeId;
+  ownedPondThemes?: PondThemeId[];
+  onBuyOrSelectPondTheme?: (themeId: PondThemeId) => { ok: boolean; bought?: boolean; name?: string; reason?: string };
+  pondTreasureBubbles?: PondTreasureBubble[];
+  onEnsureTreasureBubbles?: () => void;
+  onCollectTreasureBubble?: (bubbleId: string) => { ok: boolean; rewardKind?: PondTreasureBubble['rewardKind']; amount?: number; label?: string; x?: number; y?: number };
+  unlockedFishVariants?: string[];
+  fishBreedJobs?: FishBreedJob[];
+  remainingFishBreedsToday?: number;
+  onStartFishBreeding?: (params: { parentAId: string; parentBId: string }) => { ok: boolean; remainingToday?: number; reason?: string };
+  onClaimFishBreedJob?: (jobId: string) => { ok: boolean; fish?: PondFish; isNewVariant?: boolean; reason?: string };
+  pondIntruder?: PondIntruderState | null;
+  onMaybeSpawnIntruder?: () => void;
+  onHitIntruder?: () => { ok: boolean; defeated: boolean; hpLeft: number; coins?: number; xp?: number; name?: string };
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
 
 const SWIM_PATHS = [
-  { left: 26, top: 44, anim: 'animate-zone-fish-lr', delay: '0s' },
-  { left: 66, top: 52, anim: 'animate-zone-fish-rl', delay: '-2.5s' },
-  { left: 38, top: 66, anim: 'animate-zone-fish-lr', delay: '-5.2s' },
-  { left: 62, top: 34, anim: 'animate-zone-fish-rl', delay: '-1.8s' },
-  { left: 22, top: 60, anim: 'animate-zone-fish-lr', delay: '-7.0s' },
-  { left: 52, top: 50, anim: 'animate-zone-fish-rl', delay: '-4.2s' },
-  { left: 34, top: 36, anim: 'animate-zone-fish-lr', delay: '-3.1s' },
-  { left: 74, top: 62, anim: 'animate-zone-fish-rl', delay: '-6.0s' },
-  { left: 46, top: 72, anim: 'animate-zone-fish-lr', delay: '-1.1s' },
-  { left: 56, top: 28, anim: 'animate-zone-fish-rl', delay: '-4.8s' },
-  { left: 28, top: 52, anim: 'animate-zone-fish-lr', delay: '-2.2s' },
-  { left: 70, top: 40, anim: 'animate-zone-fish-rl', delay: '-5.6s' },
+  { left: 26, top: 44, moveAnim: 'animate-zone-fish-move-lr', flipAnim: 'animate-zone-fish-flip-lr', delay: '0s' },
+  { left: 66, top: 52, moveAnim: 'animate-zone-fish-move-rl', flipAnim: 'animate-zone-fish-flip-rl', delay: '-2.5s' },
+  { left: 38, top: 66, moveAnim: 'animate-zone-fish-move-lr', flipAnim: 'animate-zone-fish-flip-lr', delay: '-5.2s' },
+  { left: 62, top: 34, moveAnim: 'animate-zone-fish-move-rl', flipAnim: 'animate-zone-fish-flip-rl', delay: '-1.8s' },
+  { left: 22, top: 60, moveAnim: 'animate-zone-fish-move-lr', flipAnim: 'animate-zone-fish-flip-lr', delay: '-7.0s' },
+  { left: 52, top: 50, moveAnim: 'animate-zone-fish-move-rl', flipAnim: 'animate-zone-fish-flip-rl', delay: '-4.2s' },
+  { left: 34, top: 36, moveAnim: 'animate-zone-fish-move-lr', flipAnim: 'animate-zone-fish-flip-lr', delay: '-3.1s' },
+  { left: 74, top: 62, moveAnim: 'animate-zone-fish-move-rl', flipAnim: 'animate-zone-fish-flip-rl', delay: '-6.0s' },
+  { left: 46, top: 72, moveAnim: 'animate-zone-fish-move-lr', flipAnim: 'animate-zone-fish-flip-lr', delay: '-1.1s' },
+  { left: 56, top: 28, moveAnim: 'animate-zone-fish-move-rl', flipAnim: 'animate-zone-fish-flip-rl', delay: '-4.8s' },
+  { left: 28, top: 52, moveAnim: 'animate-zone-fish-move-lr', flipAnim: 'animate-zone-fish-flip-lr', delay: '-2.2s' },
+  { left: 70, top: 40, moveAnim: 'animate-zone-fish-move-rl', flipAnim: 'animate-zone-fish-flip-rl', delay: '-5.6s' },
 ];
 
-type FishingPhase = 'idle' | 'choose_bait' | 'casting' | 'waiting' | 'bite' | 'result';
+type FishingPhase = 'idle' | 'choose_bait' | 'casting' | 'luring' | 'bite' | 'reeling' | 'result';
 
 interface ClickRipple {
   id: number;
   x: number;
   y: number;
+}
+
+interface FloatingReward {
+  id: number;
+  x: number;
+  y: number;
+  text: string;
 }
 
 interface FoodPellet {
@@ -729,7 +766,25 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   onTogglePondDecor,
   onConsumeBait,
   onClaimFishingCatch,
+  onTapWater,
   onBuyFeed,
+  goldenFishBuffUntil = null,
+  onUseGoldenFishFeed,
+  onOpenFeedMill,
+  pondTheme = 'classic',
+  ownedPondThemes = ['classic'],
+  onBuyOrSelectPondTheme,
+  pondTreasureBubbles = [],
+  onEnsureTreasureBubbles,
+  onCollectTreasureBubble,
+  unlockedFishVariants = [],
+  fishBreedJobs = [],
+  remainingFishBreedsToday = 2,
+  onStartFishBreeding,
+  onClaimFishBreedJob,
+  pondIntruder = null,
+  onMaybeSpawnIntruder,
+  onHitIntruder,
   onShowToast,
   onClose,
 }) => {
@@ -738,73 +793,243 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   const [buyUnlockMode, setBuyUnlockMode] = useState<UnlockFilterMode>('unlocked');
   const [buyWaterFilter, setBuyWaterFilter] = useState<'all' | FishWaterCategory>('all');
   const [showDecorDrawer, setShowDecorDrawer] = useState(false);
+  const [decorTab, setDecorTab] = useState<'items' | 'themes'>('items');
+  const [showBreedModal, setShowBreedModal] = useState(false);
+  const [breedParentA, setBreedParentA] = useState<string>('');
+  const [breedParentB, setBreedParentB] = useState<string>('');
+  const [showCodexModal, setShowCodexModal] = useState(false);
+  const [codexTab, setCodexTab] = useState<'variants' | 'records'>('variants');
+  const [intruderShake, setIntruderShake] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [feedShopFocus, setFeedShopFocus] = useState<FeedTypeId | null>(null);
   const [clickRipples, setClickRipples] = useState<ClickRipple[]>([]);
+  const [floatingRewards, setFloatingRewards] = useState<FloatingReward[]>([]);
   const [foodPellets, setFoodPellets] = useState<FoodPellet[]>([]);
   const [feedingTarget, setFeedingTarget] = useState<{ x: number; y: number } | null>(null);
+  const [attractTarget, setAttractTarget] = useState<{ x: number; y: number } | null>(null);
   const [sparkles, setSparkles] = useState<Array<{ id: number; left: string; top: string }>>([]);
 
-  // Fishing Mini-Game State
+  // 3-Stage Interactive Fishing Mini-Game State
   const [fishingPhase, setFishingPhase] = useState<FishingPhase>('idle');
   const [selectedBait, setSelectedBait] = useState<'normal' | 'premium'>('normal');
+  const [shadowKind, setShadowKind] = useState<FishingShadowKind>('common');
+  const [shadowProgress, setShadowProgress] = useState(0); // 0 -> 1 approaching bobber
+  const [bobberNibble, setBobberNibble] = useState(false);
   const [bobberPos, setBobberPos] = useState({ x: 52, y: 48 });
-  const [needlePos, setNeedlePos] = useState(0);
-  const [sweetSpot, setSweetSpot] = useState({ start: 34, width: 28, critStart: 44, critWidth: 8 });
+  const [biteTimeLeftPct, setBiteTimeLeftPct] = useState(100);
+  const [reelFishPos, setReelFishPos] = useState(50); // 0..100 balance position
+  const [reelProgress, setReelProgress] = useState(25); // 0..100 catch progress
+  const [reelInZone, setReelInZone] = useState(true);
+  const [isHoldingReel, setIsHoldingReel] = useState(false);
   const [catchResult, setCatchResult] = useState<FishingCatchResult | null>(null);
-  const needleRef = useRef(0);
-  const needleDirRef = useRef(1);
+  const [chestOpened, setChestOpened] = useState(false);
+
+  const isHoldingReelRef = useRef(false);
+  const reelFishPosRef = useRef(50);
+  const reelProgressRef = useRef(25);
+  const reelInZoneMsRef = useRef(0);
+  const reelTotalMsRef = useRef(0);
+  const reelVelOffsetRef = useRef(0);
+  const reelNextDartAtRef = useRef(0);
+  const reelTapImpulseRef = useRef(0);
   const fishingTimerRef = useRef<number | null>(null);
+  const nibbleTimersRef = useRef<number[]>([]);
+  const attractTimerRef = useRef<number | null>(null);
 
   const isNight = resolveCurrentTimeOfDay() === 'night';
   const stageRef = useRef<HTMLDivElement | null>(null);
 
-  const hasGrowingFish = fishPond.some(f => !f.readyToCollect);
+  const hasGrowingFish = fishPond.some(f => !f.readyToCollect) || fishBreedJobs.length > 0;
   useSharedClock(hasGrowingFish);
+
+  // Trigger treasure bubbles & occasional intruder event once upon entering the pond
+  const initTriggeredRef = useRef(false);
+  useEffect(() => {
+    if (initTriggeredRef.current || playerLevel < POND_UNLOCK_LEVEL) return;
+    initTriggeredRef.current = true;
+    onEnsureTreasureBubbles?.();
+    onMaybeSpawnIntruder?.();
+  }, [playerLevel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clearFishingTimers = () => {
+    if (fishingTimerRef.current) {
+      window.clearTimeout(fishingTimerRef.current);
+      fishingTimerRef.current = null;
+    }
+    nibbleTimersRef.current.forEach(t => window.clearTimeout(t));
+    nibbleTimersRef.current = [];
+  };
 
   useEffect(() => {
     return () => {
-      if (fishingTimerRef.current) window.clearTimeout(fishingTimerRef.current);
+      clearFishingTimers();
+      if (attractTimerRef.current) window.clearTimeout(attractTimerRef.current);
     };
   }, []);
 
-  // Oscillating Timing Bar needle loop during 'bite' phase
+  // Safe zone width scales with shadow rarity
+  const reelZoneHalf = shadowKind === 'treasure' ? 14 : shadowKind === 'rare' ? 16 : 19;
+  const reelZoneStart = 50 - reelZoneHalf;
+  const reelZoneWidth = reelZoneHalf * 2;
+
+  // Stage 1: Luring shadow smoothly swims toward bobber
+  useEffect(() => {
+    if (fishingPhase !== 'luring') return;
+    let rafId = 0;
+    const startTs = performance.now();
+    const durationMs = 2700;
+    const tick = (ts: number) => {
+      const p = Math.min(1, (ts - startTs) / durationMs);
+      setShadowProgress(p);
+      if (p < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [fishingPhase]);
+
+  // Stage 2: 1.8s shrinking countdown window during 'bite'
   useEffect(() => {
     if (fishingPhase !== 'bite') return;
     let rafId = 0;
+    const windowMs = 1800;
+    const startTs = performance.now();
+    setBiteTimeLeftPct(100);
+
+    const tick = (ts: number) => {
+      const elapsed = ts - startTs;
+      const pct = Math.max(0, 100 - (elapsed / windowMs) * 100);
+      setBiteTimeLeftPct(pct);
+      if (elapsed >= windowMs) {
+        soundService.playClick();
+        addRippleAt(bobberPos.x, bobberPos.y);
+        onShowToast('Cá chạy mất rồi! (Giật hơi trễ — hãy bấm ngay khi thấy !)', 'error');
+        setFishingPhase('idle');
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [fishingPhase, bobberPos.x, bobberPos.y]);
+
+  // Stage 3: 4-second balance reel mini-game
+  useEffect(() => {
+    if (fishingPhase !== 'reeling') return;
+    let rafId = 0;
     let lastTs = performance.now();
-    const speed = selectedBait === 'premium' ? 112 : 98; // % per second
+    const dartDifficulty = shadowKind === 'treasure' ? 1.45 : shadowKind === 'rare' ? 1.25 : 0.92;
+    const fillRate = shadowKind === 'treasure' ? 25 : shadowKind === 'rare' ? 26 : 28; // %/sec in green zone (~3.6-4s)
+    const drainRate = shadowKind === 'treasure' ? 13 : shadowKind === 'rare' ? 11 : 8; // %/sec outside green zone
+
+    reelFishPosRef.current = 48;
+    reelProgressRef.current = 20;
+    reelInZoneMsRef.current = 0;
+    reelTotalMsRef.current = 0;
+    reelVelOffsetRef.current = -18;
+    reelNextDartAtRef.current = lastTs + 550;
+    reelTapImpulseRef.current = 0;
+    isHoldingReelRef.current = false;
+    setIsHoldingReel(false);
+    setReelFishPos(48);
+    setReelProgress(20);
+    setReelInZone(true);
 
     const step = (ts: number) => {
-      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
       lastTs = ts;
-      let next = needleRef.current + needleDirRef.current * speed * dt;
-      if (next >= 100) {
-        next = 100;
-        needleDirRef.current = -1;
-      } else if (next <= 0) {
-        next = 0;
-        needleDirRef.current = 1;
+
+      if (ts >= reelNextDartAtRef.current) {
+        const pullBias = -14 - Math.random() * 26;
+        const randomFlip = Math.random() < 0.25 ? (Math.random() * 26) : 0;
+        reelVelOffsetRef.current = (pullBias + randomFlip) * dartDifficulty;
+        reelNextDartAtRef.current = ts + (shadowKind === 'common' ? 680 : 480) + Math.random() * 420;
       }
-      needleRef.current = next;
-      setNeedlePos(next);
+
+      const holdPull = isHoldingReelRef.current ? 46 * (shadowKind === 'treasure' ? 1.05 : 1) : 0;
+      const tapBurst = reelTapImpulseRef.current;
+      reelTapImpulseRef.current *= Math.pow(0.001, dt);
+
+      let nextPos = reelFishPosRef.current + (reelVelOffsetRef.current + holdPull + tapBurst) * dt;
+      nextPos = Math.min(96, Math.max(4, nextPos));
+      reelFishPosRef.current = nextPos;
+
+      const inZone = nextPos >= 50 - reelZoneHalf && nextPos <= 50 + reelZoneHalf;
+      reelTotalMsRef.current += dt * 1000;
+      if (inZone) reelInZoneMsRef.current += dt * 1000;
+
+      let nextProg = reelProgressRef.current + (inZone ? fillRate : -drainRate) * dt;
+      nextProg = Math.min(100, Math.max(0, nextProg));
+      reelProgressRef.current = nextProg;
+
+      setReelFishPos(nextPos);
+      setReelProgress(nextProg);
+      setReelInZone(inZone);
+
+      if (nextProg >= 100) {
+        isHoldingReelRef.current = false;
+        setIsHoldingReel(false);
+        const ratio = reelTotalMsRef.current > 0 ? reelInZoneMsRef.current / reelTotalMsRef.current : 1;
+        const isCrit = ratio >= 0.78;
+        soundService.playLevelUp();
+        spawnSparkles();
+        addRippleAt(bobberPos.x, bobberPos.y);
+        if (onClaimFishingCatch) {
+          const result = onClaimFishingCatch(selectedBait, isCrit, shadowKind);
+          setCatchResult(result);
+          setChestOpened(result.kind === 'fish');
+          setFishingPhase('result');
+        } else {
+          setFishingPhase('idle');
+        }
+        return;
+      }
+
+      if (nextProg <= 0 && reelTotalMsRef.current > 1400) {
+        isHoldingReelRef.current = false;
+        setIsHoldingReel(false);
+        soundService.playClick();
+        addRippleAt(bobberPos.x, bobberPos.y);
+        onShowToast('Ôi! Dây câu tuột mất rồi — giữ biểu tượng cá trong vùng xanh lá nhé!', 'error');
+        setFishingPhase('idle');
+        return;
+      }
+
       rafId = requestAnimationFrame(step);
     };
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [fishingPhase, selectedBait]);
+  }, [fishingPhase, shadowKind, reelZoneHalf, selectedBait, bobberPos.x, bobberPos.y]);
 
-  // Allow Spacebar to pull fishing rod during 'bite'
+  // Allow Spacebar for fishing stages (early miss in luring, hook in bite, hold to reel in reeling)
   useEffect(() => {
-    if (fishingPhase !== 'bite') return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        handlePullFishingRod();
+    if (fishingPhase !== 'luring' && fishingPhase !== 'bite' && fishingPhase !== 'reeling') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      e.preventDefault();
+      if (fishingPhase === 'reeling') {
+        if (!isHoldingReelRef.current) {
+          reelTapImpulseRef.current = 40;
+        }
+        isHoldingReelRef.current = true;
+        setIsHoldingReel(true);
+      } else if (!e.repeat) {
+        handleHookAction();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && fishingPhase === 'reeling') {
+        isHoldingReelRef.current = false;
+        setIsHoldingReel(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   });
 
   const isUnlocked = playerLevel >= POND_UNLOCK_LEVEL;
@@ -814,6 +1039,8 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   const now = Date.now();
   const readyCount = fishPond.filter(f => f.readyToCollect || f.readyAt <= now).length;
   const pelletStock = feedInventory.fish_pellet ?? 0;
+  const goldenPelletStock = feedInventory.golden_fish_feed ?? 0;
+  const goldenBuffActive = typeof goldenFishBuffUntil === 'number' && goldenFishBuffUntil > now;
   const premiumBaitStock = feedInventory.premium_bait ?? 0;
   const algaePct = Math.round(Math.min(100, Math.max(0, pondAlgae)));
   const cleanPct = 100 - algaePct;
@@ -840,15 +1067,43 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
     }, 1200);
   };
 
+  const addFloatingReward = (x: number, y: number, text: string) => {
+    const id = Date.now() + Math.random();
+    setFloatingRewards(prev => [...prev.slice(-6), { id, x, y, text }]);
+    window.setTimeout(() => {
+      setFloatingRewards(prev => prev.filter(r => r.id !== id));
+    }, 1900);
+  };
+
   const handleWaterClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;
     if (fishingPhase !== 'idle') return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const relX = ((e.clientX - rect.left) / rect.width) * 100;
-    const relY = ((e.clientY - rect.top) / rect.height) * 100;
+    const relX = Math.min(88, Math.max(12, ((e.clientX - rect.left) / rect.width) * 100));
+    const relY = Math.min(82, Math.max(22, ((e.clientY - rect.top) / rect.height) * 100));
     soundService.playWater();
     addRippleAt(relX, relY);
+
+    // Attract swimming fish toward tapped point
+    setAttractTarget({ x: relX, y: relY });
+    if (attractTimerRef.current) window.clearTimeout(attractTimerRef.current);
+    attractTimerRef.current = window.setTimeout(() => {
+      setAttractTarget(null);
+    }, 2600);
+
+    // Small chance to pop a reward bubble (capped at 10/day)
+    if (onTapWater) {
+      const res = onTapWater();
+      if (res.rewarded) {
+        soundService.playCoin();
+        if (res.coins && res.coins > 0) {
+          addFloatingReward(relX, relY - 4, `+${res.coins} 🪙`);
+        } else if (res.xp && res.xp > 0) {
+          addFloatingReward(relX, relY - 4, `+${res.xp} XP`);
+        }
+      }
+    }
   };
 
   const spawnSparkles = () => {
@@ -943,7 +1198,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
     }
   };
 
-  // --- Fishing Mini-Game Handlers ---
+  // --- 3-Stage Interactive Fishing Mini-Game Handlers ---
   const openFishing = () => {
     if (!isUnlocked) {
       onShowToast(`Ao cá mở khóa ở Cấp ${POND_UNLOCK_LEVEL}!`, 'info');
@@ -954,6 +1209,18 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
     setShowDecorDrawer(false);
     setSelectedId(null);
     setFishingPhase('choose_bait');
+  };
+
+  const rollShadowKind = (bait: 'normal' | 'premium'): FishingShadowKind => {
+    const r = Math.random();
+    if (bait === 'premium') {
+      if (r < 0.27) return 'treasure';
+      if (r < 0.75) return 'rare';
+      return 'common';
+    }
+    if (r < 0.15) return 'treasure';
+    if (r < 0.40) return 'rare';
+    return 'common';
   };
 
   const startCasting = (bait: 'normal' | 'premium') => {
@@ -969,69 +1236,86 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
       return;
     }
 
+    clearFishingTimers();
     soundService.playWater();
     setSelectedBait(bait);
-    const bx = 38 + Math.random() * 26;
-    const by = 40 + Math.random() * 18;
+    setCatchResult(null);
+    setChestOpened(false);
+    const kind = rollShadowKind(bait);
+    setShadowKind(kind);
+    setShadowProgress(0);
+    setBobberNibble(false);
+    const bx = 42 + Math.random() * 20;
+    const by = 40 + Math.random() * 14;
     setBobberPos({ x: bx, y: by });
     setFishingPhase('casting');
 
-    if (fishingTimerRef.current) window.clearTimeout(fishingTimerRef.current);
     fishingTimerRef.current = window.setTimeout(() => {
       addRippleAt(bx, by);
-      setFishingPhase('waiting');
-      const waitMs = 1500 + Math.random() * 1900;
+      setFishingPhase('luring');
+
+      // Schedule 1-2 playful nibbles before the real bite plunge
+      const nibble1 = window.setTimeout(() => {
+        setBobberNibble(true);
+        addRippleAt(bx, by);
+        const end1 = window.setTimeout(() => setBobberNibble(false), 320);
+        nibbleTimersRef.current.push(end1);
+      }, 950);
+      const nibble2 = window.setTimeout(() => {
+        setBobberNibble(true);
+        addRippleAt(bx, by);
+        const end2 = window.setTimeout(() => setBobberNibble(false), 300);
+        nibbleTimersRef.current.push(end2);
+      }, 1900);
+      nibbleTimersRef.current.push(nibble1, nibble2);
+
       fishingTimerRef.current = window.setTimeout(() => {
+        setBobberNibble(false);
         soundService.playWater();
         addRippleAt(bx, by);
-        const width = bait === 'premium' ? 30 : 25;
-        const start = 18 + Math.random() * (64 - width);
-        const critWidth = bait === 'premium' ? 10 : 7;
-        setSweetSpot({
-          start,
-          width,
-          critStart: start + (width - critWidth) / 2,
-          critWidth,
-        });
-        needleRef.current = 0;
-        needleDirRef.current = 1;
-        setNeedlePos(0);
         setFishingPhase('bite');
-      }, waitMs);
-    }, 380);
+      }, 2750);
+    }, 360);
   };
 
-  const handlePullFishingRod = () => {
-    if (fishingPhase !== 'bite') return;
-    if (fishingTimerRef.current) window.clearTimeout(fishingTimerRef.current);
-    const pos = needleRef.current;
-    const hitGreen = pos >= sweetSpot.start && pos <= sweetSpot.start + sweetSpot.width;
-    const hitCrit = pos >= sweetSpot.critStart && pos <= sweetSpot.critStart + sweetSpot.critWidth;
-
-    if (!hitGreen) {
+  const handleHookAction = () => {
+    if (fishingPhase === 'luring') {
+      clearFishingTimers();
       soundService.playClick();
       addRippleAt(bobberPos.x, bobberPos.y);
-      onShowToast('Ôi! Cá tuột mất rồi, thử canh đúng vùng xanh lá nhé!', 'error');
+      onShowToast('Cá chạy mất rồi! (Giật quá sớm — chờ dấu ! đỏ nhé)', 'error');
       setFishingPhase('idle');
       return;
     }
-
-    soundService.playLevelUp();
-    spawnSparkles();
-    addRippleAt(bobberPos.x, bobberPos.y);
-    if (onClaimFishingCatch) {
-      const result = onClaimFishingCatch(selectedBait, hitCrit);
-      setCatchResult(result);
-      setFishingPhase('result');
-    } else {
-      setFishingPhase('idle');
+    if (fishingPhase === 'bite') {
+      clearFishingTimers();
+      soundService.playWater();
+      addRippleAt(bobberPos.x, bobberPos.y);
+      setFishingPhase('reeling');
     }
   };
 
+  const handleReelPointerDown = () => {
+    if (fishingPhase !== 'reeling') return;
+    if (!isHoldingReelRef.current) {
+      reelTapImpulseRef.current = 42;
+    }
+    isHoldingReelRef.current = true;
+    setIsHoldingReel(true);
+  };
+
+  const handleReelPointerUp = () => {
+    isHoldingReelRef.current = false;
+    setIsHoldingReel(false);
+  };
+
   const closeFishing = () => {
-    if (fishingTimerRef.current) window.clearTimeout(fishingTimerRef.current);
+    clearFishingTimers();
+    isHoldingReelRef.current = false;
+    setIsHoldingReel(false);
     setFishingPhase('idle');
     setCatchResult(null);
+    setChestOpened(false);
   };
 
   return (
@@ -1041,19 +1325,66 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
         onClick={handleWaterClick}
         className="relative flex-1 min-h-0 w-full overflow-hidden cursor-pointer"
       >
-        {/* Soft Digital Cartoon 2.5D Jade-Turquoise Pond Backdrop */}
+        {/* Soft Digital Cartoon 2.5D Jade-Turquoise Pond Backdrop (theme-aware) */}
         <svg viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full">
           <defs>
             <radialGradient id="pondJadeGrad" cx="50%" cy="48%" r="62%">
-              <stop offset="0%" stopColor={isNight ? '#2c7e8c' : '#6be6dd'} />
-              <stop offset="35%" stopColor={isNight ? '#1b5f70' : '#26b8c4'} />
-              <stop offset="72%" stopColor={isNight ? '#114454' : '#14869e'} />
-              <stop offset="100%" stopColor={isNight ? '#0a2d3a' : '#0f5f75'} />
+              {pondTheme === 'coral' ? (
+                <>
+                  <stop offset="0%" stopColor="#99fff7" />
+                  <stop offset="35%" stopColor="#2dd4bf" />
+                  <stop offset="72%" stopColor="#0ea5e9" />
+                  <stop offset="100%" stopColor="#0369a1" />
+                </>
+              ) : pondTheme === 'night_aquarium' ? (
+                <>
+                  <stop offset="0%" stopColor="#6366f1" />
+                  <stop offset="40%" stopColor="#3730a3" />
+                  <stop offset="75%" stopColor="#1e1b4b" />
+                  <stop offset="100%" stopColor="#0f172a" />
+                </>
+              ) : pondTheme === 'sunken_castle' ? (
+                <>
+                  <stop offset="0%" stopColor="#0ea5e9" />
+                  <stop offset="38%" stopColor="#0369a1" />
+                  <stop offset="75%" stopColor="#0c4a6e" />
+                  <stop offset="100%" stopColor="#082f49" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor={isNight ? '#2c7e8c' : '#6be6dd'} />
+                  <stop offset="35%" stopColor={isNight ? '#1b5f70' : '#26b8c4'} />
+                  <stop offset="72%" stopColor={isNight ? '#114454' : '#14869e'} />
+                  <stop offset="100%" stopColor={isNight ? '#0a2d3a' : '#0f5f75'} />
+                </>
+              )}
             </radialGradient>
             <linearGradient id="pondBankGrass" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isNight ? '#446b3b' : '#8ed965'} />
-              <stop offset="55%" stopColor={isNight ? '#33522c' : '#69b84a'} />
-              <stop offset="100%" stopColor={isNight ? '#253d20' : '#4f9538'} />
+              {pondTheme === 'coral' ? (
+                <>
+                  <stop offset="0%" stopColor="#fde68a" />
+                  <stop offset="55%" stopColor="#f5cb75" />
+                  <stop offset="100%" stopColor="#d9a554" />
+                </>
+              ) : pondTheme === 'night_aquarium' ? (
+                <>
+                  <stop offset="0%" stopColor="#312e81" />
+                  <stop offset="60%" stopColor="#1e1b4b" />
+                  <stop offset="100%" stopColor="#0f172a" />
+                </>
+              ) : pondTheme === 'sunken_castle' ? (
+                <>
+                  <stop offset="0%" stopColor="#1e3a5f" />
+                  <stop offset="55%" stopColor="#172554" />
+                  <stop offset="100%" stopColor="#0f172a" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor={isNight ? '#446b3b' : '#8ed965'} />
+                  <stop offset="55%" stopColor={isNight ? '#33522c' : '#69b84a'} />
+                  <stop offset="100%" stopColor={isNight ? '#253d20' : '#4f9538'} />
+                </>
+              )}
             </linearGradient>
             <linearGradient id="mossRockGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#cbd6d0" />
@@ -1068,16 +1399,59 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
               <stop offset="100%" stopColor="#2e9444" />
             </radialGradient>
             <radialGradient id="lanternGlowGrad" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#fde047" stopOpacity={isNight ? '0.8' : '0.45'} />
+              <stop offset="0%" stopColor="#fde047" stopOpacity={isNight || pondTheme === 'night_aquarium' ? '0.85' : '0.45'} />
               <stop offset="100%" stopColor="#fb923c" stopOpacity="0" />
             </radialGradient>
           </defs>
 
-          {/* Soft lush meadow bank */}
+          {/* Soft lush meadow / themed bank */}
           <rect width="1200" height="720" fill="url(#pondBankGrass)" />
-          <ellipse cx="600" cy="370" rx="548" ry="302" fill="#779084" opacity="0.65" />
-          <ellipse cx="600" cy="370" rx="526" ry="282" fill="#e6cfa0" stroke="#b99c6d" strokeWidth="2.5" />
-          <ellipse cx="600" cy="370" rx="504" ry="260" fill="url(#pondJadeGrad)" stroke="#1b7485" strokeWidth="2.5" />
+          <ellipse cx="600" cy="370" rx="548" ry="302" fill={pondTheme === 'coral' ? '#d9a458' : '#779084'} opacity="0.65" />
+          <ellipse cx="600" cy="370" rx="526" ry="282" fill={pondTheme === 'coral' ? '#fef3c7' : pondTheme === 'sunken_castle' ? '#334155' : pondTheme === 'night_aquarium' ? '#4338ca' : '#e6cfa0'} stroke={pondTheme === 'night_aquarium' ? '#818cf8' : '#b99c6d'} strokeWidth="2.5" />
+          <ellipse cx="600" cy="370" rx="504" ry="260" fill="url(#pondJadeGrad)" stroke={pondTheme === 'night_aquarium' ? '#a5b4fc' : '#1b7485'} strokeWidth="2.5" />
+
+          {/* Theme-specific subtle scenery inside water */}
+          {pondTheme === 'coral' && (
+            <g opacity="0.88">
+              <text x="260" y="545" fontSize="42">🪸</text>
+              <text x="900" y="535" fontSize="44">🪸</text>
+              <text x="390" y="585" fontSize="28">⭐</text>
+              <text x="795" y="215" fontSize="26">⭐</text>
+              <text x="580" y="590" fontSize="30">🐚</text>
+            </g>
+          )}
+          {pondTheme === 'night_aquarium' && (
+            <g>
+              {[
+                { x: 310, y: 245 },
+                { x: 865, y: 260 },
+                { x: 430, y: 550 },
+                { x: 760, y: 530 },
+              ].map((l, i) => (
+                <g key={i} className="animate-water-bob" style={{ animationDelay: `${-i * 0.7}s` }}>
+                  <circle cx={l.x} cy={l.y} r="32" fill="url(#lanternGlowGrad)" />
+                  <circle cx={l.x} cy={l.y} r="6" fill="#fef08a" opacity="0.92" />
+                </g>
+              ))}
+              {[
+                { x: 240, y: 310 },
+                { x: 520, y: 205 },
+                { x: 930, y: 420 },
+                { x: 640, y: 565 },
+              ].map((f, i) => (
+                <circle key={i} cx={f.x} cy={f.y} r="3" fill="#fde047" opacity="0.8" className="animate-pulse" />
+              ))}
+            </g>
+          )}
+          {pondTheme === 'sunken_castle' && (
+            <g opacity="0.32">
+              {/* Sunken castle silhouette */}
+              <path d="M510 530 V390 H545 V345 H565 V390 H635 V345 H655 V390 H690 V530 Z" fill="#0f172a" />
+              <polygon points="540,345 555,300 570,345" fill="#0f172a" />
+              <polygon points="630,345 645,300 660,345" fill="#0f172a" />
+              <rect x="580" y="455" width="40" height="75" rx="20" fill="#0284c7" opacity="0.45" />
+            </g>
+          )}
 
           {/* Algae tint overlay rising smoothly when pond becomes dirty */}
           {algaePct >= 30 && (
@@ -1091,16 +1465,24 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
 
           {/* Soft sunlit water caustics */}
           <g className="animate-zone-caustic">
-            <ellipse cx="420" cy="285" rx="185" ry="56" fill="#d9fffc" opacity={isNight ? '0.1' : '0.22'} />
-            <ellipse cx="760" cy="435" rx="200" ry="62" fill="#aef7f0" opacity={isNight ? '0.09' : '0.18'} />
+            <ellipse cx="420" cy="285" rx="185" ry="56" fill="#d9fffc" opacity={isNight || pondTheme === 'night_aquarium' ? '0.09' : '0.22'} />
+            <ellipse cx="760" cy="435" rx="200" ry="62" fill="#aef7f0" opacity={isNight || pondTheme === 'night_aquarium' ? '0.08' : '0.18'} />
           </g>
 
-          {/* Gentle rising water bubbles */}
+          {/* Gentle rising water bubbles (extra for sunken_castle) */}
           {[
             { cx: 340, cy: 360, r: 5 },
             { cx: 790, cy: 380, r: 5.5 },
             { cx: 560, cy: 295, r: 4.5 },
             { cx: 610, cy: 520, r: 4 },
+            ...(pondTheme === 'sunken_castle'
+              ? [
+                  { cx: 485, cy: 460, r: 6 },
+                  { cx: 710, cy: 470, r: 5 },
+                  { cx: 595, cy: 375, r: 4.5 },
+                  { cx: 410, cy: 320, r: 4 },
+                ]
+              : []),
           ].map((b, i) => (
             <circle
               key={i}
@@ -1255,6 +1637,17 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
           />
         ))}
 
+        {/* Floating Water Tap Reward Bubbles */}
+        {floatingRewards.map(r => (
+          <div
+            key={r.id}
+            className="animate-pond-float-reward pointer-events-none absolute -translate-x-1/2 px-2.5 py-1 rounded-full bg-amber-300/95 border-2 border-amber-800 text-amber-950 font-black text-xs shadow-lg z-40 whitespace-nowrap"
+            style={{ left: `${r.x}%`, top: `${r.y}%` }}
+          >
+            {r.text}
+          </div>
+        ))}
+
         {/* Scattered Floating Fish Food Pellets */}
         {foodPellets.map(p => (
           <div
@@ -1287,23 +1680,25 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
           </div>
         )}
 
-        {/* Swimming Distinct Fish Species (smoothly gather toward pellets when feeding!) */}
+        {/* Swimming Distinct Fish Species — ONLY the fish visual flips; badges & crown stay strictly upright! */}
         {isUnlocked &&
           fishPond.map((fish, idx) => {
             const cfg = FISH_CONFIG.find(c => c.id === fish.fishId);
             if (!cfg) return null;
+            const variant = getFishVariant(fish.variantId);
             const path = SWIM_PATHS[idx % SWIM_PATHS.length];
             const ready = fish.readyToCollect || fish.readyAt <= now;
             const isSelected = selectedId === fish.id;
 
-            const isGathering = Boolean(feedingTarget);
+            const activeTarget = feedingTarget ?? attractTarget;
+            const isGathering = Boolean(activeTarget);
             const targetLeft = isGathering
-              ? feedingTarget!.x + Math.cos(idx * 1.4) * (5 + (idx % 3) * 3)
+              ? activeTarget!.x + Math.cos(idx * 1.4) * (5 + (idx % 3) * 3)
               : path.left;
             const targetTop = isGathering
-              ? feedingTarget!.y + Math.sin(idx * 1.4) * (4 + (idx % 2) * 3)
+              ? activeTarget!.y + Math.sin(idx * 1.4) * (4 + (idx % 2) * 3)
               : path.top;
-            const flipTowardFood = isGathering && targetLeft < path.left;
+            const flipTowardTarget = isGathering && targetLeft < path.left;
 
             return (
               <div
@@ -1318,37 +1713,60 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                     soundService.playWater();
                     setSelectedId(isSelected ? null : fish.id);
                   }}
-                  className={`${isGathering ? '' : path.anim} group relative cursor-pointer focus:outline-none`}
-                  style={{
-                    animationDelay: path.delay,
-                    transform: flipTowardFood ? 'scaleX(-1)' : undefined,
-                  }}
+                  className={`${isGathering ? '' : path.moveAnim} group relative cursor-pointer focus:outline-none`}
+                  style={{ animationDelay: path.delay }}
                   aria-label={fish.name}
                 >
                   {isSelected && (
                     <div className="absolute inset-0 -m-3 rounded-full border-3 border-[#ffe675] bg-[#fff4a8]/22 shadow-[0_0_20px_rgba(255,232,120,0.85)]" />
                   )}
 
-                  <FishVisual
-                    fishId={fish.fishId}
-                    imageUrl={cfg.imageUrl}
-                    bodyColor={cfg.bodyColor}
-                    finColor={cfg.finColor}
-                    className="w-24 h-16 sm:w-32 sm:h-22 overflow-visible drop-shadow-[0_6px_10px_rgba(8,66,82,0.34)] transition-transform group-hover:scale-110"
-                  />
+                  {/* Subtle rarity aura for uncommon/rare/mythic bred fish */}
+                  {variant?.auraColor && (
+                    <div
+                      className="pointer-events-none absolute inset-0 -m-2 rounded-full opacity-60 blur-sm"
+                      style={{ background: `radial-gradient(circle, ${variant.auraColor} 0%, transparent 70%)` }}
+                    />
+                  )}
 
-                  {/* Tiny bubble pop when eating */}
-                  {isGathering && (
+                  {/* Flip wrapper strictly surrounds ONLY the fish artwork */}
+                  <div
+                    className={isGathering ? '' : path.flipAnim}
+                    style={{
+                      animationDelay: path.delay,
+                      transform: isGathering && flipTowardTarget ? 'scaleX(-1)' : undefined,
+                      filter: variant && variant.cssFilter !== 'none' ? variant.cssFilter : undefined,
+                    }}
+                  >
+                    <FishVisual
+                      fishId={fish.fishId}
+                      imageUrl={cfg.imageUrl}
+                      bodyColor={cfg.bodyColor}
+                      finColor={cfg.finColor}
+                      className="w-24 h-16 sm:w-32 sm:h-22 overflow-visible drop-shadow-[0_6px_10px_rgba(8,66,82,0.34)] transition-transform group-hover:scale-110"
+                    />
+                  </div>
+
+                  {/* Upright crown badge for Rare/Mythic fish */}
+                  {variant?.crown && (
+                    <span className="pointer-events-none absolute -top-2.5 right-1 text-sm drop-shadow">
+                      👑
+                    </span>
+                  )}
+
+                  {/* Upright bubbles when eating */}
+                  {feedingTarget && (
                     <span className="pointer-events-none absolute -top-2 right-0 text-sm animate-bounce">
                       🫧
                     </span>
                   )}
 
-                  {!isGathering && ready ? (
+                  {/* Upright status badges outside flip wrapper */}
+                  {!feedingTarget && ready ? (
                     <div className="absolute -top-4 left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white border-2 border-[#3fa34d] shadow-md flex items-center justify-center animate-bounce">
                       <span className="text-sm leading-none">{cfg.gemReward ? '💎' : '🪙'}</span>
                     </div>
-                  ) : !isGathering && pondDirty ? (
+                  ) : !feedingTarget && pondDirty ? (
                     <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-lime-700/95 border border-lime-200 text-[9px] font-black text-lime-50 whitespace-nowrap shadow">
                       🌿 Rêu
                     </div>
@@ -1358,8 +1776,123 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
             );
           })}
 
-        {/* Floating Fishing Bobber on Pond Surface */}
-        {(fishingPhase === 'casting' || fishingPhase === 'waiting' || fishingPhase === 'bite') && (
+        {/* Floating Treasure Bubbles ("Nhả Báu Vật") */}
+        {isUnlocked &&
+          fishingPhase === 'idle' &&
+          pondTreasureBubbles.map(b => {
+            const icon =
+              b.rewardKind === 'gem' ? '💎' : b.rewardKind === 'shard' ? '✨' : b.rewardKind === 'xp' ? '⭐' : '🪙';
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={ev => {
+                  ev.stopPropagation();
+                  if (!onCollectTreasureBubble) return;
+                  const res = onCollectTreasureBubble(b.id);
+                  if (res.ok) {
+                    soundService.playCoin();
+                    spawnSparkles();
+                    addRippleAt(b.x, b.y);
+                    const id = Date.now() + Math.random();
+                    setFloatingRewards(prev => [...prev, { id, x: b.x, y: b.y, text: res.label ?? '+Báu vật!' }]);
+                    window.setTimeout(() => setFloatingRewards(prev => prev.filter(r => r.id !== id)), 1350);
+                    onShowToast(`Nhặt báu vật từ ${b.fishName}: ${res.label}!`, 'success');
+                  }
+                }}
+                title="Chạm để nhặt bong bóng báu vật!"
+                className="animate-water-bob absolute -translate-x-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full bg-gradient-to-br from-white/90 via-cyan-100/80 to-amber-200/85 border-2 border-white shadow-[0_0_18px_rgba(253,224,71,0.85)] flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+                style={{ left: `${b.x}%`, top: `${b.y}%` }}
+              >
+                <span className="text-xl leading-none drop-shadow">{icon}</span>
+              </button>
+            );
+          })}
+
+        {/* Pond Intruder Event ("Đuổi Kẻ Phá Ao": Mèo Hoang / Cua Đá) */}
+        {isUnlocked && fishingPhase === 'idle' && pondIntruder && (
+          <button
+            type="button"
+            onClick={ev => {
+              ev.stopPropagation();
+              if (!onHitIntruder) return;
+              setIntruderShake(true);
+              window.setTimeout(() => setIntruderShake(false), 260);
+              const res = onHitIntruder();
+              if (res.defeated) {
+                soundService.playHarvest();
+                spawnSparkles();
+                onShowToast(
+                  `🎉 Đã đuổi ${res.name}! Nhận +${res.coins} 🪙 & +${res.xp} XP!`,
+                  'success'
+                );
+              } else {
+                soundService.playClick();
+                onShowToast(`Chạm thêm ${res.hpLeft} lần nữa để đuổi ${res.name}!`, 'info');
+              }
+            }}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 z-35 flex flex-col items-center cursor-pointer focus:outline-none ${
+              intruderShake ? 'scale-90 rotate-6' : 'hover:scale-105'
+            } transition-transform`}
+            style={{ left: `${pondIntruder.x}%`, top: `${pondIntruder.y}%` }}
+          >
+            <div className="px-2 py-0.5 mb-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black border border-white shadow animate-pulse whitespace-nowrap">
+              ⚠️ Chạm đuổi ({pondIntruder.hp}/{pondIntruder.maxHp})
+            </div>
+            <div className="w-14 h-14 rounded-full bg-[#fffaf0]/90 border-2 border-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.65)] flex items-center justify-center text-4xl">
+              {pondIntruder.icon}
+            </div>
+          </button>
+        )}
+
+        {/* Active Fish Egg Incubation Banner */}
+        {isUnlocked && fishBreedJobs.length > 0 && fishingPhase === 'idle' && (
+          <div className="absolute top-16 left-3 z-35 flex flex-col gap-1.5 max-w-[230px]">
+            {fishBreedJobs.map(job => {
+              const remainSec = Math.max(0, Math.ceil((job.finishAt - now) / 1000));
+              const readyToHatch = remainSec === 0;
+              return (
+                <button
+                  key={job.id}
+                  type="button"
+                  onClick={ev => {
+                    ev.stopPropagation();
+                    if (!readyToHatch || !onClaimFishBreedJob) return;
+                    const res = onClaimFishBreedJob(job.id);
+                    if (res.ok && res.fish) {
+                      soundService.playLevelUp();
+                      spawnSparkles();
+                      onShowToast(
+                        `🎉 Trứng nở ra "${res.fish.name}"${res.isNewVariant ? ' (MỚI trong Sổ Tay!)' : ''}!`,
+                        'success'
+                      );
+                    } else if (!res.ok) {
+                      onShowToast(res.reason ?? 'Chưa thể nhận cá nở.', 'error');
+                    }
+                  }}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-2xl border-2 shadow-lg text-left transition ${
+                    readyToHatch
+                      ? 'bg-gradient-to-r from-amber-300 to-yellow-400 border-amber-800 text-amber-950 animate-pulse cursor-pointer'
+                      : 'bg-[#fffaf0]/92 border-cyan-400 text-[#125366] cursor-default'
+                  }`}
+                >
+                  <span className="text-xl leading-none">{readyToHatch ? '🐣' : '🥚'}</span>
+                  <div className="min-w-0 leading-tight">
+                    <div className="text-[11px] font-black truncate">
+                      {readyToHatch ? 'Nhận cá mới!' : 'Đang ấp Trứng Cá'}
+                    </div>
+                    <div className="text-[10px] font-bold tabular-nums opacity-85">
+                      {readyToHatch ? job.resultVariantName : formatTime(remainSec)}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Floating Fishing Bobber + Approaching Silhouette Shadow */}
+        {(fishingPhase === 'casting' || fishingPhase === 'luring' || fishingPhase === 'bite' || fishingPhase === 'reeling') && (
           <div className="pointer-events-none absolute inset-0 z-30">
             {/* Fishing line from left dock to bobber */}
             <svg className="absolute inset-0 w-full h-full">
@@ -1368,19 +1901,64 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                 y1="42%"
                 x2={`${bobberPos.x}%`}
                 y2={`${bobberPos.y}%`}
-                stroke="rgba(255,255,255,0.8)"
+                stroke="rgba(255,255,255,0.85)"
                 strokeWidth="1.8"
                 strokeDasharray="4 3"
               />
             </svg>
+
+            {/* Stage 1 & 2 Silhouette Shadow under water near bobber */}
+            {(fishingPhase === 'luring' || fishingPhase === 'bite') && (() => {
+              const approachX = bobberPos.x + (1 - shadowProgress) * 18;
+              const approachY = bobberPos.y + 4 + (1 - shadowProgress) * 6;
+              const isTreasure = shadowKind === 'treasure';
+              const isRare = shadowKind === 'rare';
+              return (
+                <div
+                  className="absolute -translate-x-1/2 -translate-y-1/2 transition-transform"
+                  style={{ left: `${approachX}%`, top: `${approachY}%` }}
+                >
+                  {isTreasure ? (
+                    <div className="relative flex items-center justify-center">
+                      <div className="w-12 h-9 rounded-xl bg-amber-950/60 border-2 border-amber-300/80 shadow-[0_0_20px_rgba(251,191,36,0.9)] animate-pulse" />
+                      <span className="absolute text-sm -top-2 -right-2 animate-bounce">✨</span>
+                      <span className="absolute text-xs -bottom-1 -left-2 animate-pulse">✨</span>
+                    </div>
+                  ) : (
+                    <svg
+                      viewBox="0 0 80 38"
+                      className={`${isRare ? 'w-24 h-12 drop-shadow-[0_0_10px_rgba(125,211,252,0.75)]' : 'w-14 h-7'} opacity-65`}
+                      style={{ transform: 'scaleX(-1)' }}
+                    >
+                      <ellipse cx="44" cy="19" rx={isRare ? 26 : 22} ry={isRare ? 12 : 9} fill="#062834" />
+                      <polygon points="22,19 4,7 4,31" fill="#062834" />
+                    </svg>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Bobber */}
             <div
-              className={`absolute ${fishingPhase === 'bite' ? 'animate-bobber-bite' : 'animate-bobber-idle'}`}
-              style={{ left: `${bobberPos.x}%`, top: `${bobberPos.y}%` }}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 transition-transform duration-150 ${
+                fishingPhase === 'bite' || fishingPhase === 'reeling'
+                  ? 'animate-bobber-bite'
+                  : 'animate-bobber-idle'
+              }`}
+              style={{
+                left: `${bobberPos.x}%`,
+                top: `${bobberPos.y + (bobberNibble ? 2.5 : fishingPhase === 'bite' ? 3.5 : 0)}%`,
+              }}
             >
               <div className="relative flex flex-col items-center">
                 {fishingPhase === 'bite' && (
-                  <div className="mb-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 border-2 border-amber-900 text-xs font-black whitespace-nowrap shadow-lg animate-bounce">
-                    ⚡ Cắn câu rồi!
+                  <div className="mb-1 flex items-center justify-center w-11 h-11 rounded-full bg-rose-600 text-white border-4 border-white text-2xl font-black shadow-[0_0_22px_rgba(225,29,72,0.95)] animate-bounce">
+                    !
+                  </div>
+                )}
+                {fishingPhase === 'reeling' && (
+                  <div className="mb-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 border-2 border-amber-900 text-[11px] font-black whitespace-nowrap shadow-lg">
+                    🎣 Đang kéo dây!
                   </div>
                 )}
                 <div className="w-7 h-7 rounded-full border-2 border-[#4a2b14] overflow-hidden shadow-lg bg-white">
@@ -1466,7 +2044,10 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
             <div className="absolute top-16 right-3 sm:right-4 z-40 w-68 bg-[#fffaf0]/96 backdrop-blur border-2 border-[#82b6bf] rounded-3xl p-3.5 shadow-[0_12px_28px_rgba(8,52,64,0.3)] animate-fade-in">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-12 h-10 rounded-xl border border-[#8fd1db] bg-cyan-50 flex items-center justify-center shrink-0 overflow-hidden">
+                  <div
+                    className="w-12 h-10 rounded-xl border border-[#8fd1db] bg-cyan-50 flex items-center justify-center shrink-0 overflow-hidden"
+                    style={{ filter: getFishVariant(selectedFish.variantId)?.cssFilter !== 'none' ? getFishVariant(selectedFish.variantId)?.cssFilter : undefined }}
+                  >
                     <FishVisual
                       fishId={selectedFish.fishId}
                       imageUrl={selectedCfg.imageUrl}
@@ -1477,9 +2058,16 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                   </div>
                   <div className="min-w-0">
                     <h4 className="font-extrabold text-[#125366] text-sm truncate">{selectedFish.name}</h4>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${badge.className}`}>
-                      {badge.label}
-                    </span>
+                    <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${badge.className}`}>
+                        {badge.label}
+                      </span>
+                      {selectedFish.variantRarity && (
+                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border ${getFishVariantRarityMeta(selectedFish.variantRarity).badgeClass}`}>
+                          {getFishVariantRarityMeta(selectedFish.variantRarity).label}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <button
@@ -1497,6 +2085,20 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                     · {selectedCfg.gemDropChance ? `${Math.round(selectedCfg.gemDropChance * 100)}% +${selectedCfg.gemReward} 💎` : `+${selectedCfg.gemReward} 💎`}
                   </span>
                 ) : null}
+                {(typeof selectedFish.weightKg === 'number' || fishingStats.fishWeightRecords?.[selectedFish.fishId]) && (
+                  <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[10.5px]">
+                    {typeof selectedFish.weightKg === 'number' && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-cyan-100 text-[#0f586b] border border-cyan-300 font-black">
+                        ⚖️ {selectedFish.weightKg.toFixed(1)} kg
+                      </span>
+                    )}
+                    {typeof fishingStats.fishWeightRecords?.[selectedFish.fishId] === 'number' && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-black">
+                        🏆 Kỷ lục: {fishingStats.fishWeightRecords[selectedFish.fishId].toFixed(1)} kg
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="mt-2">
@@ -1581,54 +2183,119 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
           );
         })()}
 
-        {/* === FISHING MINI-GAME: TIMING BAR === */}
+        {/* === FISHING STAGE 1: LURING / BÓNG CÁ & NHỬ MỒI === */}
+        {(fishingPhase === 'casting' || fishingPhase === 'luring') && (
+          <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-sm bg-[#0e4e5e]/94 backdrop-blur-md text-cyan-50 p-3 rounded-3xl border-2 border-cyan-200/70 shadow-2xl flex flex-col gap-2.5 animate-fade-in">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-black">
+                {fishingPhase === 'casting'
+                  ? '🎣 Đang thả phao xuống hồ...'
+                  : shadowKind === 'treasure'
+                  ? '✨ Có bóng vàng lấp lánh bơi lại gần!'
+                  : shadowKind === 'rare'
+                  ? '🐟 Bóng cá lớn đang rỉa mồi...'
+                  : '🐟 Có bóng cá bơi lại gần phao...'}
+              </span>
+              <button
+                type="button"
+                onClick={closeFishing}
+                className="shrink-0 text-[10px] font-black px-2 py-1 rounded-full bg-white/15 hover:bg-rose-500 text-white"
+              >
+                Hủy
+              </button>
+            </div>
+            {fishingPhase === 'luring' && (
+              <button
+                type="button"
+                onClick={handleHookAction}
+                className="w-full py-2.5 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 font-black text-sm border-2 border-amber-900 shadow-[0_3px_0_#78350f] active:translate-y-0.5"
+              >
+                GIẬT CẦN! (Chờ dấu ! đỏ)
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* === FISHING STAGE 2: BITE / GIẬT CẦN TRONG 1.8 GIÂY === */}
         {fishingPhase === 'bite' && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md bg-[#fffaf0]/97 backdrop-blur-md rounded-3xl border-4 border-[#6c4732] p-4 shadow-2xl animate-fade-in">
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-black text-sm text-[#5c3f2e]">🎯 Canh đúng vùng xanh lá để kéo cần!</span>
-              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
-                {selectedBait === 'premium' ? '🦐 Mồi cao cấp' : '🪱 Mồi thường'}
+          <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md bg-[#fffaf0]/97 backdrop-blur-md rounded-3xl border-4 border-rose-600 p-4 shadow-2xl animate-fade-in">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="font-black text-sm text-rose-700 animate-pulse">❗ CÁ CẮN CÂU! BẤM GIẬT CẦN NGAY!</span>
+              <span className="text-[11px] font-black text-rose-700 tabular-nums">
+                {((biteTimeLeftPct / 100) * 1.8).toFixed(1)}s
               </span>
             </div>
-            <div className="relative h-8 rounded-2xl bg-slate-200 border-2 border-[#6c4732] overflow-hidden shadow-inner">
-              {/* Green sweet spot */}
+            <div className="h-2.5 rounded-full bg-rose-100 border border-rose-400 overflow-hidden mb-3">
               <div
-                className="absolute top-0 bottom-0 bg-emerald-400/90 border-x-2 border-emerald-700"
-                style={{ left: `${sweetSpot.start}%`, width: `${sweetSpot.width}%` }}
-              />
-              {/* Golden narrow crit zone */}
-              <div
-                className="absolute top-0 bottom-0 bg-amber-300 border-x border-amber-700"
-                style={{ left: `${sweetSpot.critStart}%`, width: `${sweetSpot.critWidth}%` }}
-              />
-              {/* Moving needle */}
-              <div
-                className="absolute top-0 bottom-0 w-2 -ml-1 bg-rose-600 border border-white shadow-[0_0_8px_rgba(225,29,72,0.8)] rounded-full"
-                style={{ left: `${needlePos}%` }}
+                className="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-600 transition-[width] duration-75"
+                style={{ width: `${biteTimeLeftPct}%` }}
               />
             </div>
             <button
               type="button"
-              onClick={handlePullFishingRod}
-              className="mt-3 w-full py-2.5 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 hover:brightness-105 text-white font-black text-sm border-2 border-emerald-950 shadow-[0_3px_0_#064e3b] active:translate-y-0.5"
+              onClick={handleHookAction}
+              className="w-full py-3 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-600 hover:brightness-105 text-white font-black text-base border-2 border-rose-950 shadow-[0_4px_0_#881337] active:translate-y-0.5 animate-pulse"
             >
-              🎣 KÉO CẦN NGAY! (hoặc phím Space)
+              🎣 GIẬT CẦN! (hoặc Space)
             </button>
           </div>
         )}
 
-        {/* Waiting Status Pill */}
-        {(fishingPhase === 'casting' || fishingPhase === 'waiting') && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-[#0e4e5e]/92 backdrop-blur-md text-cyan-50 px-5 py-2.5 rounded-full border-2 border-cyan-200/70 shadow-xl">
-            <span className="text-sm font-black animate-pulse">
-              {fishingPhase === 'casting' ? '🎣 Đang thả phao...' : '⏳ Chờ cá cắn câu nhé...'}
-            </span>
+        {/* === FISHING STAGE 3: REELING / THANH CÂN BẰNG 4 GIÂY === */}
+        {fishingPhase === 'reeling' && (
+          <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md bg-[#fffaf0]/97 backdrop-blur-md rounded-3xl border-4 border-[#6c4732] p-4 shadow-2xl animate-fade-in">
+            <div className="flex items-center justify-between mb-1.5 gap-2">
+              <span className="font-black text-xs sm:text-sm text-[#125366]">
+                🎯 Giữ {shadowKind === 'treasure' ? 'Rương Báu' : 'Cá'} trong vùng xanh lá!
+              </span>
+              <span className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums ${
+                reelInZone ? 'bg-emerald-100 text-emerald-800 border border-emerald-400' : 'bg-rose-100 text-rose-700 border border-rose-300'
+              }`}>
+                {Math.round(reelProgress)}%
+              </span>
+            </div>
+
+            {/* Balance bar with centered green safe zone */}
+            <div className="relative h-10 rounded-2xl bg-slate-200 border-2 border-[#6c4732] overflow-hidden shadow-inner mb-2">
+              <div
+                className={`absolute top-0 bottom-0 transition-colors border-x-2 ${
+                  reelInZone ? 'bg-emerald-400/90 border-emerald-700' : 'bg-emerald-300/60 border-emerald-600/80'
+                }`}
+                style={{ left: `${reelZoneStart}%`, width: `${reelZoneWidth}%` }}
+              />
+              {/* Moving Fish / Chest icon */}
+              <div
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white border-2 border-[#125366] shadow-md flex items-center justify-center text-lg"
+                style={{ left: `${reelFishPos}%` }}
+              >
+                {shadowKind === 'treasure' ? '🧰' : shadowKind === 'rare' ? '🐠' : '🐟'}
+              </div>
+            </div>
+
+            {/* Catch progress bar */}
+            <div className="h-3 rounded-full bg-cyan-950/15 border border-[#125366]/30 overflow-hidden mb-3">
+              <div
+                className="progress-striped h-full bg-gradient-to-r from-cyan-500 via-emerald-400 to-lime-400 transition-[width] duration-75"
+                style={{ width: `${reelProgress}%` }}
+              />
+            </div>
+
             <button
               type="button"
-              onClick={closeFishing}
-              className="text-xs font-black px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-600 text-white"
+              onPointerDown={e => {
+                e.preventDefault();
+                handleReelPointerDown();
+              }}
+              onPointerUp={handleReelPointerUp}
+              onPointerLeave={handleReelPointerUp}
+              onPointerCancel={handleReelPointerUp}
+              className={`w-full py-3 rounded-2xl text-white font-black text-base border-2 border-emerald-950 select-none touch-none transition ${
+                isHoldingReel
+                  ? 'bg-emerald-600 translate-y-0.5 shadow-[0_1px_0_#064e3b]'
+                  : 'bg-gradient-to-b from-emerald-500 to-emerald-600 shadow-[0_4px_0_#064e3b]'
+              }`}
             >
-              Hủy
+              {isHoldingReel ? '⬆️ ĐANG KÉO DÂY...' : '✊ GIỮ / CHẠM ĐỂ KÉO DÂY (Space)'}
             </button>
           </div>
         )}
@@ -1645,6 +2312,9 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                   <h3 className="font-black text-base">🎣 Câu Cá &amp; Vớt Báu Vật</h3>
                   <p className="text-[11px] font-bold text-cyan-100">
                     Đã câu: {fishingStats.totalCaught} · Báu vật: {fishingStats.treasuresFound} · Cá hiếm: {fishingStats.rareCaught}
+                    {typeof fishingStats.bestWeightKg === 'number' && fishingStats.bestWeightKg > 0
+                      ? ` · Max: ${fishingStats.bestWeightKg.toFixed(1)}kg`
+                      : ''}
                   </p>
                 </div>
                 <button onClick={closeFishing} className="w-7 h-7 rounded-full bg-rose-500 text-white font-black text-xs">
@@ -1698,71 +2368,110 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
           </div>
         )}
 
-        {/* Fishing Result Card */}
+        {/* Fishing Result Card (+ Shaking Treasure Chest Reveal) */}
         {fishingPhase === 'result' && catchResult && (
-          <div className="z-[999] fixed inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm p-3" onClick={closeFishing}>
+          <div className="z-[999] fixed inset-0 flex items-center justify-center bg-black/55 backdrop-blur-sm p-3" onClick={() => { if (chestOpened) closeFishing(); }}>
             <div
               className="w-full max-w-sm bg-[#fffaf0] rounded-3xl border-4 border-[#6c4732] p-5 text-center shadow-2xl animate-fade-in"
               onClick={e => e.stopPropagation()}
             >
-              {catchResult.isCrit && (
-                <div className="inline-block mb-2 px-3 py-0.5 rounded-full bg-amber-300 text-amber-950 text-[11px] font-black border border-amber-700">
-                  ⭐ KÉO CHUẨN HOÀN HẢO!
-                </div>
-              )}
-              {catchResult.kind === 'fish' && (
+              {(catchResult.kind === 'treasure' || catchResult.kind === 'decor') && !chestOpened ? (
                 <>
-                  <div className="w-28 h-20 mx-auto my-2 flex items-center justify-center">
-                    <FishVisual
-                      fishId={catchResult.fishId}
-                      imageUrl={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.imageUrl}
-                      bodyColor={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.bodyColor ?? '#f59e0b'}
-                      finColor={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.finColor ?? '#fde68a'}
-                      className="w-28 h-20"
-                    />
+                  <div className="text-7xl my-3 inline-block animate-pond-chest-shake">🧰</div>
+                  <h3 className="text-lg font-black text-amber-900">Vớt được Rương Báu Bí Ẩn!</h3>
+                  <p className="text-xs font-bold text-[#547178] mt-1">
+                    Chạm nút bên dưới để mở xem bên trong có gì nhé!
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundService.playCoin();
+                      soundService.playLevelUp();
+                      spawnSparkles();
+                      setChestOpened(true);
+                    }}
+                    className="mt-4 w-full py-2.5 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 font-black text-sm border-2 border-amber-900 shadow-[0_3px_0_#78350f] active:translate-y-0.5"
+                  >
+                    ✨ Mở Rương Ngay!
+                  </button>
+                </>
+              ) : (
+                <>
+                  {catchResult.isCrit && (
+                    <div className="inline-block mb-2 px-3 py-0.5 rounded-full bg-amber-300 text-amber-950 text-[11px] font-black border border-amber-700">
+                      ⭐ KÉO CHUẨN HOÀN HẢO!
+                    </div>
+                  )}
+                  {catchResult.kind === 'fish' && (
+                    <>
+                      <div className="w-28 h-20 mx-auto my-2 flex items-center justify-center">
+                        <FishVisual
+                          fishId={catchResult.fishId}
+                          imageUrl={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.imageUrl}
+                          bodyColor={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.bodyColor ?? '#f59e0b'}
+                          finColor={FISH_CONFIG.find(f => f.id === catchResult.fishId)?.finColor ?? '#fde68a'}
+                          className="w-28 h-20"
+                        />
+                      </div>
+                      <h3 className="text-lg font-black text-[#125366]">Câu trúng {catchResult.fishName}!</h3>
+                      {typeof catchResult.weightKg === 'number' && (
+                        <div className="mt-1.5 flex items-center justify-center gap-1.5 flex-wrap">
+                          <span className="px-2.5 py-0.5 rounded-full bg-cyan-100 text-[#0f586b] border border-cyan-300 text-xs font-black">
+                            ⚖️ {catchResult.weightKg.toFixed(1)} kg
+                          </span>
+                          {catchResult.isNewRecord && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 to-yellow-400 text-amber-950 border border-amber-700 text-[11px] font-black animate-bounce">
+                              🏆 KỶ LỤC MỚI!
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <p className="text-xs font-bold text-[#547178] mt-1.5">
+                        {catchResult.placedInPond ? 'Đã thả thẳng vào ao cá của bạn!' : 'Ao đang đầy — đã cất vào túi đồ chế biến!'} · +{catchResult.xp} XP
+                      </p>
+                    </>
+                  )}
+                  {catchResult.kind === 'treasure' && (
+                    <>
+                      <div className="text-6xl my-2">💎</div>
+                      <h3 className="text-lg font-black text-amber-900">Kho Báu Trong Rương!</h3>
+                      <p className="text-xs font-bold text-[#547178] mt-1">
+                        +{catchResult.coins.toLocaleString()} 🪙
+                        {catchResult.gems > 0 ? ` · +${catchResult.gems} 💎` : ''}
+                        {catchResult.feedName ? ` · +${catchResult.feedQty} ${catchResult.feedName}` : ''} · +{catchResult.xp} XP
+                      </p>
+                    </>
+                  )}
+                  {catchResult.kind === 'decor' && (
+                    <>
+                      <div className="text-6xl my-2">{catchResult.icon}</div>
+                      <h3 className="text-lg font-black text-emerald-800">Vớt được Tiểu Cảnh Hồ!</h3>
+                      <p className="text-xs font-bold text-[#547178] mt-1">
+                        Đã mở khóa &amp; đặt ngay <strong>{catchResult.decorName}</strong> vào ao! · +{catchResult.xp} XP
+                      </p>
+                    </>
+                  )}
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChestOpened(false);
+                        setFishingPhase('choose_bait');
+                      }}
+                      className="py-2 rounded-xl bg-gradient-to-b from-[#45c9d4] to-[#2099ab] text-white font-black text-xs border border-[#166d7a]"
+                    >
+                      Câu tiếp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeFishing}
+                      className="py-2 rounded-xl bg-stone-200 hover:bg-stone-300 text-stone-800 font-black text-xs"
+                    >
+                      Đóng
+                    </button>
                   </div>
-                  <h3 className="text-lg font-black text-[#125366]">Câu trúng {catchResult.fishName}!</h3>
-                  <p className="text-xs font-bold text-[#547178] mt-1">
-                    {catchResult.placedInPond ? 'Đã thả thẳng vào ao cá của bạn!' : 'Ao đang đầy — đã cất vào túi đồ chế biến!'} · +{catchResult.xp} XP
-                  </p>
                 </>
               )}
-              {catchResult.kind === 'treasure' && (
-                <>
-                  <div className="text-6xl my-2">🧰</div>
-                  <h3 className="text-lg font-black text-amber-900">Vớt được Rương Kho Báu!</h3>
-                  <p className="text-xs font-bold text-[#547178] mt-1">
-                    +{catchResult.coins.toLocaleString()} 🪙
-                    {catchResult.gems > 0 ? ` · +${catchResult.gems} 💎` : ''}
-                    {catchResult.feedName ? ` · +${catchResult.feedQty} ${catchResult.feedName}` : ''} · +{catchResult.xp} XP
-                  </p>
-                </>
-              )}
-              {catchResult.kind === 'decor' && (
-                <>
-                  <div className="text-6xl my-2">{catchResult.icon}</div>
-                  <h3 className="text-lg font-black text-emerald-800">Vớt được Tiểu Cảnh Hồ!</h3>
-                  <p className="text-xs font-bold text-[#547178] mt-1">
-                    Đã mở khóa &amp; đặt ngay <strong>{catchResult.decorName}</strong> vào ao! · +{catchResult.xp} XP
-                  </p>
-                </>
-              )}
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFishingPhase('choose_bait')}
-                  className="py-2 rounded-xl bg-gradient-to-b from-[#45c9d4] to-[#2099ab] text-white font-black text-xs border border-[#166d7a]"
-                >
-                  Câu tiếp
-                </button>
-                <button
-                  type="button"
-                  onClick={closeFishing}
-                  className="py-2 rounded-xl bg-stone-200 hover:bg-stone-300 text-stone-800 font-black text-xs"
-                >
-                  Đóng
-                </button>
-              </div>
             </div>
           </div>
         )}
@@ -1770,7 +2479,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
         {/* Quick Buy Fish Slide-Up Drawer with Tier + Freshwater/Seafood Filters */}
         {showBuyDrawer && (() => {
           const categoryFiltered = FISH_CONFIG.filter(f =>
-            buyWaterFilter === 'all' ? true : (f.waterCategory ?? 'freshwater') === buyWaterFilter
+            !f.exclusiveBadge && (buyWaterFilter === 'all' ? true : (f.waterCategory ?? 'freshwater') === buyWaterFilter)
           );
           const unlockedPool = categoryFiltered.filter(f => playerLevel >= f.requiredLevel);
           const visibleFish = buyUnlockMode === 'unlocked' ? unlockedPool : categoryFiltered;
@@ -1897,68 +2606,356 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
           );
         })()}
 
-        {/* Pond Decor Drawer ("Trang trí hồ") */}
+        {/* Pond Decor Drawer ("Trang trí hồ" + "Nền đáy hồ") */}
         {showDecorDrawer && (
-          <div className="absolute bottom-20 left-3 right-3 sm:left-auto sm:right-4 sm:w-[400px] max-h-[55vh] z-40 bg-[#fffaf0] border-2 border-[#75afb8] rounded-3xl shadow-[0_14px_34px_rgba(8,52,64,0.4)] flex flex-col overflow-hidden animate-fade-in">
+          <div className="absolute bottom-20 left-3 right-3 sm:left-auto sm:right-4 sm:w-[410px] max-h-[58vh] z-40 bg-[#fffaf0] border-2 border-[#75afb8] rounded-3xl shadow-[0_14px_34px_rgba(8,52,64,0.4)] flex flex-col overflow-hidden animate-fade-in">
             <div className="shrink-0 bg-gradient-to-b from-pink-400 to-rose-500 px-4 py-2.5 border-b border-rose-700 flex items-center justify-between">
               <span className="font-extrabold text-white text-sm">🪷 Trang trí Ao Cá</span>
               <button onClick={() => setShowDecorDrawer(false)} className="w-7 h-7 bg-rose-700 text-white font-bold text-xs rounded-full flex items-center justify-center">
                 ✕
               </button>
             </div>
+            <div className="shrink-0 grid grid-cols-2 gap-1.5 p-2 bg-rose-50 border-b border-rose-200">
+              <button
+                type="button"
+                onClick={() => setDecorTab('items')}
+                className={`py-1.5 rounded-xl text-xs font-black transition ${
+                  decorTab === 'items'
+                    ? 'bg-rose-500 text-white shadow'
+                    : 'bg-white text-rose-800 border border-rose-200'
+                }`}
+              >
+                🏮 Vật phẩm hồ
+              </button>
+              <button
+                type="button"
+                onClick={() => setDecorTab('themes')}
+                className={`py-1.5 rounded-xl text-xs font-black transition ${
+                  decorTab === 'themes'
+                    ? 'bg-cyan-600 text-white shadow'
+                    : 'bg-white text-cyan-800 border border-cyan-200'
+                }`}
+              >
+                🌊 Nền đáy hồ
+              </button>
+            </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
-              {POND_DECOR_CONFIG.map(d => {
-                const owned = pondDecor.ownedIds.includes(d.id);
-                const active = pondDecor.activeIds.includes(d.id);
-                const locked = playerLevel < d.requiredLevel;
-                return (
-                  <div key={d.id} className="bg-white border border-[#e3d2c5] rounded-2xl p-2.5 flex items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-3xl p-1.5 rounded-xl bg-amber-50 border border-amber-200 shrink-0">{d.icon}</span>
-                      <div className="min-w-0">
-                        <div className="font-extrabold text-xs text-[#4e3424] truncate">{d.name}</div>
-                        <p className="text-[10px] font-semibold text-[#7a604b] line-clamp-2">{d.description}</p>
+              {decorTab === 'items'
+                ? POND_DECOR_CONFIG.map(d => {
+                    const owned = pondDecor.ownedIds.includes(d.id);
+                    const active = pondDecor.activeIds.includes(d.id);
+                    const locked = playerLevel < d.requiredLevel;
+                    return (
+                      <div key={d.id} className="bg-white border border-[#e3d2c5] rounded-2xl p-2.5 flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-3xl p-1.5 rounded-xl bg-amber-50 border border-amber-200 shrink-0">{d.icon}</span>
+                          <div className="min-w-0">
+                            <div className="font-extrabold text-xs text-[#4e3424] truncate">{d.name}</div>
+                            <p className="text-[10px] font-semibold text-[#7a604b] line-clamp-2">{d.description}</p>
+                          </div>
+                        </div>
+                        {owned ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundService.playClick();
+                              onTogglePondDecor?.(d.id);
+                            }}
+                            className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border flex items-center gap-1 ${
+                              active
+                                ? 'bg-emerald-500 text-white border-emerald-700'
+                                : 'bg-stone-100 text-stone-700 border-stone-300'
+                            }`}
+                          >
+                            {active ? <><Check size={11} /> Bật</> : 'Tắt'}
+                          </button>
+                        ) : locked ? (
+                          <span className="shrink-0 text-[10px] font-black text-rose-700">Lv.{d.requiredLevel}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!onBuyPondDecor) return;
+                              const res = onBuyPondDecor(d.id);
+                              if (res.ok) {
+                                soundService.playCoin();
+                                spawnSparkles();
+                                onShowToast(`Đã đặt ${res.name} vào hồ! ✨`, 'success');
+                              } else {
+                                onShowToast(res.reason ?? 'Không đủ tài nguyên!', 'error');
+                              }
+                            }}
+                            className="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-amber-950 font-black text-[10px] border border-amber-800 whitespace-nowrap"
+                          >
+                            {d.priceCoins.toLocaleString()}🪙{d.priceGems ? ` +${d.priceGems}💎` : ''}
+                          </button>
+                        )}
                       </div>
+                    );
+                  })
+                : POND_THEMES_CONFIG.map(theme => {
+                    const owned = ownedPondThemes.includes(theme.id);
+                    const isSelected = pondTheme === theme.id;
+                    const locked = playerLevel < theme.requiredLevel;
+                    return (
+                      <div key={theme.id} className="bg-white border border-cyan-200 rounded-2xl p-2.5 flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className="w-11 h-11 rounded-xl border-2 border-white shadow shrink-0 flex items-center justify-center text-2xl"
+                            style={{ background: theme.previewBg }}
+                          >
+                            {theme.icon}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-extrabold text-xs text-[#125366] truncate">{theme.name}</div>
+                            <p className="text-[10px] font-semibold text-[#547178] line-clamp-2">{theme.description}</p>
+                          </div>
+                        </div>
+                        {owned ? (
+                          <button
+                            type="button"
+                            disabled={isSelected}
+                            onClick={() => {
+                              if (!onBuyOrSelectPondTheme) return;
+                              const res = onBuyOrSelectPondTheme(theme.id);
+                              if (res.ok) {
+                                soundService.playWater();
+                                onShowToast(`Đã đổi sang nền "${res.name}"!`, 'success');
+                              }
+                            }}
+                            className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border ${
+                              isSelected
+                                ? 'bg-cyan-600 text-white border-cyan-800'
+                                : 'bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border-cyan-300'
+                            }`}
+                          >
+                            {isSelected ? 'Đang dùng' : 'Áp dụng'}
+                          </button>
+                        ) : locked ? (
+                          <span className="shrink-0 text-[10px] font-black text-rose-700">Lv.{theme.requiredLevel}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!onBuyOrSelectPondTheme) return;
+                              const res = onBuyOrSelectPondTheme(theme.id);
+                              if (res.ok) {
+                                soundService.playCoin();
+                                spawnSparkles();
+                                onShowToast(`Đã mở khóa & áp dụng "${res.name}"! ✨`, 'success');
+                              } else {
+                                onShowToast(res.reason ?? 'Không đủ Vàng!', 'error');
+                              }
+                            }}
+                            className="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-amber-950 font-black text-[10px] border border-amber-800 whitespace-nowrap"
+                          >
+                            {theme.priceCoins.toLocaleString()}🪙
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+            </div>
+          </div>
+        )}
+
+        {/* Fish Breeding Modal ("Lai cá") */}
+        {showBreedModal && (() => {
+          const matureFish = fishPond.filter(f => f.readyToCollect || f.readyAt <= now);
+          const canBreed = remainingFishBreedsToday > 0 && matureFish.length >= 2 && breedParentA && breedParentB && breedParentA !== breedParentB;
+          return (
+            <div className="z-[999] fixed inset-0 flex items-center justify-center bg-black/55 backdrop-blur-sm p-3" onClick={() => setShowBreedModal(false)}>
+              <div className="w-full max-w-sm bg-[#fffaf0] rounded-3xl border-4 border-pink-600 p-4 shadow-2xl animate-fade-in" onClick={e => e.stopPropagation()}>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-base font-black text-pink-800">💕 Lai Giống Cá Hiếm</h3>
+                  <button onClick={() => setShowBreedModal(false)} className="w-7 h-7 rounded-full bg-stone-200 text-stone-700 font-black text-xs">✕</button>
+                </div>
+                <p className="text-[11px] font-bold text-[#5a6d75]">
+                  Ghép 2 con cá trưởng thành (100%) để ấp ra biến thể quý! · Lượt hôm nay:{' '}
+                  <strong className="text-pink-700">{remainingFishBreedsToday}/2</strong>
+                </p>
+                {matureFish.length < 2 ? (
+                  <div className="mt-3 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 text-center">
+                    Cần ít nhất <strong>2 con cá trưởng thành</strong> trong ao để lai giống (hoặc ghé ao bạn bè để ghép ké!).
+                  </div>
+                ) : (
+                  <div className="mt-3 space-y-2.5">
+                    <div>
+                      <label className="text-[11px] font-black text-[#125366]">Chọn cá bố / mẹ 1:</label>
+                      <select
+                        value={breedParentA}
+                        onChange={e => setBreedParentA(e.target.value)}
+                        className="mt-1 w-full rounded-xl border-2 border-cyan-300 bg-white px-2.5 py-2 text-xs font-bold text-[#125366]"
+                      >
+                        <option value="">-- Chọn cá 1 --</option>
+                        {matureFish.map(f => (
+                          <option key={f.id} value={f.id} disabled={f.id === breedParentB}>
+                            {f.name}{f.variantRarity ? ` (${getFishVariantRarityMeta(f.variantRarity).label})` : ''}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    {owned ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundService.playClick();
-                          onTogglePondDecor?.(d.id);
-                        }}
-                        className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black border flex items-center gap-1 ${
-                          active
-                            ? 'bg-emerald-500 text-white border-emerald-700'
-                            : 'bg-stone-100 text-stone-700 border-stone-300'
-                        }`}
+                    <div>
+                      <label className="text-[11px] font-black text-[#125366]">Chọn cá bố / mẹ 2:</label>
+                      <select
+                        value={breedParentB}
+                        onChange={e => setBreedParentB(e.target.value)}
+                        className="mt-1 w-full rounded-xl border-2 border-pink-300 bg-white px-2.5 py-2 text-xs font-bold text-[#125366]"
                       >
-                        {active ? <><Check size={11} /> Bật</> : 'Tắt'}
-                      </button>
-                    ) : locked ? (
-                      <span className="shrink-0 text-[10px] font-black text-rose-700">Lv.{d.requiredLevel}</span>
+                        <option value="">-- Chọn cá 2 --</option>
+                        {matureFish.map(f => (
+                          <option key={f.id} value={f.id} disabled={f.id === breedParentA}>
+                            {f.name}{f.variantRarity ? ` (${getFishVariantRarityMeta(f.variantRarity).label})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-cyan-50 border border-cyan-200 text-[11px] font-bold text-[#125366] flex items-center justify-between">
+                      <span>⏱ Thời gian ấp: {FISH_BREED_DURATION_MIN} phút</span>
+                      <span>🪙 Phí: {FISH_BREED_FEE_COINS}</span>
+                    </div>
+                  </div>
+                )}
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowBreedModal(false)}
+                    className="py-2 rounded-xl bg-stone-200 text-stone-800 font-black text-xs"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canBreed || !onStartFishBreeding}
+                    onClick={() => {
+                      if (!onStartFishBreeding) return;
+                      const res = onStartFishBreeding({ parentAId: breedParentA, parentBId: breedParentB });
+                      if (res.ok) {
+                        soundService.playHarvest();
+                        spawnSparkles();
+                        onShowToast(`Đã bắt đầu ấp Trứng Cá! Chờ ${FISH_BREED_DURATION_MIN} phút để nhận cá mới.`, 'success');
+                        setShowBreedModal(false);
+                        setBreedParentA('');
+                        setBreedParentB('');
+                      } else {
+                        onShowToast(res.reason ?? 'Không thể lai cá lúc này.', 'error');
+                      }
+                    }}
+                    className={`py-2 rounded-xl font-black text-xs border-2 ${
+                      canBreed
+                        ? 'bg-gradient-to-b from-pink-500 to-rose-600 text-white border-rose-900'
+                        : 'bg-stone-200 text-stone-400 border-stone-300 cursor-not-allowed'
+                    }`}
+                  >
+                    Bắt đầu ấp trứng
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Aquarium Codex Modal ("Sổ tay thủy cung") */}
+        {showCodexModal && (
+          <div className="z-[999] fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3" onClick={() => setShowCodexModal(false)}>
+            <div className="w-full max-w-md max-h-[82vh] bg-[#fffaf0] rounded-3xl border-4 border-[#136070] flex flex-col overflow-hidden shadow-2xl animate-fade-in" onClick={e => e.stopPropagation()}>
+              <div className="shrink-0 bg-gradient-to-r from-cyan-600 to-teal-600 px-4 py-3 flex items-center justify-between text-white">
+                <div>
+                  <h3 className="text-base font-black">📖 Sổ Tay Thủy Cung</h3>
+                  <p className="text-[11px] font-bold text-cyan-100">
+                    Biến thể đã sưu tầm: {unlockedFishVariants.length}/{FISH_VARIANTS_CONFIG.length}
+                  </p>
+                </div>
+                <button onClick={() => setShowCodexModal(false)} className="w-7 h-7 rounded-full bg-white/25 text-white font-black text-xs">✕</button>
+              </div>
+              <div className="shrink-0 grid grid-cols-2 gap-1.5 p-2 bg-cyan-50 border-b border-cyan-200">
+                <button
+                  type="button"
+                  onClick={() => setCodexTab('variants')}
+                  className={`py-1.5 rounded-xl text-xs font-black ${codexTab === 'variants' ? 'bg-cyan-600 text-white' : 'bg-white text-cyan-900 border border-cyan-200'}`}
+                >
+                  🌈 Biến thể hiếm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCodexTab('records')}
+                  className={`py-1.5 rounded-xl text-xs font-black ${codexTab === 'records' ? 'bg-amber-500 text-white' : 'bg-white text-amber-900 border border-amber-200'}`}
+                >
+                  🏆 Kỷ lục cân nặng
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-3">
+                {codexTab === 'variants' ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {FISH_VARIANTS_CONFIG.map(v => {
+                      const base = FISH_CONFIG.find(c => c.id === v.fishId);
+                      const unlocked = unlockedFishVariants.includes(v.id);
+                      const rMeta = getFishVariantRarityMeta(v.rarity);
+                      return (
+                        <div
+                          key={v.id}
+                          className={`rounded-2xl border-2 p-2 flex flex-col items-center text-center ${
+                            unlocked ? `bg-white ${rMeta.borderClass}` : 'bg-stone-100 border-stone-200 opacity-75'
+                          }`}
+                        >
+                          <div
+                            className="w-16 h-12 flex items-center justify-center"
+                            style={{
+                              filter: unlocked
+                                ? v.cssFilter !== 'none'
+                                  ? v.cssFilter
+                                  : undefined
+                                : 'brightness(0) opacity(0.28)',
+                            }}
+                          >
+                            {base && (
+                              <FishVisual
+                                fishId={base.id}
+                                imageUrl={base.imageUrl}
+                                bodyColor={base.bodyColor}
+                                finColor={base.finColor}
+                                className="w-16 h-11"
+                              />
+                            )}
+                          </div>
+                          <div className="text-[11px] font-black text-[#125366] mt-0.5 line-clamp-1">
+                            {unlocked ? v.name : '??? (Chưa mở)'}
+                          </div>
+                          <span className={`mt-0.5 text-[9px] font-black px-1.5 py-0.5 rounded border ${rMeta.badgeClass}`}>
+                            {rMeta.label} · x{v.sellMultiplier}
+                          </span>
+                          <p className="text-[9.5px] font-semibold text-stone-500 mt-1 line-clamp-2">{v.hint}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {Object.entries(fishingStats.fishWeightRecords ?? {}).length === 0 ? (
+                      <div className="p-6 text-center text-xs font-bold text-stone-500">
+                        Chưa có kỷ lục cân nặng nào — hãy thử đi câu cá nhé! 🎣
+                      </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!onBuyPondDecor) return;
-                          const res = onBuyPondDecor(d.id);
-                          if (res.ok) {
-                            soundService.playCoin();
-                            spawnSparkles();
-                            onShowToast(`Đã đặt ${res.name} vào hồ! ✨`, 'success');
-                          } else {
-                            onShowToast(res.reason ?? 'Không đủ tài nguyên!', 'error');
-                          }
-                        }}
-                        className="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-amber-950 font-black text-[10px] border border-amber-800 whitespace-nowrap"
-                      >
-                        {d.priceCoins.toLocaleString()}🪙{d.priceGems ? ` +${d.priceGems}💎` : ''}
-                      </button>
+                      Object.entries(fishingStats.fishWeightRecords ?? {})
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([fishId, kg]) => {
+                          const cfg = FISH_CONFIG.find(c => c.id === fishId);
+                          return (
+                            <div key={fishId} className="bg-white border border-amber-200 rounded-2xl p-2.5 flex items-center justify-between">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="text-2xl">{cfg?.icon ?? '🐟'}</span>
+                                <span className="font-extrabold text-xs text-[#125366] truncate">{cfg?.name ?? fishId}</span>
+                              </div>
+                              <span className="px-2.5 py-1 rounded-full bg-amber-100 border border-amber-400 text-amber-950 text-xs font-black tabular-nums">
+                                🏆 {Number(kg).toFixed(1)} kg
+                              </span>
+                            </div>
+                          );
+                        })
                     )}
                   </div>
-                );
-              })}
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -2042,6 +3039,32 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
           <Palette size={13} /> Trang trí
         </button>
 
+        <button
+          type="button"
+          onClick={() => {
+            soundService.playClick();
+            setShowBuyDrawer(false);
+            setShowDecorDrawer(false);
+            setShowBreedModal(true);
+          }}
+          className="bg-gradient-to-b from-fuchsia-400 to-pink-600 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-pink-900 shadow-[0_2px_0_#831843] active:translate-y-0.5 flex items-center gap-1 transition"
+        >
+          💕 Lai cá
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            soundService.playClick();
+            setShowBuyDrawer(false);
+            setShowDecorDrawer(false);
+            setShowCodexModal(true);
+          }}
+          className="bg-gradient-to-b from-indigo-400 to-blue-600 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-indigo-900 shadow-[0_2px_0_#1e3a8a] active:translate-y-0.5 flex items-center gap-1 transition"
+        >
+          📖 Sổ tay
+        </button>
+
         {pelletStock > 0 ? (
           <button
             type="button"
@@ -2060,6 +3083,46 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
             className="bg-gradient-to-b from-[#ff7a7a] to-[#d94141] hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-[#9b2424] shadow-[0_2px_0_#7d1c1c] active:translate-y-0.5 flex items-center gap-1.5 transition"
           >
             <AlertCircle size={14} /> Hết cám!
+          </button>
+        )}
+
+        {onUseGoldenFishFeed && (goldenPelletStock > 0 || goldenBuffActive) && (
+          <button
+            type="button"
+            disabled={goldenPelletStock <= 0}
+            onClick={() => {
+              const res = onUseGoldenFishFeed();
+              if (res.ok) {
+                soundService.playHarvest();
+                onShowToast(
+                  `✨ Đã rắc Cám Vàng! ${res.boostedCount > 0 ? `Tăng tốc ${res.boostedCount} cá (+20%)` : 'Kích hoạt +15% câu cá hiếm'} (+${res.xpGained} XP)`,
+                  'success'
+                );
+              } else {
+                onShowToast(res.reason ?? 'Không thể dùng Cám Vàng!', 'error');
+              }
+            }}
+            className={`font-extrabold text-xs px-3 py-2 rounded-2xl border active:translate-y-0.5 flex items-center gap-1 transition ${
+              goldenPelletStock > 0
+                ? 'bg-gradient-to-b from-amber-300 to-yellow-500 text-amber-950 border-amber-800 shadow-[0_2px_0_#92400e] hover:brightness-105 cursor-pointer'
+                : 'bg-amber-100/90 text-amber-900 border-amber-400 cursor-default'
+            }`}
+            title="Cám Vàng: cá lớn nhanh +20% và +15% tỉ lệ câu cá hiếm trong 2 giờ"
+          >
+            ✨ {goldenPelletStock > 0 ? `Cám Vàng (${goldenPelletStock})` : 'Buff +20%'}
+          </button>
+        )}
+
+        {onOpenFeedMill && (
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              onOpenFeedMill();
+            }}
+            className="bg-gradient-to-b from-lime-500 to-emerald-600 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-emerald-900 shadow-[0_2px_0_#064e3b] active:translate-y-0.5 flex items-center gap-1 transition cursor-pointer"
+          >
+            🌾 Xay cám
           </button>
         )}
 

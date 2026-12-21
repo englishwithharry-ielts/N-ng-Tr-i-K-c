@@ -25,6 +25,7 @@ import {
   MailItemPayload,
   FarmLogEntry,
   PetProgressEntry,
+  FarmDecorationsState,
 } from '../types/game';
 import { PetItemsState } from '../data/petsConfig';
 import { PlayerLookupResult } from '../data/socialConfig';
@@ -54,6 +55,8 @@ export interface SerializedGameState {
   processingJob: ActiveProcessingJob | null;
   factoryLevel?: number;
   factoryQueue?: ActiveProcessingJob[];
+  feedMillQueue?: ActiveProcessingJob[];
+  goldenFishBuffUntil?: number | null;
   friendFarms: Record<string, FriendFarmSnapshot>;
   inventory: InventoryItem[];
   feedInventory?: Record<string, number>;
@@ -83,6 +86,7 @@ export interface SerializedGameState {
   mailbox?: MailItem[];
   farmLogs?: FarmLogEntry[];
   sentFriendRequestIds?: string[];
+  decorations?: FarmDecorationsState;
   lastSaved: number;
 }
 

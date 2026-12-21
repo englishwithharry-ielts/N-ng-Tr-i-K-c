@@ -29,7 +29,7 @@ export const QuickFeedShopModal: React.FC<QuickFeedShopModalProps> = ({
   onClose,
 }) => {
   const items = FEEDS_CONFIG.filter(f =>
-    categoryFilter === 'all' ? true : f.category === categoryFilter
+    !f.craftOnly && (categoryFilter === 'all' ? true : f.category === categoryFilter)
   ).sort((a, b) => {
     if (focusFeedId) {
       if (a.id === focusFeedId) return -1;
