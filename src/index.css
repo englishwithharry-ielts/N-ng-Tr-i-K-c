@@ -1382,3 +1382,53 @@ body,
 .animate-barn-fly {
   animation: barnFlyUp 1.0s ease-out forwards;
 }
+/* Hiệu ứng bơi nhấp nhô chung cho ảnh PNG */
+@keyframes fish-png-swim {
+  0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); }
+  25% { transform: translateY(-4px) rotate(-2.5deg) scale(1.02, 0.98); }
+  50% { transform: translateY(0px) rotate(0deg) scale(0.98, 1.02); }
+  75% { transform: translateY(4px) rotate(2.5deg) scale(1.02, 0.98); }
+}
+.animate-fish-png-swim {
+  animation: fish-png-swim 2.8s ease-in-out infinite;
+}
+
+/* Hiệu ứng phun nước cho Cá voi mini cảnh */
+@keyframes whale-spout {
+  0%   { transform: translate(-50%, 0) scale(0.3); opacity: 0; }
+  20%  { opacity: 0.95; }
+  70%  { transform: translate(-50%, -22px) scale(1.1); opacity: 0.7; }
+  100% { transform: translate(-50%, -30px) scale(1.3); opacity: 0; }
+}
+.animate-whale-spout {
+  animation: whale-spout 2.2s ease-out infinite;
+}
+
+/* Hiệu ứng lấp lánh (Cá rồng, Ngọc trai, Rùa vàng) */
+@keyframes fish-sparkle {
+  0%, 100% { transform: scale(0.4) rotate(0deg); opacity: 0; }
+  50%      { transform: scale(1.15) rotate(18deg); opacity: 1; }
+}
+.animate-fish-sparkle {
+  animation: fish-sparkle 1.8s ease-in-out infinite;
+}
+
+/* Hiệu ứng bóp nước co giãn (Bạch tuộc, Mực ống) */
+@keyframes octopus-pulse {
+  0%, 100% { transform: scale(1, 1) translateY(0px); }
+  45%      { transform: scale(1.08, 0.92) translateY(2px); }
+  70%      { transform: scale(0.94, 1.08) translateY(-5px); }
+}
+.animate-octopus-pulse {
+  animation: octopus-pulse 2s ease-in-out infinite;
+}
+
+/* Hiệu ứng bong bóng nhỏ nổi lên */
+@keyframes fish-bubble {
+  0%   { transform: translateY(0) scale(0.4); opacity: 0; }
+  25%  { opacity: 0.85; }
+  100% { transform: translateY(-20px) scale(1.05); opacity: 0; }
+}
+.animate-fish-bubble {
+  animation: fish-bubble 2.4s ease-out infinite;
+}
