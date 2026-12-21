@@ -143,7 +143,31 @@ const POND_SPRITES = import.meta.glob('../assets/pond/*.png', {
   eager: true,
   import: 'default',
 }) as Record<string, string>;
+// Ánh xạ 4 ảnh nền hồ (tải vào src/assets/pond/ khi bạn tạo xong)
+const POND_BG_FILES: Record<string, string> = {
+  classic: 'bg-classic',
+  coral: 'bg-coral',
+  night_aquarium: 'bg-night',
+  sunken_castle: 'bg-castle',
+};
 
+// Ánh xạ 4 ảnh vật phẩm trang trí hồ (PNG tách nền trong src/assets/pond/)
+const POND_DECOR_FILES: Record<string, string> = {
+  waterfall_rockery: 'decor-waterfall',
+  lotus_cluster: 'decor-lotus',
+  lantern_bridge: 'decor-bridge',
+  floating_lanterns: 'decor-lanterns',
+};
+
+const getPondBgUrl = (theme: string): string | undefined => {
+  const fileName = POND_BG_FILES[theme] ?? 'bg-classic';
+  return POND_SPRITES[`../assets/pond/${fileName}.png`];
+};
+
+const getPondDecorUrl = (decorId: string): string | undefined => {
+  const fileName = POND_DECOR_FILES[decorId];
+  return fileName ? POND_SPRITES[`../assets/pond/${fileName}.png`] : undefined;
+};
 const FISH_ID_TO_FILE: Record<string, string> = {
   // Tấm 1: Cá nước ngọt cơ bản
   carp: 'ca-chep-vang',
