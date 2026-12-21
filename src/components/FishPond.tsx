@@ -32,9 +32,7 @@ const FISH_SPRITE_FILES: Record<string, string> = {
   snakehead: 'ca-loc.png',
   catfish: 'ca-tre.png',
   giant_prawn: 'tom-cang-xanh.png',
-  sweet_snail: 'oc-huong.png',
   koi: 'ca-koi.png',
-  veil_goldfish: 'ca-vang-duoi-voan.png',
   field_crab: 'cua-dong.png',
   squid: 'muc-ong.png',
   scallop: 'so-diep.png',
@@ -44,12 +42,15 @@ const FISH_SPRITE_FILES: Record<string, string> = {
   mini_octopus: 'bach-tuoc-mini.png',
   king_crab: 'cua-hoang-de.png',
   dragon_carp: 'ca-rong-kim-long.png',
-  golden_turtle: 'rua-vang.png',
-  deep_pearl: 'ngoc-trai.png',
-  mini_whale: 'ca-voi-mini.png',
-  golden_koi: 'ca-koi-hoang-kim.png',
+  golden_turtle: 'rua-vang-may-man.png',
+  deep_pearl: 'ngoc-trai-bien-sau.png',
+  mini_whale: 'ca-voi-mini-canh.png',
+  // Map tạm cho các loài/biến thể dùng chung hoặc chưa có file riêng
+  golden_koi: 'ca-koi.png',
+  veil_goldfish: 'ca-chep-vang.png',
+  clownfish: 'ca-he.png',
+  starfish_seahorse: 'ca-ngua-anh-sao.png',
 };
-
 const FISH_SCALE: Record<string, number> = {
   guppy: 0.78,
   sweet_snail: 0.78,
