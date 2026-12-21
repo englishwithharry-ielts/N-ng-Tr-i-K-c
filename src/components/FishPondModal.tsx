@@ -1071,6 +1071,52 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
         onClick={handleWaterClick}
         className="relative flex-1 min-h-0 w-full overflow-hidden cursor-pointer"
       >
+        {(() => {
+  const bgUrl = getPondBgUrl(pondTheme);
+  if (!bgUrl) return null;
+  return (
+    <img
+      src={bgUrl}
+      alt={pondTheme}
+      draggable={false}
+      className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none z-0"
+    />
+  );
+})()}
+
+{/* Vật phẩm trang trí PNG tách nền (tự hiện khi bạn tải file lên src/assets/pond/) */}
+{hasActiveDecor('waterfall_rockery') && getPondDecorUrl('waterfall_rockery') && (
+  <img
+    src={getPondDecorUrl('waterfall_rockery')}
+    alt="Thác nước"
+    draggable={false}
+    className="pointer-events-none select-none absolute top-[2%] left-1/2 -translate-x-1/2 w-[30%] max-w-[260px] object-contain z-10 drop-shadow-md"
+  />
+)}
+{hasActiveDecor('lotus_cluster') && getPondDecorUrl('lotus_cluster') && (
+  <img
+    src={getPondDecorUrl('lotus_cluster')}
+    alt="Cụm hoa sen"
+    draggable={false}
+    className="pointer-events-none select-none absolute top-[20%] right-[14%] w-[20%] max-w-[160px] object-contain z-10 drop-shadow-sm"
+  />
+)}
+{hasActiveDecor('lantern_bridge') && getPondDecorUrl('lantern_bridge') && (
+  <img
+    src={getPondDecorUrl('lantern_bridge')}
+    alt="Cầu gỗ đèn lồng"
+    draggable={false}
+    className="pointer-events-none select-none absolute top-[38%] right-[2%] w-[24%] max-w-[200px] object-contain z-10 drop-shadow-md"
+  />
+)}
+{hasActiveDecor('floating_lanterns') && getPondDecorUrl('floating_lanterns') && (
+  <img
+    src={getPondDecorUrl('floating_lanterns')}
+    alt="Đèn hoa đăng"
+    draggable={false}
+    className="pointer-events-none select-none absolute bottom-[22%] left-[18%] w-[22%] max-w-[180px] object-contain z-10 animate-water-bob"
+  />
+)}
         {/* Soft Digital Cartoon 2.5D Jade-Turquoise Pond Backdrop (theme-aware) */}
         <svg viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full">
           <defs>
