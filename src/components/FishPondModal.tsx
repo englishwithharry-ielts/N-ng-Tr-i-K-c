@@ -2797,16 +2797,8 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
         )}
       </div>
 
-      {/* Bottom Pond Toolbar */}
-      <div className="shrink-0 bg-gradient-to-b from-[#165e70] to-[#0e3e4d] border-t-2 border-[#6cd4df] px-2 sm:px-4 py-2 flex items-center justify-center gap-1.5 sm:gap-2 flex-wrap z-40">
-        <button
-          type="button"
-          onClick={openFishing}
-          className="bg-gradient-to-b from-rose-400 to-rose-600 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-rose-900 shadow-[0_2px_0_#881337] active:translate-y-0.5 flex items-center gap-1 transition"
-        >
-          🎣 Câu cá
-        </button>
-
+{/* Cụm icon phụ xếp dọc bên phải (mở rộng mặt hồ tối đa) */}
+      <div className="fixed right-2.5 sm:right-3.5 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={() => {
@@ -2814,9 +2806,10 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
             setShowDecorDrawer(false);
             setShowBuyDrawer(v => !v);
           }}
-          className="bg-gradient-to-b from-[#ffd468] to-[#e6a130] hover:brightness-105 text-[#5b310d] font-extrabold text-xs px-3 py-2 rounded-2xl border border-[#a56a1a] shadow-[0_2px_0_#855312] active:translate-y-0.5 flex items-center gap-1 transition"
+          className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#fffaf0]/90 hover:bg-[#fffaf0] backdrop-blur-md border-2 border-[#d49a3a] shadow-lg flex flex-col items-center justify-center text-[#5b310d] active:scale-95 transition"
         >
-          <Plus size={14} strokeWidth={2.8} /> Thả cá
+          <Plus size={18} strokeWidth={2.8} />
+          <span className="text-[9px] sm:text-[10px] font-black leading-none mt-0.5">Thả cá</span>
         </button>
 
         <button
@@ -2826,9 +2819,10 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
             setShowBuyDrawer(false);
             setShowDecorDrawer(v => !v);
           }}
-          className="bg-gradient-to-b from-pink-300 to-pink-500 hover:brightness-105 text-rose-950 font-extrabold text-xs px-3 py-2 rounded-2xl border border-rose-800 shadow-[0_2px_0_#9f1239] active:translate-y-0.5 flex items-center gap-1 transition"
+          className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#fffaf0]/90 hover:bg-[#fffaf0] backdrop-blur-md border-2 border-pink-400 shadow-lg flex flex-col items-center justify-center text-rose-800 active:scale-95 transition"
         >
-          <Palette size={13} /> Trang trí
+          <Palette size={17} />
+          <span className="text-[9px] sm:text-[10px] font-black leading-none mt-0.5">Trang trí</span>
         </button>
 
         <button
@@ -2839,9 +2833,10 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
             setShowDecorDrawer(false);
             setShowBreedModal(true);
           }}
-          className="bg-gradient-to-b from-fuchsia-400 to-pink-600 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-pink-900 shadow-[0_2px_0_#831843] active:translate-y-0.5 flex items-center gap-1 transition"
+          className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#fffaf0]/90 hover:bg-[#fffaf0] backdrop-blur-md border-2 border-fuchsia-400 shadow-lg flex flex-col items-center justify-center text-fuchsia-900 active:scale-95 transition"
         >
-          💕 Lai cá
+          <span className="text-base leading-none">💕</span>
+          <span className="text-[9px] sm:text-[10px] font-black leading-none mt-0.5">Lai cá</span>
         </button>
 
         <button
@@ -2852,58 +2847,11 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
             setShowDecorDrawer(false);
             setShowCodexModal(true);
           }}
-          className="bg-gradient-to-b from-indigo-400 to-blue-600 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-indigo-900 shadow-[0_2px_0_#1e3a8a] active:translate-y-0.5 flex items-center gap-1 transition"
+          className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#fffaf0]/90 hover:bg-[#fffaf0] backdrop-blur-md border-2 border-sky-400 shadow-lg flex flex-col items-center justify-center text-sky-900 active:scale-95 transition"
         >
-          📖 Sổ tay
+          <span className="text-base leading-none">📖</span>
+          <span className="text-[9px] sm:text-[10px] font-black leading-none mt-0.5">Sổ tay</span>
         </button>
-
-        {pelletStock > 0 ? (
-          <button
-            type="button"
-            onClick={handleFeedFish}
-            className="bg-gradient-to-b from-[#4ad2de] to-[#1f98ab] hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-[#146a78] shadow-[0_2px_0_#115864] active:translate-y-0.5 flex items-center gap-1.5 transition"
-          >
-            <Droplets size={14} /> Cho ăn · 🫧 {pelletStock}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              soundService.playClick();
-              setFeedShopFocus('fish_pellet');
-            }}
-            className="bg-gradient-to-b from-[#ff7a7a] to-[#d94141] hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-[#9b2424] shadow-[0_2px_0_#7d1c1c] active:translate-y-0.5 flex items-center gap-1.5 transition"
-          >
-            <AlertCircle size={14} /> Hết cám!
-          </button>
-        )}
-
-        {onUseGoldenFishFeed && (goldenPelletStock > 0 || goldenBuffActive) && (
-          <button
-            type="button"
-            disabled={goldenPelletStock <= 0}
-            onClick={() => {
-              const res = onUseGoldenFishFeed();
-              if (res.ok) {
-                soundService.playHarvest();
-                onShowToast(
-                  `✨ Đã rắc Cám Vàng! ${res.boostedCount > 0 ? `Tăng tốc ${res.boostedCount} cá (+20%)` : 'Kích hoạt +15% câu cá hiếm'} (+${res.xpGained} XP)`,
-                  'success'
-                );
-              } else {
-                onShowToast(res.reason ?? 'Không thể dùng Cám Vàng!', 'error');
-              }
-            }}
-            className={`font-extrabold text-xs px-3 py-2 rounded-2xl border active:translate-y-0.5 flex items-center gap-1 transition ${
-              goldenPelletStock > 0
-                ? 'bg-gradient-to-b from-amber-300 to-yellow-500 text-amber-950 border-amber-800 shadow-[0_2px_0_#92400e] hover:brightness-105 cursor-pointer'
-                : 'bg-amber-100/90 text-amber-900 border-amber-400 cursor-default'
-            }`}
-            title="Cám Vàng: cá lớn nhanh +20% và +15% tỉ lệ câu cá hiếm trong 2 giờ"
-          >
-            ✨ {goldenPelletStock > 0 ? `Cám Vàng (${goldenPelletStock})` : 'Buff +20%'}
-          </button>
-        )}
 
         {onOpenFeedMill && (
           <button
@@ -2912,30 +2860,63 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
               soundService.playClick();
               onOpenFeedMill();
             }}
-            className="bg-gradient-to-b from-lime-500 to-emerald-600 hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-emerald-900 shadow-[0_2px_0_#064e3b] active:translate-y-0.5 flex items-center gap-1 transition cursor-pointer"
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#fffaf0]/90 hover:bg-[#fffaf0] backdrop-blur-md border-2 border-emerald-400 shadow-lg flex flex-col items-center justify-center text-emerald-900 active:scale-95 transition"
           >
-            🌾 Xay cám
+            <span className="text-base leading-none">🌾</span>
+            <span className="text-[9px] sm:text-[10px] font-black leading-none mt-0.5">Xay cám</span>
+          </button>
+        )}
+      </div>
+
+      {/* Thanh hành động chính dạng nổi (Glass Pill) ở đáy */}
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 px-2.5 py-2 rounded-3xl bg-[#0e3e4d]/72 backdrop-blur-md border border-cyan-200/45 shadow-[0_10px_28px_rgba(6,38,48,0.45)] flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
+        <button
+          type="button"
+          onClick={openFishing}
+          className="bg-gradient-to-b from-rose-400 to-rose-600 hover:brightness-105 text-white font-extrabold text-xs px-3.5 py-2 rounded-2xl border border-rose-900/60 shadow active:scale-95 flex items-center gap-1 transition"
+        >
+          🎣 Câu cá
+        </button>
+
+        {pelletStock > 0 ? (
+          <button
+            type="button"
+            onClick={handleFeedFish}
+            className="bg-gradient-to-b from-[#4ad2de] to-[#1f98ab] hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-[#146a78]/70 shadow active:scale-95 flex items-center gap-1 transition"
+          >
+            <Droplets size={13} /> {pelletStock}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              setFeedShopFocus('fish_pellet');
+            }}
+            className="bg-gradient-to-b from-[#ff7a7a] to-[#d94141] hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-[#9b2424] shadow active:scale-95 flex items-center gap-1 transition"
+          >
+            <AlertCircle size={13} /> Cám
           </button>
         )}
 
         <button
           type="button"
           onClick={handleCleanPond}
-          className={`bg-gradient-to-b text-white font-extrabold text-xs px-3 py-2 rounded-2xl border shadow-[0_2px_0_#12594a] active:translate-y-0.5 flex items-center gap-1 transition hover:brightness-105 ${
+          className={`bg-gradient-to-b text-white font-extrabold text-xs px-3 py-2 rounded-2xl border shadow active:scale-95 flex items-center gap-1 transition hover:brightness-105 ${
             pondDirty
               ? 'from-lime-500 to-emerald-600 border-lime-200 ring-2 ring-lime-300 animate-pulse'
-              : 'from-[#55d6b8] to-[#23a188] border-[#176e5c]'
+              : 'from-[#55d6b8] to-[#23a188] border-[#176e5c]/70'
           }`}
         >
-          <Sparkles size={14} /> Dọn rêu{algaePct >= 15 ? ` (${algaePct}%)` : ''}
+          <Sparkles size={13} /> {pondDirty ? `${algaePct}%` : 'Dọn'}
         </button>
 
         <button
           type="button"
           onClick={handleCollectAll}
-          className="bg-gradient-to-b from-[#63c158] to-[#439c3a] hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-[#2e7026] shadow-[0_2px_0_#245a1e] active:translate-y-0.5 flex items-center gap-1 transition"
+          className="bg-gradient-to-b from-[#63c158] to-[#439c3a] hover:brightness-105 text-white font-extrabold text-xs px-3 py-2 rounded-2xl border border-[#2e7026]/70 shadow active:scale-95 flex items-center gap-1 transition"
         >
-          <Fish size={14} /> Thu hoạch ({readyCount})
+          <Fish size={13} /> Thu ({readyCount})
         </button>
       </div>
 
