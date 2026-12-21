@@ -160,8 +160,11 @@ const POND_DECOR_FILES: Record<string, string> = {
 };
 
 const getPondBgUrl = (theme: string): string | undefined => {
-  const fileName = POND_BG_FILES[theme] ?? 'bg-classic';
-  return POND_SPRITES[`../assets/pond/${fileName}.png`];
+  const t = (theme || '').toLowerCase();
+  if (t.includes('coral') || t.includes('san')) return POND_SPRITES['../assets/pond/bg-coral.png'];
+  if (t.includes('night') || t.includes('dem') || t.includes('thuy')) return POND_SPRITES['../assets/pond/bg-night.png'];
+  if (t.includes('castle') || t.includes('lau')) return POND_SPRITES['../assets/pond/bg-castle.png'];
+  return POND_SPRITES['../assets/pond/bg-classic.png'];
 };
 
 const getPondDecorUrl = (decorId: string): string | undefined => {
@@ -1090,7 +1093,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
     src={getPondDecorUrl('waterfall_rockery')}
     alt="Thác nước"
     draggable={false}
-    className="pointer-events-none select-none absolute top-[2%] left-1/2 -translate-x-1/2 w-[30%] max-w-[260px] object-contain z-10 drop-shadow-md"
+    className="pointer-events-none select-none absolute top-[1%] left-[26%] w-[24%] max-w-[230px] object-contain z-10 drop-shadow-md"
   />
 )}
 {hasActiveDecor('lotus_cluster') && getPondDecorUrl('lotus_cluster') && (
@@ -1098,7 +1101,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
     src={getPondDecorUrl('lotus_cluster')}
     alt="Cụm hoa sen"
     draggable={false}
-    className="pointer-events-none select-none absolute top-[20%] right-[14%] w-[20%] max-w-[160px] object-contain z-10 drop-shadow-sm"
+    className="pointer-events-none select-none absolute top-[14%] right-[14%] w-[16%] max-w-[150px] object-contain z-10 drop-shadow-sm"
   />
 )}
 {hasActiveDecor('lantern_bridge') && getPondDecorUrl('lantern_bridge') && (
@@ -1106,7 +1109,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
     src={getPondDecorUrl('lantern_bridge')}
     alt="Cầu gỗ đèn lồng"
     draggable={false}
-    className="pointer-events-none select-none absolute top-[38%] right-[2%] w-[24%] max-w-[200px] object-contain z-10 drop-shadow-md"
+    className="pointer-events-none select-none absolute bottom-[18%] right-[10%] w-[22%] max-w-[210px] object-contain z-10 drop-shadow-md"
   />
 )}
 {hasActiveDecor('floating_lanterns') && getPondDecorUrl('floating_lanterns') && (
@@ -1114,7 +1117,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
     src={getPondDecorUrl('floating_lanterns')}
     alt="Đèn hoa đăng"
     draggable={false}
-    className="pointer-events-none select-none absolute bottom-[22%] left-[18%] w-[22%] max-w-[180px] object-contain z-10 animate-water-bob"
+    className="pointer-events-none select-none absolute bottom-[22%] left-[16%] w-[18%] max-w-[165px] object-contain z-10 animate-water-bob"
   />
 )}
         {/* Soft Digital Cartoon 2.5D Jade-Turquoise Pond Backdrop (theme-aware) */}
