@@ -1,5 +1,5 @@
 import React from 'react';
-import { FORAGE_SPOTS, ForageSpotConfig, WORLD_LANDMARKS } from '../data/openWorldConfig';
+import { FORAGE_SPOTS, ForageSpotConfig, WORLD_H, WORLD_LANDMARKS, WORLD_W } from '../data/openWorldConfig';
 
 const MAP_SPRITES = import.meta.glob('../assets/map/*.png', {
   eager: true,
@@ -35,9 +35,47 @@ const MAP_SPRITE_FILES = {
   pierPost: 'cot-cau-tau.png',
 } as const;
 
+export type MapSpriteKey = keyof typeof MAP_SPRITE_FILES | 'roundTree' | 'warehouse' | 'hayCart';
+
+const LEGACY_SPRITE_KEY_MAP: Record<string, keyof typeof MAP_SPRITE_FILES> = {
+  roundTree: 'treeRound',
+  warehouse: 'barn',
+  hayCart: 'wheelbarrow',
+};
+
 function resolveMapSprite(key: keyof typeof MAP_SPRITE_FILES): string | undefined {
   return MAP_SPRITES[`../assets/map/${MAP_SPRITE_FILES[key]}`];
 }
+
+export function getMapSprite(key: MapSpriteKey): string | undefined {
+  const mappedKey = LEGACY_SPRITE_KEY_MAP[key] ?? (key as keyof typeof MAP_SPRITE_FILES);
+  return resolveMapSprite(mappedKey);
+}
+
+export const MapSprite: React.FC<{
+  spriteKey: MapSpriteKey;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  opacity?: number;
+  filter?: string;
+}> = ({ spriteKey, x, y, width, height, opacity, filter }) => {
+  const src = getMapSprite(spriteKey);
+  if (!src) return null;
+  return (
+    <image
+      href={src}
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      opacity={opacity}
+      style={filter ? { filter } : undefined}
+      preserveAspectRatio="xMidYMid meet"
+    />
+  );
+};
 
 interface OpenWorldSceneryProps {
   isNight: boolean;
@@ -172,7 +210,7 @@ const PlazaLamp: React.FC<{ x: number; y: number; lit: boolean }> = ({ x, y, lit
   );
 };
 
-const Signpost: React.FC<{ x: number; y: number; label: string; dir: 'right' | 'up' | 'down' }> = ({
+const Signpost: React.FC<{ x: number; y: number; label: string; dir: 'right' | 'left' | 'up' | 'down' }> = ({
   x,
   y,
   label,
@@ -196,6 +234,9 @@ const Signpost: React.FC<{ x: number; y: number; label: string; dir: 'right' | '
       <rect x="-3.5" y="-42" width="7" height="46" rx="2" fill="#8b5428" stroke="#451a03" strokeWidth="2" />
       {dir === 'right' && (
         <polygon points="-24,-38 22,-38 34,-29 22,-20 -24,-20" fill="#f6d598" stroke="#5c3515" strokeWidth="2.2" strokeLinejoin="round" />
+      )}
+      {dir === 'left' && (
+        <polygon points="24,-38 -22,-38 -34,-29 -22,-20 24,-20" fill="#bae6fd" stroke="#0c4a6e" strokeWidth="2.2" strokeLinejoin="round" />
       )}
       {dir === 'up' && (
         <polygon points="-26,-38 26,-38 26,-20 -26,-20" fill="#d9f99d" stroke="#365314" strokeWidth="2.2" strokeLinejoin="round" />
@@ -225,10 +266,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
   onClickForage,
 }) => {
   const lit = isNight || isSunset;
-  const grassTone = isNight ? '#1b4029' : isSunset ? '#547b2c' : isWinter ? '#78b885' : '#58bd42';
-  const roadStroke = isWinter ? '#dfd2ba' : '#e4c992';
-  const stoneStroke = isWinter ? '#b8a98d' : '#a99d85';
-  const forestFloor = isNight ? '#153827' : isSunset ? '#3f6928' : isWinter ? '#6da980' : '#409e47';
+  const worldMapBg = MAP_SPRITES['../assets/map/world-map.png'];
 
   const logBenchSprite = resolveMapSprite('logBench');
   const englishSchoolSprite = resolveMapSprite('englishSchool');
@@ -241,272 +279,26 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
 
   return (
     <g>
-      {/* Subtle meadow patches & gentle terrain contour mounds */}
-      <g pointerEvents="none" opacity="0.55">
-        <ellipse cx="320" cy="430" rx="260" ry="150" fill={forestFloor} />
-        <ellipse cx="2120" cy="270" rx="290" ry="170" fill={forestFloor} />
-        <ellipse cx="360" cy="1180" rx="250" ry="130" fill={grassTone} />
-        <ellipse cx="2060" cy="1290" rx="280" ry="160" fill={grassTone} />
-      </g>
-
-      {/* ==================== NORTH: RỪNG THÔNG & GÓC HỌC TẬP ==================== */}
-      <g>
-        <ellipse
-          cx="1210"
-          cy="265"
-          rx="540"
-          ry="215"
-          fill={forestFloor}
-          stroke={isNight ? '#0e291b' : '#2f7a34'}
-          strokeWidth="4"
-        />
-        <ellipse
-          cx="1200"
-          cy="285"
-          rx="360"
-          ry="135"
-          fill={isNight ? '#1c4d35' : isWinter ? '#84bd94' : '#52b552'}
-          opacity="0.72"
-        />
-
-        <path
-          d="M 1110 715 Q 1120 560 1195 450 T 1265 290"
-          fill="none"
-          stroke={isNight ? 'rgba(15,35,20,0.55)' : 'rgba(42,95,30,0.42)'}
-          strokeWidth="62"
-          strokeLinecap="round"
-        />
-        <path
-          d="M 1110 715 Q 1120 560 1195 450 T 1265 290"
-          fill="none"
-          stroke={roadStroke}
-          strokeWidth="48"
-          strokeLinecap="round"
-        />
-        {[
-          { x: 1118, y: 615 },
-          { x: 1142, y: 552 },
-          { x: 1172, y: 492 },
-          { x: 1198, y: 432 },
-          { x: 1218, y: 374 },
-          { x: 1252, y: 318 },
-        ].map((s, idx) => (
-          <ellipse
-            key={idx}
-            cx={s.x}
-            cy={s.y}
-            rx="16"
-            ry="7.5"
-            fill={idx % 2 === 0 ? '#e7e2d3' : '#d5cfc0'}
-            stroke={stoneStroke}
-            strokeWidth="1.4"
-          />
-        ))}
-
-        {/* Small cozy wooden log bench in the forest clearing */}
-        <g transform="translate(1065, 368)" pointerEvents="none">
-          <ellipse cx="0" cy="4" rx="28" ry="8" fill="rgba(0,0,0,0.22)" />
-          {logBenchSprite ? (
-            <image href={logBenchSprite} x={-38} y={-36} width={76} height={46} preserveAspectRatio="xMidYMid meet" />
-          ) : (
-            <>
-              <rect x="-26" y="-12" width="52" height="14" rx="7" fill="#8b5a2b" stroke="#451a03" strokeWidth="2.2" />
-              <ellipse cx="-26" cy="-5" rx="4.5" ry="7" fill="#d9b382" stroke="#451a03" strokeWidth="1.8" />
-            </>
-          )}
-        </g>
-
-        {/* "Lớp Học Tiếng Anh" Building */}
-        <g
-          transform={`translate(${WORLD_LANDMARKS.englishSchool.x}, ${WORLD_LANDMARKS.englishSchool.y})`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onClickEnglishSchool();
+      {/* NỀN BẢN ĐỒ TỰ VẼ 2400×1600 (từ src/assets/map/world-map.png) */}
+      {worldMapBg ? (
+        <image
+          href={worldMapBg}
+          x={0}
+          y={0}
+          width={WORLD_W}
+          height={WORLD_H}
+          preserveAspectRatio="xMidYMid slice"
+          style={{
+            filter: isNight ? 'brightness(0.68) saturate(0.88)' : isSunset ? 'sepia(0.12) brightness(0.95)' : undefined,
           }}
-          className="cursor-pointer hover:brightness-105 transition"
-          role="button"
-          aria-label="Lớp Học Tiếng Anh"
-        >
-          {englishSchoolSprite ? (
-            <>
-              <ellipse cx="4" cy="36" rx="108" ry="30" fill="rgba(0,0,0,0.24)" />
-              <image
-                href={englishSchoolSprite}
-                x={-98}
-                y={-102}
-                width={196}
-                height={146}
-                preserveAspectRatio="xMidYMid meet"
-                style={{ filter: isNight ? 'brightness(0.75)' : undefined }}
-              />
-            </>
-          ) : (
-            <>
-              <ellipse cx="4" cy="36" rx="108" ry="30" fill="rgba(0,0,0,0.24)" />
-              <ellipse cx="0" cy="44" rx="52" ry="16" fill="#dfd5c2" stroke="#9c927d" strokeWidth="2" />
-              <rect x="-78" y="-34" width="156" height="68" rx="6" fill="#fef3c7" stroke="#5c3515" strokeWidth="3.2" />
-              <rect x="-78" y="12" width="156" height="22" rx="4" fill="#d9a066" stroke="#5c3515" strokeWidth="2.4" />
-              <rect x="-20" y="-6" width="40" height="40" rx="5" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth="2.6" />
-              <line x1="0" y1="-6" x2="0" y2="34" stroke="#1e3a8a" strokeWidth="2" />
-              <circle cx="-6" cy="14" r="2.2" fill="#facc15" />
-              <circle cx="6" cy="14" r="2.2" fill="#facc15" />
-              {lit && (
-                <>
-                  <rect x="-66" y="-22" width="38" height="28" rx="5" fill="rgba(253,224,71,0.35)" />
-                  <rect x="28" y="-22" width="38" height="28" rx="5" fill="rgba(253,224,71,0.35)" />
-                </>
-              )}
-              <rect x="-62" y="-18" width="30" height="22" rx="3" fill={lit ? '#fde047' : '#bae6fd'} stroke="#5c3515" strokeWidth="2.4" />
-              <line x1="-47" y1="-18" x2="-47" y2="4" stroke="#5c3515" strokeWidth="1.6" />
-              <rect x="32" y="-18" width="30" height="22" rx="3" fill={lit ? '#fde047' : '#bae6fd'} stroke="#5c3515" strokeWidth="2.4" />
-              <line x1="47" y1="-18" x2="47" y2="4" stroke="#5c3515" strokeWidth="1.6" />
-              <polygon points="-98,-26 0,-94 98,-26 88,-16 0,-78 -88,-16" fill="#0369a1" stroke="#0c4a6e" strokeWidth="3.2" strokeLinejoin="round" />
-              <polygon points="-86,-26 0,-80 86,-26" fill="#0284c7" stroke="#0c4a6e" strokeWidth="2.4" strokeLinejoin="round" />
-              <rect x="-18" y="-56" width="36" height="22" rx="4" fill="#fffbeb" stroke="#78350f" strokeWidth="2" />
-              <text x="0" y="-41" textAnchor="middle" fontSize="11" fontWeight="900" fill="#1e40af">
-                ABC
-              </text>
-            </>
-          )}
-          <g transform="translate(0, -104)" pointerEvents="none">
-            <rect x="-74" y="-13" width="148" height="25" rx="12" fill="#eff6ff" stroke="#1e40af" strokeWidth="2.4" />
-            <text x="0" y="3.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#1e3a8a">
-              📚 Lớp Học Tiếng Anh
-            </text>
-          </g>
-        </g>
+        />
+      ) : (
+        /* Fallback nếu chưa upload world-map.png */
+        <rect x={0} y={0} width={WORLD_W} height={WORLD_H} fill={isNight ? '#1b4029' : isWinter ? '#78b885' : '#58bd42'} />
+      )}
 
-        {/* Daily Collectible Wild Berries, Mushrooms & Herbs */}
-        {!isVisiting &&
-          FORAGE_SPOTS.map(spot => {
-            const claimed = claimedForageIds.includes(spot.id);
-            const forageSprite = resolveMapSprite(spot.kind);
-            return (
-              <g
-                key={spot.id}
-                transform={`translate(${spot.x}, ${spot.y})`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClickForage(spot);
-                }}
-                className={claimed ? 'opacity-45 cursor-default' : 'cursor-pointer hover:scale-110 transition-transform'}
-                role="button"
-                aria-label={spot.name}
-              >
-                <ellipse cx="0" cy="10" rx="22" ry="9" fill="rgba(0,0,0,0.22)" />
-                {!claimed ? (
-                  forageSprite ? (
-                    <>
-                      <image href={forageSprite} x={-26} y={-36} width={52} height={52} preserveAspectRatio="xMidYMid meet" />
-                      <circle cx="14" cy="-16" r="3.5" fill="#fef08a" className="animate-pulse" />
-                    </>
-                  ) : (
-                    <>
-                      <ellipse cx="0" cy="6" rx="19" ry="9" fill="#2e9e44" stroke="#14532d" strokeWidth="1.8" />
-                      {spot.kind === 'mushroom' && (
-                        <g>
-                          <rect x="-5" y="-6" width="10" height="12" rx="3" fill="#fef3c7" stroke="#5c3515" strokeWidth="1.8" />
-                          <path d="M-15 -4 C-15 -22 15 -22 15 -4 Z" fill="#ef4444" stroke="#7f1d1d" strokeWidth="2" />
-                          <circle cx="-6" cy="-12" r="2.8" fill="#ffffff" />
-                          <circle cx="5" cy="-10" r="2.4" fill="#ffffff" />
-                          <circle cx="1" cy="-16" r="1.8" fill="#ffffff" />
-                        </g>
-                      )}
-                      {spot.kind === 'berry' && (
-                        <g>
-                          <circle cx="-8" cy="-4" r="9" fill="#22c55e" stroke="#14532d" strokeWidth="1.8" />
-                          <circle cx="8" cy="-3" r="9" fill="#16a34a" stroke="#14532d" strokeWidth="1.8" />
-                          <circle cx="0" cy="-10" r="10" fill="#22c55e" stroke="#14532d" strokeWidth="1.8" />
-                          <circle cx="-6" cy="-6" r="3.6" fill="#e11d48" stroke="#881337" strokeWidth="1.2" />
-                          <circle cx="5" cy="-4" r="3.6" fill="#f43f5e" stroke="#881337" strokeWidth="1.2" />
-                          <circle cx="0" cy="-13" r="3.4" fill="#fb7185" stroke="#881337" strokeWidth="1.2" />
-                        </g>
-                      )}
-                      {spot.kind === 'herb' && (
-                        <g>
-                          <path d="M-12 4 Q-14 -16 -2 -18 Q-4 -4 0 4 Z" fill="#4ade80" stroke="#14532d" strokeWidth="1.8" />
-                          <path d="M12 4 Q14 -16 2 -18 Q4 -4 0 4 Z" fill="#86efac" stroke="#14532d" strokeWidth="1.8" />
-                          <circle cx="0" cy="-18" r="4" fill="#fde047" stroke="#a16207" strokeWidth="1.4" />
-                        </g>
-                      )}
-                      <circle cx="14" cy="-16" r="3.5" fill="#fef08a" className="animate-pulse" />
-                    </>
-                  )
-                ) : (
-                  <>
-                    <ellipse cx="0" cy="6" rx="19" ry="9" fill="#3b733b" stroke="#14532d" strokeWidth="1.8" />
-                    <text x="0" y="9" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#d9f99d">
-                      Mai nhé
-                    </text>
-                  </>
-                )}
-              </g>
-            );
-          })}
-
-        {/* Surrounding Pine Trees framing the Forest Clearing */}
-        <PineTree x={755} y={185} scale={1.1} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={845} y={140} scale={1.0} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={960} y={115} scale={1.05} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={1120} y={112} scale={1.12} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={1265} y={120} scale={0.96} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={1565} y={128} scale={1.12} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={1668} y={175} scale={1.04} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={1705} y={295} scale={0.98} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={745} y={335} scale={0.96} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={860} y={425} scale={0.9} isWinter={isWinter} isNight={isNight} />
-        <PineTree x={1625} y={420} scale={0.92} isWinter={isWinter} isNight={isNight} />
-      </g>
-
-      {/* ==================== EAST: QUẢNG TRƯỜNG LÀNG ==================== */}
+      {/* ==================== NORTH: QUẢNG TRƯỜNG LÀNG & LỚP HỌC ==================== */}
       <g>
-        <path
-          d="M 1440 908 Q 1620 895 1745 860 T 1920 818"
-          fill="none"
-          stroke={isNight ? 'rgba(15,35,20,0.55)' : 'rgba(66,120,38,0.45)'}
-          strokeWidth="66"
-          strokeLinecap="round"
-        />
-        <path
-          d="M 1440 908 Q 1620 895 1745 860 T 1920 818"
-          fill="none"
-          stroke={roadStroke}
-          strokeWidth="52"
-          strokeLinecap="round"
-        />
-        {[
-          { x: 1525, y: 902 },
-          { x: 1595, y: 890 },
-          { x: 1665, y: 876 },
-          { x: 1735, y: 858 },
-          { x: 1802, y: 838 },
-          { x: 1868, y: 822 },
-        ].map((s, i) => (
-          <ellipse key={i} cx={s.x} cy={s.y} rx="17" ry="7.5" fill={i % 2 === 0 ? '#e7e2d3' : '#d8d2c1'} stroke={stoneStroke} strokeWidth="1.4" />
-        ))}
-
-        <rect
-          x="1845"
-          y="565"
-          width="490"
-          height="495"
-          rx="90"
-          fill={isNight ? '#69655d' : isWinter ? '#e5e0d5' : '#e7dcc4'}
-          stroke={isNight ? '#3f3c37' : '#a89674'}
-          strokeWidth="6"
-        />
-        <rect
-          x="1872"
-          y="592"
-          width="436"
-          height="441"
-          rx="70"
-          fill={isNight ? '#757067' : isWinter ? '#ede9df' : '#efe6d2'}
-          stroke="#c5b492"
-          strokeWidth="3"
-          strokeDasharray="12 8"
-        />
-
         {/* Central Fountain */}
         <g transform={`translate(${WORLD_LANDMARKS.fountain.x}, ${WORLD_LANDMARKS.fountain.y})`} pointerEvents="none">
           <ellipse cx="0" cy="14" rx="64" ry="30" fill="rgba(0,0,0,0.18)" />
@@ -524,21 +316,17 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
             <>
               <ellipse cx="0" cy="6" rx="58" ry="26" fill="#cbd5e1" stroke="#475569" strokeWidth="3" />
               <ellipse cx="0" cy="2" rx="46" ry="19" fill="#38bdf8" stroke="#0284c7" strokeWidth="2.4" />
-              <ellipse cx="0" cy="2" rx="34" ry="12" fill="none" stroke="#e0f2fe" strokeWidth="2" opacity="0.8" />
               <rect x="-10" y="-26" width="20" height="28" rx="4" fill="#94a3b8" stroke="#475569" strokeWidth="2.2" />
               <ellipse cx="0" cy="-24" rx="22" ry="9" fill="#e2e8f0" stroke="#475569" strokeWidth="2.4" />
-              <ellipse cx="0" cy="-26" rx="15" ry="5.5" fill="#7dd3fc" />
-              <path d="M0 -28 Q-12 -52 -16 -22 M0 -28 Q12 -52 16 -22" fill="none" stroke="#e0f2fe" strokeWidth="3" strokeLinecap="round" className="animate-pulse" />
-              <circle cx="0" cy="-42" r="4.5" fill="#f0f9ff" className="animate-bounce" />
             </>
           )}
         </g>
 
         {/* Plaza Lamp Posts */}
-        <PlazaLamp x={1890} y={810} lit={lit} />
-        <PlazaLamp x={2290} y={810} lit={lit} />
-        <PlazaLamp x={2070} y={625} lit={lit} />
-        <PlazaLamp x={2070} y={1020} lit={lit} />
+        <PlazaLamp x={980} y={260} lit={lit} />
+        <PlazaLamp x={1420} y={260} lit={lit} />
+        <PlazaLamp x={1060} y={405} lit={lit} />
+        <PlazaLamp x={1340} y={405} lit={lit} />
 
         {/* Shop 1: Cửa Hàng Hạt Giống */}
         <g
@@ -563,20 +351,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
               style={{ filter: isNight ? 'brightness(0.75)' : undefined }}
             />
           ) : (
-            <>
-              <rect x="-62" y="-12" width="124" height="40" rx="5" fill="#b4753d" stroke="#451a03" strokeWidth="3" />
-              <rect x="-56" y="-8" width="112" height="10" rx="2" fill="#e3a869" stroke="#5c3515" strokeWidth="1.6" />
-              <circle cx="-32" cy="-14" r="9" fill="#fb923c" stroke="#7c2d12" strokeWidth="1.6" />
-              <circle cx="-10" cy="-15" r="9" fill="#facc15" stroke="#854d0e" strokeWidth="1.6" />
-              <circle cx="12" cy="-14" r="9" fill="#f43f5e" stroke="#881337" strokeWidth="1.6" />
-              <circle cx="34" cy="-14" r="9" fill="#4ade80" stroke="#14532d" strokeWidth="1.6" />
-              <rect x="-58" y="-56" width="8" height="48" fill="#8b5428" stroke="#451a03" strokeWidth="2.2" />
-              <rect x="50" y="-56" width="8" height="48" fill="#8b5428" stroke="#451a03" strokeWidth="2.2" />
-              <polygon points="-70,-48 70,-48 62,-74 -62,-74" fill="#16a34a" stroke="#14532d" strokeWidth="3" strokeLinejoin="round" />
-              {[-42, -14, 14, 42].map((ax, i) => (
-                <polygon key={i} points={`${ax},-48 ${ax + 16},-48 ${ax + 14},-74 ${ax + 2},-74`} fill="#fefce8" />
-              ))}
-            </>
+            <rect x="-62" y="-12" width="124" height="40" rx="5" fill="#b4753d" stroke="#451a03" strokeWidth="3" />
           )}
           <g transform="translate(0, -86)" pointerEvents="none">
             <rect x="-66" y="-12" width="132" height="23" rx="11" fill="#ecfdf5" stroke="#065f46" strokeWidth="2.2" />
@@ -609,18 +384,9 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
               style={{ filter: isNight ? 'brightness(0.75)' : undefined }}
             />
           ) : (
-            <>
-              <rect x="-60" y="-14" width="120" height="42" rx="5" fill="#fdf2f8" stroke="#831843" strokeWidth="3" />
-              <text x="-28" y="14" textAnchor="middle" fontSize="22">👗</text>
-              <text x="4" y="14" textAnchor="middle" fontSize="22">👒</text>
-              <text x="34" y="14" textAnchor="middle" fontSize="20">👟</text>
-              <polygon points="-68,-14 68,-14 58,-54 -58,-54" fill="#ec4899" stroke="#831843" strokeWidth="3" strokeLinejoin="round" />
-              {[-40, -12, 16, 42].map((ax, i) => (
-                <polygon key={i} points={`${ax},-14 ${ax + 15},-14 ${ax + 12},-54 ${ax + 1},-54`} fill="#fff1f2" />
-              ))}
-            </>
+            <rect x="-60" y="-14" width="120" height="42" rx="5" fill="#fdf2f8" stroke="#831843" strokeWidth="3" />
           )}
-          <g transform="translate(0, -68)" pointerEvents="none">
+          <g transform="translate(0, -86)" pointerEvents="none">
             <rect x="-62" y="-12" width="124" height="23" rx="11" fill="#fdf2f8" stroke="#9d174d" strokeWidth="2.2" />
             <text x="0" y="3.5" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#9d174d">
               👗 Shop Thời Trang
@@ -651,15 +417,9 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
               style={{ filter: isNight ? 'brightness(0.75)' : undefined }}
             />
           ) : (
-            <>
-              <rect x="-28" y="-32" width="8" height="54" fill="#78350f" stroke="#451a03" strokeWidth="2" />
-              <rect x="20" y="-32" width="8" height="54" fill="#78350f" stroke="#451a03" strokeWidth="2" />
-              <rect x="-38" y="-44" width="76" height="48" rx="6" fill="#fef3c7" stroke="#92400e" strokeWidth="3.2" />
-              <rect x="-31" y="-37" width="62" height="34" rx="3" fill="#fde68a" stroke="#b45309" strokeWidth="1.5" />
-              <text x="0" y="-14" textAnchor="middle" fontSize="22">🏆</text>
-            </>
+            <rect x="-38" y="-44" width="76" height="48" rx="6" fill="#fef3c7" stroke="#92400e" strokeWidth="3.2" />
           )}
-          <g transform="translate(0, -60)" pointerEvents="none">
+          <g transform="translate(0, -68)" pointerEvents="none">
             <rect x="-46" y="-11" width="92" height="21" rx="10" fill="#fef9c3" stroke="#92400e" strokeWidth="2" />
             <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="900" fill="#78350f">
               🏆 Cuộc Thi
@@ -667,92 +427,131 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
           </g>
         </g>
 
-        <g transform="translate(2070, 540)" pointerEvents="none">
-          <rect x="-92" y="-14" width="184" height="28" rx="14" fill="#fffbeb" stroke="#b45309" strokeWidth="2.8" />
+        {/* "Lớp Học Tiếng Anh" Building */}
+        <g
+          transform={`translate(${WORLD_LANDMARKS.englishSchool.x}, ${WORLD_LANDMARKS.englishSchool.y})`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClickEnglishSchool();
+          }}
+          className="cursor-pointer hover:brightness-105 transition"
+          role="button"
+          aria-label="Lớp Học Tiếng Anh"
+        >
+          <ellipse cx="4" cy="36" rx="108" ry="30" fill="rgba(0,0,0,0.24)" />
+          {englishSchoolSprite ? (
+            <image
+              href={englishSchoolSprite}
+              x={-98}
+              y={-102}
+              width={196}
+              height={146}
+              preserveAspectRatio="xMidYMid meet"
+              style={{ filter: isNight ? 'brightness(0.75)' : undefined }}
+            />
+          ) : (
+            <rect x="-78" y="-34" width="156" height="68" rx="6" fill="#fef3c7" stroke="#5c3515" strokeWidth="3.2" />
+          )}
+          <g transform="translate(0, -104)" pointerEvents="none">
+            <rect x="-74" y="-13" width="148" height="25" rx="12" fill="#eff6ff" stroke="#1e40af" strokeWidth="2.4" />
+            <text x="0" y="3.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#1e3a8a">
+              📚 Lớp Học Tiếng Anh
+            </text>
+          </g>
+        </g>
+
+        {/* Log Bench near West Forest */}
+        <g transform="translate(465, 390)" pointerEvents="none">
+          <ellipse cx="0" cy="4" rx="28" ry="8" fill="rgba(0,0,0,0.22)" />
+          {logBenchSprite ? (
+            <image href={logBenchSprite} x={-38} y={-36} width={76} height={46} preserveAspectRatio="xMidYMid meet" />
+          ) : (
+            <rect x="-26" y="-12" width="52" height="14" rx="7" fill="#8b5a2b" stroke="#451a03" strokeWidth="2.2" />
+          )}
+        </g>
+
+        {/* Daily Collectible Wild Berries, Mushrooms & Herbs */}
+        {!isVisiting &&
+          FORAGE_SPOTS.map(spot => {
+            const claimed = claimedForageIds.includes(spot.id);
+            const forageSprite = resolveMapSprite(spot.kind);
+            return (
+              <g
+                key={spot.id}
+                transform={`translate(${spot.x}, ${spot.y})`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClickForage(spot);
+                }}
+                className={claimed ? 'opacity-45 cursor-default' : 'cursor-pointer hover:scale-110 transition-transform'}
+                role="button"
+                aria-label={spot.name}
+              >
+                <ellipse cx="0" cy="10" rx="22" ry="9" fill="rgba(0,0,0,0.22)" />
+                {!claimed ? (
+                  forageSprite ? (
+                    <>
+                      <image href={forageSprite} x={-26} y={-36} width={52} height={52} preserveAspectRatio="xMidYMid meet" />
+                      <circle cx="14" cy="-16" r="3.5" fill="#fef08a" className="animate-pulse" />
+                    </>
+                  ) : (
+                    <circle cx="0" cy="-6" r="10" fill="#22c55e" stroke="#14532d" strokeWidth="1.8" />
+                  )
+                ) : (
+                  <>
+                    <ellipse cx="0" cy="6" rx="19" ry="9" fill="#3b733b" stroke="#14532d" strokeWidth="1.8" />
+                    <text x="0" y="9" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#d9f99d">
+                      Mai nhé
+                    </text>
+                  </>
+                )}
+              </g>
+            );
+          })}
+
+        <g transform="translate(1200, 102)" pointerEvents="none">
+          <rect x="-104" y="-14" width="208" height="28" rx="14" fill="#fffbeb" stroke="#b45309" strokeWidth="2.8" />
           <text x="0" y="4" textAnchor="middle" fontSize="12" fontWeight="900" fill="#92400e">
             🏘️ Quảng Trường Làng
           </text>
         </g>
       </g>
 
-      {/* ==================== SOUTH: BẾN BIỂN & CẦU TÀU ==================== */}
+      {/* ==================== SOUTH: BẾN BIỂN & CẦU TÀU (PHỦ NGANG 0..2400) ==================== */}
       <g>
-        <path
-          d="M 1094 960 Q 1120 1075 1190 1165 T 1200 1280"
-          fill="none"
-          stroke={isNight ? 'rgba(15,35,20,0.5)' : 'rgba(150,120,60,0.4)'}
-          strokeWidth="62"
-          strokeLinecap="round"
-        />
-        <path
-          d="M 1094 960 Q 1120 1075 1190 1165 T 1200 1280"
-          fill="none"
-          stroke={roadStroke}
-          strokeWidth="48"
-          strokeLinecap="round"
-        />
-
-        <path
-          d="M 520 1215 Q 820 1165 1200 1205 T 1880 1210 L 1880 1600 L 520 1600 Z"
-          fill={isNight ? '#a39168' : isSunset ? '#e9bd7c' : '#f4dfa6'}
-          stroke={isNight ? '#736342' : '#d4b36d'}
-          strokeWidth="4"
-        />
-
-        <path
-          d="M 520 1335 Q 820 1295 1200 1330 T 1880 1320 L 1880 1600 L 520 1600 Z"
-          fill={isNight ? '#0e4a6b' : isSunset ? '#0369a1' : '#0ea5e9'}
-        />
-        <path
-          d="M 520 1395 Q 860 1365 1200 1390 T 1880 1380 L 1880 1600 L 520 1600 Z"
-          fill={isNight ? '#0a334d' : isSunset ? '#075985' : '#0284c7'}
-        />
-        <path
-          d="M 520 1335 Q 820 1295 1200 1330 T 1880 1320"
-          fill="none"
-          stroke="rgba(255,255,255,0.75)"
-          strokeWidth="10"
-          strokeLinecap="round"
-          strokeDasharray="28 18"
-          className="animate-pulse"
-        />
-
-        {/* Beach Umbrella */}
-        <g transform="translate(965, 1278)" pointerEvents="none">
+        {/* Beach Umbrellas */}
+        <g transform="translate(860, 1275)" pointerEvents="none">
           <ellipse cx="4" cy="10" rx="28" ry="10" fill="rgba(120,83,24,0.22)" />
-          {beachUmbrellaSprite ? (
+          {beachUmbrellaSprite && (
             <image href={beachUmbrellaSprite} x={-48} y={-64} width={96} height={84} preserveAspectRatio="xMidYMid meet" />
-          ) : (
-            <>
-              <line x1="0" y1="8" x2="0" y2="-36" stroke="#78350f" strokeWidth="4" strokeLinecap="round" />
-              <path d="M-38 -22 Q0 -58 38 -22 Z" fill="#f43f5e" stroke="#881337" strokeWidth="2.4" />
-              <path d="M-18 -22 Q0 -56 18 -22 Z" fill="#fef2f2" />
-            </>
           )}
         </g>
-        <text x="1420" y="1290" fontSize="20" pointerEvents="none">⭐</text>
-        <text x="1030" y="1308" fontSize="18" pointerEvents="none">🐚</text>
-        <text x="1350" y="1262" fontSize="16" pointerEvents="none">🦀</text>
+        <g transform="translate(1540, 1275)" pointerEvents="none">
+          <ellipse cx="4" cy="10" rx="28" ry="10" fill="rgba(120,83,24,0.22)" />
+          {beachUmbrellaSprite && (
+            <image href={beachUmbrellaSprite} x={-48} y={-64} width={96} height={84} preserveAspectRatio="xMidYMid meet" />
+          )}
+        </g>
+
+        <text x="1420" y="1300" fontSize="20" pointerEvents="none">⭐</text>
+        <text x="1030" y="1312" fontSize="18" pointerEvents="none">🐚</text>
+        <text x="1350" y="1268" fontSize="16" pointerEvents="none">🦀</text>
 
         {/* Wooden Boat gently bobbing near the pier */}
-        <g transform="translate(1355, 1445)" className="animate-water-bob" pointerEvents="none">
+        <g transform="translate(1420, 1455)" className="animate-water-bob" pointerEvents="none">
           <ellipse cx="0" cy="16" rx="44" ry="11" fill="rgba(12,74,110,0.32)" />
-          {boatSprite ? (
+          {boatSprite && (
             <image href={boatSprite} x={-56} y={-58} width={112} height={84} preserveAspectRatio="xMidYMid meet" />
-          ) : (
-            <>
-              <path d="M-40 0 Q0 24 40 0 L30 -12 H-30 Z" fill="#b45309" stroke="#451a03" strokeWidth="2.5" strokeLinejoin="round" />
-              <line x1="-22" y1="-6" x2="22" y2="-6" stroke="#78350f" strokeWidth="4" />
-              <line x1="-8" y1="-6" x2="-8" y2="-48" stroke="#451a03" strokeWidth="3.5" />
-              <polygon points="-6,-46 28,-22 -6,-14" fill="#fefce8" stroke="#64748b" strokeWidth="2" />
-            </>
           )}
         </g>
 
-        <PalmTree x={800} y={1265} />
-        <PalmTree x={895} y={1225} flip />
-        <PalmTree x={1510} y={1240} flip />
-        <PalmTree x={1610} y={1275} />
+        {/* Palm Trees framing the full-width beach */}
+        <PalmTree x={220} y={1255} />
+        <PalmTree x={560} y={1240} flip />
+        <PalmTree x={780} y={1265} />
+        <PalmTree x={1620} y={1255} flip />
+        <PalmTree x={1880} y={1245} />
+        <PalmTree x={2180} y={1265} flip />
 
         {/* Interactive Wooden Pier leading out into the sea */}
         <g
@@ -800,43 +599,33 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
       </g>
 
       {/* ==================== SIGNPOSTS AT FARM CROSSROADS ==================== */}
-      <Signpost x={1180} y={585} label="↑ Rừng Thông" dir="up" />
-      <Signpost x={1755} y={810} label="Quảng Trường →" dir="right" />
-      <Signpost x={1160} y={1088} label="↓ Bến Biển" dir="down" />
+      <Signpost x={1200} y={485} label="↑ Quảng Trường" dir="up" />
+      <Signpost x={625} y={825} label="← Ao Cá" dir="left" />
+      <Signpost x={1755} y={825} label="Chuồng Thú →" dir="right" />
+      <Signpost x={1185} y={1145} label="↓ Bến Biển" dir="down" />
 
-      {/* ==================== PERIMETER TREES & SCENERY ==================== */}
+      {/* ==================== PERIMETER PINE TREES (GOM CỤM 2–3 CÂY) ==================== */}
       <g pointerEvents="none">
         {[
           [160, 190, 1.15],
-          [290, 145, 1.0],
-          [440, 210, 1.1],
-          [560, 140, 0.95],
-          [185, 390, 1.05],
-          [385, 385, 1.0],
-          [260, 620, 1.12],
-          [410, 740, 0.98],
-          [230, 890, 1.05],
-          [390, 1020, 0.96],
-          [210, 1260, 1.08],
-          [380, 1340, 1.0],
-          [1870, 190, 1.1],
-          [2020, 140, 1.05],
-          [2180, 210, 1.12],
-          [2290, 360, 0.98],
-          [1940, 380, 0.95],
-          [2140, 420, 1.02],
-          [1990, 1230, 1.05],
-          [2160, 1290, 1.12],
-          [2290, 1180, 0.96],
-          [2280, 1420, 1.08],
+          [265, 145, 1.0],
+          [375, 220, 1.08],
+          [190, 390, 1.05],
+          [330, 415, 0.96],
+          [2020, 155, 1.1],
+          [2145, 200, 1.05],
+          [2260, 290, 1.12],
+          [2180, 410, 0.98],
+          [185, 1080, 1.05],
+          [2220, 1085, 1.08],
         ].map(([tx, ty, sc], i) => (
           <PineTree key={i} x={tx} y={ty} scale={sc} isWinter={isWinter} isNight={isNight} />
         ))}
         {isSpring &&
           [
-            [1150, 500],
-            [1230, 405],
-            [1680, 835],
+            [1150, 460],
+            [1230, 415],
+            [1680, 815],
             [1820, 795],
             [1120, 1150],
             [1260, 1175],
