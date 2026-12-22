@@ -4551,6 +4551,7 @@ export const LUCKY_WHEEL_PRIZES: Array<{
   textColor: string;
   type: 'coins' | 'gems' | 'feed' | 'rare_seed';
   amount: number;
+  weight: number;
   feedId?: 'poultry_feed' | 'grass_carrot' | 'pig_feed' | 'fish_pellet' | 'pet_bone' | 'pet_chicken_leg' | 'pet_salmon_pate';
 }> = [
   {
@@ -4562,6 +4563,7 @@ export const LUCKY_WHEEL_PRIZES: Array<{
     textColor: '#451a03',
     type: 'coins',
     amount: 150,
+    weight: 25,
   },
   {
     id: 'gems_5',
@@ -4572,6 +4574,7 @@ export const LUCKY_WHEEL_PRIZES: Array<{
     textColor: '#0c4a6e',
     type: 'gems',
     amount: 5,
+    weight: 10,
   },
   {
     id: 'poultry_3',
@@ -4583,6 +4586,7 @@ export const LUCKY_WHEEL_PRIZES: Array<{
     type: 'feed',
     feedId: 'poultry_feed',
     amount: 3,
+    weight: 20,
   },
   {
     id: 'grass_3',
@@ -4594,6 +4598,7 @@ export const LUCKY_WHEEL_PRIZES: Array<{
     type: 'feed',
     feedId: 'grass_carrot',
     amount: 3,
+    weight: 20,
   },
   {
     id: 'fish_2',
@@ -4605,6 +4610,7 @@ export const LUCKY_WHEEL_PRIZES: Array<{
     type: 'feed',
     feedId: 'fish_pellet',
     amount: 2,
+    weight: 20,
   },
   {
     id: 'rare_seed_1',
@@ -4615,5 +4621,6 @@ export const LUCKY_WHEEL_PRIZES: Array<{
     textColor: '#500724',
     type: 'rare_seed',
     amount: 1,
+    weight: 5,
   },
 ];

@@ -2104,7 +2104,16 @@ export class GameStore {
       };
     }
 
-    const prizeIndex = Math.floor(Math.random() * LUCKY_WHEEL_PRIZES.length);
+    const totalWeight = LUCKY_WHEEL_PRIZES.reduce((sum, p) => sum + (p.weight ?? 1), 0);
+    let roll = Math.random() * totalWeight;
+    let prizeIndex = LUCKY_WHEEL_PRIZES.length - 1;
+    for (let i = 0; i < LUCKY_WHEEL_PRIZES.length; i++) {
+      roll -= LUCKY_WHEEL_PRIZES[i].weight ?? 1;
+      if (roll < 0) {
+        prizeIndex = i;
+        break;
+      }
+    }
     const prize = LUCKY_WHEEL_PRIZES[prizeIndex];
     this.state.lastSpinDate = today;
 

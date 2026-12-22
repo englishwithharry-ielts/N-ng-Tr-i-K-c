@@ -737,6 +737,7 @@ export interface LuckyWheelPrize {
   textColor: string;
   type: 'coins' | 'gems' | 'feed' | 'rare_seed';
   amount: number;
+  weight: number;
   feedId?: FeedTypeId;
 }
 

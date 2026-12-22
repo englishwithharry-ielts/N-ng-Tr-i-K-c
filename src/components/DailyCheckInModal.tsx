@@ -39,6 +39,29 @@ function slicePath(cx: number, cy: number, r: number, startAngle: number, endAng
   return `M ${cx} ${cy} L ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 0 ${end.x} ${end.y} Z`;
 }
 
+function splitSliceLabel(prize: LuckyWheelPrize): [string, string] {
+  switch (prize.id) {
+    case 'coins_150':
+      return ['150', 'Vàng'];
+    case 'gems_5':
+      return ['5 Kim', 'cương'];
+    case 'poultry_3':
+      return ['3', 'Thóc'];
+    case 'grass_3':
+      return ['3 Cỏ', 'tươi'];
+    case 'fish_2':
+      return ['2 Cám', 'cá'];
+    case 'rare_seed_1':
+      return ['1 Hạt', 'hiếm'];
+    default: {
+      const parts = prize.shortLabel.trim().split(/\s+/);
+      if (parts.length <= 1) return [prize.shortLabel, ''];
+      if (parts.length === 2) return [parts[0], parts[1]];
+      return [`${parts[0]} ${parts[1]}`, parts.slice(2).join(' ')];
+    }
+  }
+}
+
 export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
   checkInStreak,
   canCheckIn,
@@ -97,9 +120,11 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
     setIsSpinning(true);
 
     const centerAngle = res.prizeIndex * SLICE_ANGLE + SLICE_ANGLE / 2;
-    const jitter = (Math.random() - 0.5) * 14;
+    const jitter = (Math.random() - 0.5) * 18; // ±9° safely inside 60° slice
     const targetMod = (360 - centerAngle + jitter + 360) % 360;
-    const nextRotation = rotation + 360 * 5 + ((targetMod - (rotation % 360) + 360) % 360);
+    const currentMod = ((rotation % 360) + 360) % 360;
+    const deltaToTarget = (targetMod - currentMod + 360) % 360;
+    const nextRotation = rotation + 360 * 5 + deltaToTarget;
     setRotation(nextRotation);
 
     spinTimerRef.current = window.setTimeout(() => {
@@ -363,8 +388,7 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
                         const start = i * SLICE_ANGLE;
                         const end = start + SLICE_ANGLE;
                         const mid = start + SLICE_ANGLE / 2;
-                        const iconPos = polarToCartesian(120, 120, 78, mid);
-                        const labelPos = polarToCartesian(120, 120, 50, mid);
+                        const [line1, line2] = splitSliceLabel(prize);
                         return (
                           <g key={prize.id}>
                             <path
@@ -373,28 +397,41 @@ export const DailyCheckInModal: React.FC<DailyCheckInModalProps> = ({
                               stroke="#fffbeb"
                               strokeWidth="2.5"
                             />
-                            <text
-                              x={iconPos.x}
-                              y={iconPos.y}
-                              textAnchor="middle"
-                              dominantBaseline="central"
-                              fontSize="24"
-                              transform={`rotate(${mid}, ${iconPos.x}, ${iconPos.y})`}
-                            >
-                              {prize.icon}
-                            </text>
-                            <text
-                              x={labelPos.x}
-                              y={labelPos.y}
-                              textAnchor="middle"
-                              dominantBaseline="central"
-                              fontSize="9.5"
-                              fontWeight="900"
-                              fill={prize.textColor}
-                              transform={`rotate(${mid}, ${labelPos.x}, ${labelPos.y})`}
-                            >
-                              {prize.shortLabel}
-                            </text>
+                            <g transform={`rotate(${mid}, 120, 120)`}>
+                              <text
+                                x={120}
+                                y={34}
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                fontSize="21"
+                              >
+                                {prize.icon}
+                              </text>
+                              <text
+                                x={120}
+                                y={line2 ? 58 : 63}
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                fontSize="9.2"
+                                fontWeight="900"
+                                fill={prize.textColor}
+                              >
+                                {line1}
+                              </text>
+                              {line2 && (
+                                <text
+                                  x={120}
+                                  y={69.5}
+                                  textAnchor="middle"
+                                  dominantBaseline="central"
+                                  fontSize="8.4"
+                                  fontWeight="900"
+                                  fill={prize.textColor}
+                                >
+                                  {line2}
+                                </text>
+                              )}
+                            </g>
                           </g>
                         );
                       })}
