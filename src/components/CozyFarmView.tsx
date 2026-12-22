@@ -133,6 +133,7 @@ interface CozyFarmViewProps {
   playerLevel: number;
   playerCoins: number;
   playerGems: number;
+  onCollectRestaurantCoins?: (amount: number) => void;
   visitingFriend?: FriendFarmSnapshot | null;
   onLeaveFriend?: () => void;
   onHelpFriendPlot?: (plotId: number) => { event: CareEventType; xp: number; coins: number; label: string } | null;
@@ -1639,6 +1640,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   playerLevel,
   playerCoins,
   playerGems,
+  onCollectRestaurantCoins,
   visitingFriend = null,
   onLeaveFriend,
   onHelpFriendPlot,
@@ -6297,9 +6299,12 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     playerCoins={playerCoins}
     pendingCoins={restaurantPendingCoins}
     onCollectCoins={() => {
-      onShowToast?.(`Đã thu ${restaurantPendingCoins.toLocaleString('vi-VN')} xu từ Nhà Hàng!`, 'success');
-      setRestaurantPendingCoins(0);
-    }}
+  if (restaurantPendingCoins <= 0) return;
+  const collected = restaurantPendingCoins;
+  onCollectRestaurantCoins?.(collected);
+  onShowToast?.(`Đã thu ${collected.toLocaleString('vi-VN')} xu từ Nhà Hàng!`, 'success');
+  setRestaurantPendingCoins(0);
+}}
     onShowToast={(msg, type) => onShowToast?.(msg, type)}
     onClose={() => setShowRestaurant(false)}
   />
