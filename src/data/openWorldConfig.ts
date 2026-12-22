@@ -286,6 +286,7 @@ export const MAP_LAYOUT_CONFIG = {
   farmGrid: { x: 1110, y: 695, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25 },
   livestockPen: { x: 1952, y: 845, scale: 1.45, scaleX: 1.45, scaleY: 1.45, zIndex: 20 },
   processingMill: { x: 2140, y: 585, scale: 1, scaleX: 1, scaleY: 1, zIndex: 18 },
+  restaurant: { x: 1700, y: 450, scale: 1.25, scaleX: 1.25, scaleY: 1.25, zIndex: 19 },
   showFence: false,
   overrides: {
     barn: { x: 942, y: 635 },
