@@ -28,7 +28,24 @@ import {
 } from '../data/openWorldConfig';
 import { Sparkles, Clock, Lock, Home, Wheat, Droplets, ArrowUpCircle, Gem, Coins, Sun, Sunset, Moon, SunMoon, Palette, Gift, BookOpen, Sprout, ClipboardList, CalendarHeart } from 'lucide-react';
 import { CareResult, StealResult } from '../services/gameStore';
+const MAP_SPRITES = import.meta.glob('../assets/map/*.png', {
+  eager: true,
+  import: 'default',
+}) as Record<string, string>;
 
+const MAP_SPRITE_FILES = {
+  barn: 'nha-kho.png',
+  treeRound: 'cay-tron.png',
+  well: 'gieng-nuoc.png',
+  scarecrow: 'bu-nhin.png',
+  wheelbarrow: 'xe-rom.png',
+  bench: 'ghe-go.png',
+  lantern: 'den-long.png',
+} as const;
+
+function resolveMapSprite(key: keyof typeof MAP_SPRITE_FILES): string | undefined {
+  return MAP_SPRITES[`../assets/map/${MAP_SPRITE_FILES[key]}`];
+}
 type TimeMode = 'auto' | 'day' | 'sunset' | 'night';
 type ResolvedTime = 'day' | 'sunset' | 'night';
 type SeasonTheme = 'default' | 'winter' | 'spring';
@@ -1124,15 +1141,31 @@ const ShadeTree: React.FC<{ x: number; y: number; scale?: number; tint?: 'bright
   isWinter = false,
   isSpring = false,
 }) => {
+  const sprite = resolveMapSprite('treeRound');
+  if (sprite) {
+    return (
+      <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+        <ellipse cx="4" cy="4" rx="38" ry="15" fill="rgba(0,0,0,0.22)" />
+        <image
+          href={sprite}
+          x={-58}
+          y={-114}
+          width={116}
+          height={120}
+          preserveAspectRatio="xMidYMid meet"
+          style={{ filter: isWinter ? 'brightness(1.06)' : undefined }}
+        />
+      </g>
+    );
+  }
+
   const baseGreen = tint === 'warm' ? '#42ad36' : '#35a646';
   const midGreen = tint === 'warm' ? '#63d141' : '#53c94a';
   const lightGreen = tint === 'warm' ? '#a6f05b' : '#8ce85c';
 
   return (
     <g transform={`translate(${x}, ${y}) scale(${scale})`}>
-      {/* Soft oval ground shadow directly beneath trunk */}
       <ellipse cx="4" cy="4" rx="38" ry="15" fill="rgba(0,0,0,0.25)" />
-      {/* Trunk */}
       <path
         d="M-9 2 C-8 -18 -11 -32 -14 -40 L14 -40 C10 -30 8 -16 10 2 C4 6 -4 6 -9 2 Z"
         fill="#8c5427"
@@ -1141,20 +1174,16 @@ const ShadeTree: React.FC<{ x: number; y: number; scale?: number; tint?: 'bright
         strokeLinejoin="round"
       />
       <path d="M-3 -34 C-2 -20 -3 -8 -4 1" stroke="#b37542" strokeWidth="3" strokeLinecap="round" opacity="0.65" />
-      {/* Fluffy layered canopy */}
       <circle cx="-22" cy="-54" r="24" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
       <circle cx="22" cy="-52" r="23" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
       <circle cx="0" cy="-76" r="29" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
-      {/* Inner foliage fill to remove inner seams cleanly */}
       <circle cx="-20" cy="-56" r="21" fill={baseGreen} />
       <circle cx="20" cy="-54" r="20" fill={baseGreen} />
       <circle cx="0" cy="-74" r="26" fill={midGreen} />
       <circle cx="-13" cy="-63" r="16" fill={midGreen} />
       <circle cx="14" cy="-62" r="14" fill={midGreen} />
-      {/* Sunlit highlight blobs */}
       <ellipse cx="-10" cy="-84" rx="13" ry="8" fill={lightGreen} opacity="0.85" transform="rotate(-18 -10 -84)" />
       <ellipse cx="-24" cy="-63" rx="7" ry="4.5" fill={lightGreen} opacity="0.7" transform="rotate(-22 -24 -63)" />
-      {/* Snow dusting on Winter theme */}
       {isWinter && (
         <g pointerEvents="none" fill="#f8fafc" opacity="0.9">
           <ellipse cx="-2" cy="-93" rx="18" ry="7" />
@@ -1162,7 +1191,6 @@ const ShadeTree: React.FC<{ x: number; y: number; scale?: number; tint?: 'bright
           <ellipse cx="22" cy="-67" rx="11" ry="4.8" transform="rotate(14 22 -67)" />
         </g>
       )}
-      {/* Tiny peach & apricot blossom buds in Spring/Tet theme */}
       {isSpring && (
         <g pointerEvents="none">
           <circle cx="-16" cy="-76" r="3.4" fill="#fda4af" />
@@ -1186,6 +1214,38 @@ const CartoonBarn: React.FC<{
   roofStyle?: HouseRoofStyle;
   onClick?: () => void;
 }> = ({ x, y, isNight = false, isWinter = false, roofStyle = 'classic_red', onClick }) => {
+  const sprite = resolveMapSprite('barn');
+  if (sprite) {
+    return (
+      <g
+        transform={`translate(${x}, ${y})`}
+        onClick={onClick}
+        className={onClick ? 'cursor-pointer hover:brightness-105 transition' : undefined}
+        role={onClick ? 'button' : undefined}
+        aria-label={onClick ? 'Vào Nhà của tôi' : undefined}
+      >
+        <ellipse cx="4" cy="14" rx="78" ry="28" fill="rgba(0,0,0,0.22)" />
+        <image
+          href={sprite}
+          x={-84}
+          y={-106}
+          width={168}
+          height={132}
+          preserveAspectRatio="xMidYMid meet"
+          style={{ filter: isNight ? 'brightness(0.76)' : undefined }}
+        />
+        {onClick && (
+          <g transform="translate(-8, -104)" pointerEvents="none">
+            <rect x="-46" y="-11" width="92" height="22" rx="11" fill="#fffaf0" stroke="#6c4732" strokeWidth="2" />
+            <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#5c3f2e">
+              🏠 Nhà của tôi
+            </text>
+          </g>
+        )}
+      </g>
+    );
+  }
+
   const roof = getRoofPalette(roofStyle);
   return (
     <g
@@ -1195,54 +1255,38 @@ const CartoonBarn: React.FC<{
       role={onClick ? 'button' : undefined}
       aria-label={onClick ? 'Vào Nhà của tôi' : undefined}
     >
-      {/* Soft oval shadow beneath barn foundation */}
       <ellipse cx="4" cy="14" rx="78" ry="28" fill="rgba(0,0,0,0.25)" />
-      {/* Right wall (darker shaded warm wood/red) */}
       <polygon points="10,20 64,-4 64,-54 10,-32" fill="#b42318" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
-      {/* Left front wall (brighter warm red) */}
       <polygon points="-58,-4 10,20 10,-32 -58,-56" fill="#dc3528" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
-      {/* Gable triangle */}
       <polygon points="-58,-56 10,-32 -24,-88" fill="#dc3528" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
-      {/* Customizable roof overhang (right slope) */}
       <polygon points="-24,-93 48,-66 72,-46 10,-26 -24,-88" fill={roof.shadow} stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
       <polygon points="-22,-90 48,-64 68,-47 10,-29" fill={roof.top} stroke={roof.stroke} strokeWidth="2.5" strokeLinejoin="round" />
-      {/* Shingle highlight lines */}
       <path d="M-12,-76 L46,-54 M-2,-60 L56,-39 M4,-46 L62,-28" stroke={roof.highlight} strokeWidth="1.5" opacity="0.55" />
-      {/* Crisp snow cap on roof in Winter theme */}
       {isWinter && (
         <g pointerEvents="none">
           <polygon points="-22,-91 48,-65 70,-47 58,-47 36,-58 -14,-78" fill="#f8fafc" opacity="0.94" />
           <path d="M-63,-52 L-24,-92 L13,-29" fill="none" stroke="#f8fafc" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.92" />
         </g>
       )}
-      {/* Left front roof fascia trim */}
       <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke="#fef3c7" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke={roof.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      {/* Hayloft window (lights up warmly at night) */}
       {isNight && (
         <ellipse cx="-25" cy="-64" rx="18" ry="15" fill="rgba(253,224,71,0.32)" pointerEvents="none" />
       )}
       <rect x="-34" y="-66" width="18" height="16" rx="2" fill={isNight ? '#fde047' : '#431407'} stroke="#fef3c7" strokeWidth="3" transform="skewY(18)" />
-      {/* White cross-braced barn doors */}
       <polygon points="-40,-1 -10,10 -10,-24 -40,-35" fill="#7f1d1d" stroke="#fef3c7" strokeWidth="3.5" strokeLinejoin="round" />
       <line x1="-40" y1="-35" x2="-10" y2="10" stroke="#fef3c7" strokeWidth="3" />
       <line x1="-10" y1="-24" x2="-40" y2="-1" stroke="#fef3c7" strokeWidth="3" />
-      {/* Porch lantern glowing warmly around the main house at night */}
       <g transform="translate(-48, -22)" pointerEvents="none">
-        {isNight && (
-          <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />
-        )}
+        {isNight && <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />}
         <line x1="0" y1="-4" x2="0" y2="2" stroke="#451a03" strokeWidth="2" />
         <rect x="-4" y="2" width="8" height="9" rx="2.5" fill={isNight ? '#fef08a' : '#fed7aa'} stroke="#78350f" strokeWidth="1.5" />
       </g>
       <g transform="translate(-2, -4)" pointerEvents="none">
-        {isNight && (
-          <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />
-        )}
+        {isNight && <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />}
         <line x1="0" y1="-4" x2="0" y2="2" stroke="#451a03" strokeWidth="2" />
         <rect x="-4" y="2" width="8" height="9" rx="2.5" fill={isNight ? '#fef08a' : '#fed7aa'} stroke="#78350f" strokeWidth="1.5" />
       </g>
-      {/* Side windows (bright warm glow at night) */}
       {isNight && (
         <ellipse cx="36" cy="-17" rx="22" ry="16" fill="rgba(253,224,71,0.32)" pointerEvents="none" />
       )}
@@ -1250,14 +1294,7 @@ const CartoonBarn: React.FC<{
       {onClick && (
         <g transform="translate(-8, -104)" pointerEvents="none">
           <rect x="-46" y="-11" width="92" height="22" rx="11" fill="#fffaf0" stroke="#6c4732" strokeWidth="2" />
-          <text
-            x="0"
-            y="4"
-            textAnchor="middle"
-            fontSize="11"
-            fontWeight="900"
-            fill="#5c3f2e"
-          >
+          <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#5c3f2e">
             🏠 Nhà của tôi
           </text>
         </g>
@@ -1267,46 +1304,48 @@ const CartoonBarn: React.FC<{
 };
 
 // Grounded Cartoon Stone Wishing Well
-const WishingWell: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => (
-  <g transform={`translate(${x}, ${y})`}>
-    <ellipse cx="2" cy="8" rx="30" ry="12" fill="rgba(0,0,0,0.25)" />
-    {/* Stone cylinder base */}
-    <path d="M-21 -12 V2 C-21 10 21 10 21 2 V-12 Z" fill="#94a3b8" stroke="#334155" strokeWidth="2.6" />
-    <ellipse cx="0" cy="-12" rx="21" ry="9" fill="#64748b" stroke="#334155" strokeWidth="2.6" />
-    <ellipse cx="0" cy="-11" rx="15" ry="5.5" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.6" />
-    {/* Stone joints */}
-    <path d="M-20 -4 C-8 3 8 3 20 -4 M-8 -6 V4 M8 -5 V5" stroke="#475569" strokeWidth="1.8" fill="none" />
-    {/* Wooden support posts */}
-    <rect x="-19" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
-    <rect x="13.5" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
-    {/* Rope & tiny bucket */}
-    <line x1="0" y1="-44" x2="0" y2="-22" stroke="#d97706" strokeWidth="2" />
-    <path d="M-5 -24 H5 L4 -17 H-4 Z" fill="#b45309" stroke="#451a03" strokeWidth="1.8" />
-    {/* Pitched roof */}
-    <polygon points="-29,-38 0,-56 29,-38 22,-34 0,-46 -22,-34" fill="#c2410c" stroke="#451a03" strokeWidth="2.5" strokeLinejoin="round" />
-    {isWinter ? (
-      <path d="M-27,-39 L0,-56 L27,-39" fill="none" stroke="#f8fafc" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
-    ) : (
-      <ellipse cx="-8" cy="-46" rx="7" ry="2.2" fill="#fdba74" opacity="0.55" transform="rotate(-26 -8 -46)" />
-    )}
-  </g>
-);
+const WishingWell: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
+  const sprite = resolveMapSprite('well');
+  if (sprite) {
+    return (
+      <g transform={`translate(${x}, ${y})`}>
+        <ellipse cx="2" cy="8" rx="30" ry="12" fill="rgba(0,0,0,0.22)" />
+        <image href={sprite} x={-42} y={-68} width={84} height={82} preserveAspectRatio="xMidYMid meet" />
+      </g>
+    );
+  }
+
+  return (
+    <g transform={`translate(${x}, ${y})`}>
+      <ellipse cx="2" cy="8" rx="30" ry="12" fill="rgba(0,0,0,0.25)" />
+      <path d="M-21 -12 V2 C-21 10 21 10 21 2 V-12 Z" fill="#94a3b8" stroke="#334155" strokeWidth="2.6" />
+      <ellipse cx="0" cy="-12" rx="21" ry="9" fill="#64748b" stroke="#334155" strokeWidth="2.6" />
+      <ellipse cx="0" cy="-11" rx="15" ry="5.5" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.6" />
+      <path d="M-20 -4 C-8 3 8 3 20 -4 M-8 -6 V4 M8 -5 V5" stroke="#475569" strokeWidth="1.8" fill="none" />
+      <rect x="-19" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
+      <rect x="13.5" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
+      <line x1="0" y1="-44" x2="0" y2="-22" stroke="#d97706" strokeWidth="2" />
+      <path d="M-5 -24 H5 L4 -17 H-4 Z" fill="#b45309" stroke="#451a03" strokeWidth="1.8" />
+      <polygon points="-29,-38 0,-56 29,-38 22,-34 0,-46 -22,-34" fill="#c2410c" stroke="#451a03" strokeWidth="2.5" strokeLinejoin="round" />
+      {isWinter ? (
+        <path d="M-27,-39 L0,-56 L27,-39" fill="none" stroke="#f8fafc" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+      ) : (
+        <ellipse cx="-8" cy="-46" rx="7" ry="2.2" fill="#fdba74" opacity="0.55" transform="rotate(-26 -8 -46)" />
+      )}
+    </g>
+  );
+};
 
 // Small Festive Christmas Tree with Blinking Lights (Winter theme)
 const MiniChristmasTree: React.FC<{ x: number; y: number; scale?: number }> = ({ x, y, scale = 0.88 }) => (
   <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
     <ellipse cx="0" cy="4" rx="22" ry="8.5" fill="rgba(0,0,0,0.25)" />
-    {/* Trunk */}
     <rect x="-5" y="-8" width="10" height="12" rx="1.5" fill="#78350f" stroke="#451a03" strokeWidth="2" />
-    {/* Tiered pine branches */}
     <polygon points="-24,-6 0,-34 24,-6" fill="#15803d" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
     <polygon points="-19,-22 0,-50 19,-22" fill="#16a34a" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
     <polygon points="-13,-38 0,-64 13,-38" fill="#22c55e" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
-    {/* Delicate snow tips */}
     <path d="M-22,-7 L-14,-11 M12,-11 L22,-7 M-17,-23 L-10,-26 M10,-26 L17,-23" stroke="#f8fafc" strokeWidth="2.5" strokeLinecap="round" opacity="0.9" />
-    {/* Gold Star Topper */}
     <polygon points="0,-73 2.5,-66.5 9.5,-66.5 4,-62.2 6,-55.8 0,-59.8 -6,-55.8 -4,-62.2 -9.5,-66.5 -2.5,-66.5" fill="#facc15" stroke="#854d0e" strokeWidth="1.4" strokeLinejoin="round" />
-    {/* Blinking Ornaments / Fairy Lights */}
     <circle cx="-9" cy="-14" r="3" fill="#ef4444" className="animate-bulb-blink" />
     <circle cx="8" cy="-13" r="3" fill="#facc15" className="animate-bulb-blink" style={{ animationDelay: '0.4s' }} />
     <circle cx="0" cy="-21" r="2.8" fill="#38bdf8" className="animate-bulb-blink" style={{ animationDelay: '0.8s' }} />
@@ -1319,18 +1358,13 @@ const MiniChristmasTree: React.FC<{ x: number; y: number; scale?: number }> = ({
 // Swaying Red Tet Lantern (Spring/Tet theme)
 const RedLantern: React.FC<{ x: number; y: number; delay?: string }> = ({ x, y, delay = '0s' }) => (
   <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-    {/* Small wooden hook bracket */}
     <line x1="0" y1="0" x2="0" y2="6" stroke="#451a03" strokeWidth="2.2" strokeLinecap="round" />
     <g className="animate-lantern-sway" style={{ animationDelay: delay }}>
-      {/* Soft warm lantern halo */}
       <circle cx="0" cy="18" r="14" fill="rgba(251,146,60,0.28)" />
-      {/* Gold top cap */}
       <rect x="-4.5" y="6" width="9" height="3.2" rx="1" fill="#facc15" stroke="#713f12" strokeWidth="1.2" />
-      {/* Plump red body */}
       <ellipse cx="0" cy="18" rx="9" ry="10.5" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1.8" />
       <ellipse cx="-2.5" cy="16" rx="2.5" ry="6" fill="#f87171" opacity="0.55" />
       <line x1="-8.5" y1="18" x2="8.5" y2="18" stroke="#facc15" strokeWidth="1.1" opacity="0.7" />
-      {/* Gold bottom cap + tassel */}
       <rect x="-4" y="27.5" width="8" height="3" rx="1" fill="#facc15" stroke="#713f12" strokeWidth="1.1" />
       <line x1="0" y1="30.5" x2="0" y2="39" stroke="#f59e0b" strokeWidth="2.2" strokeLinecap="round" />
       <circle cx="0" cy="39.5" r="1.8" fill="#fde047" />
@@ -1364,74 +1398,96 @@ const SoftGrassTuft: React.FC<{ x: number; y: number; scale?: number }> = ({ x, 
 );
 
 // Cute Straw Scarecrow standing guard beside the crop yard
-const Scarecrow: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => (
-  <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-    <ellipse cx="0" cy="3" rx="16" ry="6" fill="rgba(48,32,12,0.22)" />
-    {/* Wooden cross post */}
-    <rect x="-2.8" y="-44" width="5.6" height="46" rx="1.8" fill="#a66f38" stroke="#683e1d" strokeWidth="1.3" />
-    <rect x="-22" y="-34" width="44" height="4.8" rx="2" fill="#b87b42" stroke="#683e1d" strokeWidth="1.2" />
-    {/* Straw wisps sticking out of sleeves */}
-    <path d="M-22 -33 l-6 -3 M-22 -31 l-7 1 M22 -33 l6 -3 M22 -31 l7 1" stroke="#facc15" strokeWidth="2.2" strokeLinecap="round" />
-    {/* Cozy patched denim overalls & orange shirt */}
-    <path d="M-11 -34 H11 L13 -16 H-13 Z" fill="#ea580c" stroke="#9a3412" strokeWidth="1.3" strokeLinejoin="round" />
-    <rect x="-9" y="-22" width="18" height="10" rx="2" fill="#3b82f6" stroke="#1e40af" strokeWidth="1.2" />
-    <rect x="-6" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
-    <rect x="2" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
-    {/* Straw patch under head */}
-    <path d="M-7 -35 l-4 4 M7 -35 l4 4 M-3 -35 l-2 5 M3 -35 l2 5" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
-    {/* Smiling burlap head */}
-    <circle cx="0" cy="-42" r="8.8" fill="#f3d5a5" stroke="#a67c52" strokeWidth="1.3" />
-    <circle cx="-3" cy="-43.5" r="1.2" fill="#451a03" />
-    <circle cx="3" cy="-43.5" r="1.2" fill="#451a03" />
-    <path d="M-3 -39.5 Q0 -36.5 3 -39.5" stroke="#7c4a21" strokeWidth="1.3" fill="none" strokeLinecap="round" />
-    {/* Pointed straw hat */}
-    <ellipse cx="0" cy="-49" rx="15" ry="4" fill="#d9a13b" stroke="#8c5a18" strokeWidth="1.2" />
-    <path d="M-8 -49 L-2 -63 Q0 -66 3 -63 L8 -49 Z" fill="#f3c65f" stroke="#8c5a18" strokeWidth="1.3" strokeLinejoin="round" />
-    <rect x="-8.5" y="-51" width="17" height="3" rx="1" fill="#dc2626" />
-    {isWinter && (
-      <path d="M-12 -49 Q0 -55 12 -49" fill="none" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.9" />
-    )}
-  </g>
-);
+const Scarecrow: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
+  const sprite = resolveMapSprite('scarecrow');
+  if (sprite) {
+    return (
+      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+        <ellipse cx="0" cy="3" rx="16" ry="6" fill="rgba(48,32,12,0.2)" />
+        <image href={sprite} x={-34} y={-72} width={68} height={78} preserveAspectRatio="xMidYMid meet" />
+      </g>
+    );
+  }
+
+  return (
+    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+      <ellipse cx="0" cy="3" rx="16" ry="6" fill="rgba(48,32,12,0.22)" />
+      <rect x="-2.8" y="-44" width="5.6" height="46" rx="1.8" fill="#a66f38" stroke="#683e1d" strokeWidth="1.3" />
+      <rect x="-22" y="-34" width="44" height="4.8" rx="2" fill="#b87b42" stroke="#683e1d" strokeWidth="1.2" />
+      <path d="M-22 -33 l-6 -3 M-22 -31 l-7 1 M22 -33 l6 -3 M22 -31 l7 1" stroke="#facc15" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M-11 -34 H11 L13 -16 H-13 Z" fill="#ea580c" stroke="#9a3412" strokeWidth="1.3" strokeLinejoin="round" />
+      <rect x="-9" y="-22" width="18" height="10" rx="2" fill="#3b82f6" stroke="#1e40af" strokeWidth="1.2" />
+      <rect x="-6" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
+      <rect x="2" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
+      <path d="M-7 -35 l-4 4 M7 -35 l4 4 M-3 -35 l-2 5 M3 -35 l2 5" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="0" cy="-42" r="8.8" fill="#f3d5a5" stroke="#a67c52" strokeWidth="1.3" />
+      <circle cx="-3" cy="-43.5" r="1.2" fill="#451a03" />
+      <circle cx="3" cy="-43.5" r="1.2" fill="#451a03" />
+      <path d="M-3 -39.5 Q0 -36.5 3 -39.5" stroke="#7c4a21" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+      <ellipse cx="0" cy="-49" rx="15" ry="4" fill="#d9a13b" stroke="#8c5a18" strokeWidth="1.2" />
+      <path d="M-8 -49 L-2 -63 Q0 -66 3 -63 L8 -49 Z" fill="#f3c65f" stroke="#8c5a18" strokeWidth="1.3" strokeLinejoin="round" />
+      <rect x="-8.5" y="-51" width="17" height="3" rx="1" fill="#dc2626" />
+      {isWinter && (
+        <path d="M-12 -49 Q0 -55 12 -49" fill="none" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.9" />
+      )}
+    </g>
+  );
+};
 
 // Wooden Wheelbarrow heaped with golden hay beside the Livestock Pen
-const HayWheelbarrow: React.FC<{ x: number; y: number }> = ({ x, y }) => (
-  <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-    <ellipse cx="0" cy="4" rx="22" ry="7" fill="rgba(48,32,12,0.22)" />
-    {/* Rear wooden legs */}
-    <line x1="6" y1="-2" x2="8" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
-    <line x1="-2" y1="-2" x2="-4" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
-    {/* Wooden handles */}
-    <line x1="-18" y1="-10" x2="22" y2="-13" stroke="#8f5b2d" strokeWidth="3.2" strokeLinecap="round" />
-    {/* Front wooden wheel */}
-    <circle cx="-18" cy="-1" r="7.2" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.5" />
-    <circle cx="-18" cy="-1" r="2.6" fill="#d9a067" />
-    {/* Rounded golden hay mound */}
-    <ellipse cx="0" cy="-14" rx="14" ry="8.5" fill="#facc15" stroke="#b58316" strokeWidth="1.2" />
-    <path d="M-8 -16 l5 -3 M1 -17 l6 -2 M-5 -12 l8 -1 M4 -12 l5 -3" stroke="#fef9c3" strokeWidth="1.5" strokeLinecap="round" />
-    {/* Wooden bucket bed */}
-    <polygon points="-14,-13 13,-13 9,-1 -10,-1" fill="#c88d50" stroke="#683e1d" strokeWidth="1.4" strokeLinejoin="round" />
-    <line x1="-12" y1="-7" x2="11" y2="-7" stroke="#8f5b2d" strokeWidth="1" opacity="0.6" />
-  </g>
-);
+const HayWheelbarrow: React.FC<{ x: number; y: number }> = ({ x, y }) => {
+  const sprite = resolveMapSprite('wheelbarrow');
+  if (sprite) {
+    return (
+      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+        <ellipse cx="0" cy="4" rx="22" ry="7" fill="rgba(48,32,12,0.2)" />
+        <image href={sprite} x={-34} y={-40} width={68} height={48} preserveAspectRatio="xMidYMid meet" />
+      </g>
+    );
+  }
+
+  return (
+    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+      <ellipse cx="0" cy="4" rx="22" ry="7" fill="rgba(48,32,12,0.22)" />
+      <line x1="6" y1="-2" x2="8" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
+      <line x1="-2" y1="-2" x2="-4" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
+      <line x1="-18" y1="-10" x2="22" y2="-13" stroke="#8f5b2d" strokeWidth="3.2" strokeLinecap="round" />
+      <circle cx="-18" cy="-1" r="7.2" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.5" />
+      <circle cx="-18" cy="-1" r="2.6" fill="#d9a067" />
+      <ellipse cx="0" cy="-14" rx="14" ry="8.5" fill="#facc15" stroke="#b58316" strokeWidth="1.2" />
+      <path d="M-8 -16 l5 -3 M1 -17 l6 -2 M-5 -12 l8 -1 M4 -12 l5 -3" stroke="#fef9c3" strokeWidth="1.5" strokeLinecap="round" />
+      <polygon points="-14,-13 13,-13 9,-1 -10,-1" fill="#c88d50" stroke="#683e1d" strokeWidth="1.4" strokeLinejoin="round" />
+      <line x1="-12" y1="-7" x2="11" y2="-7" stroke="#8f5b2d" strokeWidth="1" opacity="0.6" />
+    </g>
+  );
+};
 
 // Cozy Slatted Wooden Garden Bench
-const GardenBench: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => (
-  <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-    <ellipse cx="0" cy="4" rx="26" ry="8" fill="rgba(48,32,12,0.2)" />
-    {/* Support legs */}
-    <rect x="-18" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
-    <rect x="13.5" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
-    {/* Backrest slats */}
-    <rect x="-22" y="-22" width="44" height="5.5" rx="2" fill="#d49558" stroke="#70431d" strokeWidth="1.2" />
-    <rect x="-22" y="-15" width="44" height="5" rx="2" fill="#c48347" stroke="#70431d" strokeWidth="1.1" />
-    {/* Seat */}
-    <polygon points="-24,-6 24,-6 20,-1 -20,-1" fill="#e0a66c" stroke="#70431d" strokeWidth="1.3" strokeLinejoin="round" />
-    {isWinter && (
-      <path d="M-21 -22 H21" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.92" />
-    )}
-  </g>
-);
+const GardenBench: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
+  const sprite = resolveMapSprite('bench');
+  if (sprite) {
+    return (
+      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+        <ellipse cx="0" cy="4" rx="26" ry="8" fill="rgba(48,32,12,0.18)" />
+        <image href={sprite} x={-38} y={-42} width={76} height={50} preserveAspectRatio="xMidYMid meet" />
+      </g>
+    );
+  }
+
+  return (
+    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+      <ellipse cx="0" cy="4" rx="26" ry="8" fill="rgba(48,32,12,0.2)" />
+      <rect x="-18" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
+      <rect x="13.5" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
+      <rect x="-22" y="-22" width="44" height="5.5" rx="2" fill="#d49558" stroke="#70431d" strokeWidth="1.2" />
+      <rect x="-22" y="-15" width="44" height="5" rx="2" fill="#c48347" stroke="#70431d" strokeWidth="1.1" />
+      <polygon points="-24,-6 24,-6 20,-1 -20,-1" fill="#e0a66c" stroke="#70431d" strokeWidth="1.3" strokeLinejoin="round" />
+      {isWinter && (
+        <path d="M-21 -22 H21" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.92" />
+      )}
+    </g>
+  );
+};
 
 // Wooden Garden Lantern Post with warm radial glow at Night!
 const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset?: boolean }> = ({
@@ -1441,9 +1497,27 @@ const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset
   isSunset = false,
 }) => {
   const lit = isNight || isSunset;
+  const sprite = resolveMapSprite('lantern');
+  if (sprite) {
+    return (
+      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+        {lit && (
+          <ellipse
+            cx="8"
+            cy="2"
+            rx={isNight ? 78 : 48}
+            ry={isNight ? 36 : 22}
+            fill="url(#lanternGroundGlow)"
+            opacity={isNight ? 0.85 : 0.42}
+          />
+        )}
+        <image href={sprite} x={-26} y={-68} width={56} height={72} preserveAspectRatio="xMidYMid meet" />
+      </g>
+    );
+  }
+
   return (
     <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-      {/* Ground warm radial light pool at Night/Sunset */}
       {lit && (
         <ellipse
           cx="8"
@@ -1455,11 +1529,9 @@ const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset
         />
       )}
       <ellipse cx="0" cy="2" rx="8" ry="3.4" fill="rgba(48,32,12,0.24)" />
-      {/* Wooden vertical post + hanging arm */}
       <rect x="-2.4" y="-44" width="4.8" height="46" rx="1.6" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.2" />
       <path d="M0 -42 H12" stroke="#8f5b2d" strokeWidth="3.6" strokeLinecap="round" />
       <path d="M2 -34 L9 -42" stroke="#70431d" strokeWidth="2.2" strokeLinecap="round" />
-      {/* Lantern halo in Night/Sunset */}
       {lit && (
         <circle
           cx="11"
@@ -1469,7 +1541,6 @@ const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset
           opacity={isNight ? 0.9 : 0.5}
         />
       )}
-      {/* Lantern body */}
       <line x1="11" y1="-41" x2="11" y2="-36" stroke="#5e3a1a" strokeWidth="1.2" />
       <polygon points="5,-35 17,-35 14,-39 8,-39" fill="#683e1d" />
       <rect
