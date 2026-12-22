@@ -961,43 +961,19 @@ export class GameStore {
     const lv = Math.max(1, this.state.profile?.level ?? 1);
     const hasLockedOrderItem =
       Array.isArray(this.state.dailyOrders) &&
-      this.state.dailyOrders.some(order =>
-        order.items.some(req => {
-          if (req.itemType === 'crop') {
-            const c = CROPS_CONFIG.find(x => x.id === req.itemId);
-            return c ? c.requiredLevel > lv : true;
-          }
-          const r = PROCESSING_RECIPES.find(x => x.id === req.itemId);
-          if (r) return r.requiredLevel > lv;
-          const f = FISH_CONFIG.find(x => x.id === req.itemId);
-          if (f) return f.requiredLevel > lv;
-          const a = ANIMALS_CONFIG.find(x => x.produceName === req.itemId || x.produceName === req.name);
-          if (a) return a.requiredLevel > lv;
-          return false;
-        })
+      this.state.dailyOrders.some(
+        order =>
+          !order.items ||
+          order.items.length === 0 ||
+          order.items.some(req => !this.isOrderItemUnlockedForLevel(req, lv))
       );
-    const expiredBatch =
-      typeof this.state.orderBatchExpiresAt !== 'number' ||
-      !Number.isFinite(this.state.orderBatchExpiresAt) ||
-      nowMs >= this.state.orderBatchExpiresAt;
     if (!Array.isArray(this.state.dailyOrders) || this.state.dailyOrders.length === 0 || hasLockedOrderItem) {
       this.state.dailyOrders = this.buildOrderBatch(lv, nowMs);
       this.state.normalOrderCooldownUntil = null;
       this.state.lastVipOrderWindowKey = getCurrentVipWindowKey(nowMs);
       this.state.orderBatchExpiresAt = getNextVipSlotTimestamp(nowMs);
     } else {
-      // Rebalance any legacy saved VIP orders to the new 800-1500 gold / 120-200 XP / +1 shard range
-      this.state.dailyOrders = this.state.dailyOrders.map(order => {
-        if (!order.isVip) return order;
-        const bCoins = order.items.reduce((s, r) => s + r.unitSellPrice * r.quantity, 0);
-        const bXp = order.items.reduce((s, r) => s + r.unitXp * r.quantity, 0);
-        return {
-          ...order,
-          rewardCoins: Math.min(1500, Math.max(800, Math.round(bCoins * 1.35))),
-          rewardXp: Math.min(200, Math.max(120, Math.round(bXp * 0.4))),
-          rewardShards: 1,
-        };
-      });
+      this.rebalanceOrderRewardsInPlace(lv);
       this.syncOrdersSchedule(nowMs);
     }
 
@@ -1303,6 +1279,140 @@ export class GameStore {
     return changed;
   }
 
+  private isOrderItemUnlockedForLevel(req: OrderItemRequirement, playerLevel: number): boolean {
+    const lv = Math.max(1, playerLevel);
+    const BARN_UNLOCK_LEVEL = 10;
+    const MILL_UNLOCK_LEVEL = 30;
+
+    if (req.itemType === 'crop') {
+      const crop = CROPS_CONFIG.find(c => c.id === req.itemId);
+      if (!crop) return false;
+      if (crop.requiredLevel > lv) return false;
+      if (lv < BARN_UNLOCK_LEVEL && crop.rarity === 'special') return false;
+      return true;
+    }
+
+    const recipe = PROCESSING_RECIPES.find(r => r.id === req.itemId);
+    if (recipe) {
+      return lv >= MILL_UNLOCK_LEVEL && recipe.requiredLevel <= lv;
+    }
+
+    const fish = FISH_CONFIG.find(f => f.id === req.itemId);
+    if (fish) {
+      return (
+        lv >= POND_UNLOCK_LEVEL &&
+        !fish.exclusiveBadge &&
+        fish.buyPrice > 0 &&
+        fish.requiredLevel <= lv
+      );
+    }
+
+    const animal = ANIMALS_CONFIG.find(
+      a => a.produceName === req.itemId || a.produceName === req.name
+    );
+    if (animal) {
+      // Strictly exclude breed-only rare/legendary animals (buyPrice: 0) such as Bông ngọc ánh trăng, Thịt hảo hạng, Phô mai tuyết
+      return lv >= BARN_UNLOCK_LEVEL && animal.buyPrice > 0 && animal.requiredLevel <= lv;
+    }
+
+    return false;
+  }
+
+  private rebalanceOrderRewardsInPlace(playerLevel: number): boolean {
+    if (!Array.isArray(this.state.dailyOrders)) return false;
+    let changed = false;
+    const lv = Math.max(1, playerLevel);
+
+    this.state.dailyOrders = this.state.dailyOrders.map(order => {
+      const baseGold = order.items.reduce((s, r) => s + r.unitSellPrice * r.quantity, 0);
+      const baseXp = order.items.reduce((s, r) => s + r.unitXp * r.quantity, 0);
+      const isVip = Boolean(order.isVip);
+      const currentGems = order.rewardGems ?? 0;
+
+      const expectedCoins = isVip
+        ? Math.max(30, Math.round(baseGold * 2.0))
+        : Math.max(15, Math.round(baseGold * (order.isFactoryOrder ? 1.35 : 1.3)));
+      const expectedXp = isVip
+        ? Math.max(20, Math.round(baseXp * 2.0))
+        : Math.max(10, Math.round(baseXp * 1.3));
+
+      const needsFix = isVip
+        ? order.rewardCoins !== expectedCoins ||
+          order.rewardXp !== expectedXp ||
+          currentGems < 2 ||
+          currentGems > 3 ||
+          (order.rewardShards ?? 0) !== 1
+        : order.rewardCoins > Math.round(baseGold * 1.4) ||
+          order.rewardCoins < Math.round(baseGold * 1.2) ||
+          order.rewardXp > Math.round(baseXp * 1.4) ||
+          order.rewardXp < Math.round(baseXp * 1.2) ||
+          currentGems > 1 ||
+          (lv < 10 && currentGems > 1);
+
+      if (!needsFix) return order;
+      changed = true;
+      return {
+        ...order,
+        rewardCoins: expectedCoins,
+        rewardXp: expectedXp,
+        rewardGems: isVip
+          ? Math.min(3, Math.max(2, currentGems || 2))
+          : Math.min(1, Math.max(0, currentGems)),
+        rewardShards: isVip ? 1 : 0,
+      };
+    });
+
+    return changed;
+  }
+
+  /**
+   * Public validator called whenever the player opens the Order Board.
+   * Cancels and regenerates any order containing locked/rare/unreleased items
+   * and corrects legacy inverted reward values immediately.
+   */
+  public ensureValidDailyOrders(): number {
+    const now = Date.now();
+    const lv = Math.max(1, this.state.profile?.level ?? 1);
+    const current = Array.isArray(this.state.dailyOrders) ? this.state.dailyOrders : [];
+
+    if (current.length === 0) {
+      this.state.dailyOrders = this.buildOrderBatch(lv, now);
+      this.state.normalOrderCooldownUntil = null;
+      this.state.lastVipOrderWindowKey = getCurrentVipWindowKey(now);
+      this.state.orderBatchExpiresAt = getNextVipSlotTimestamp(now);
+      this.save();
+      return this.state.dailyOrders.length;
+    }
+
+    let replacedCount = 0;
+    const nextOrders = current.map((order, idx) => {
+      const hasInvalid =
+        !Array.isArray(order.items) ||
+        order.items.length === 0 ||
+        order.items.some(req => !this.isOrderItemUnlockedForLevel(req, lv));
+      if (!hasInvalid) return order;
+      replacedCount += 1;
+      const isVip = Boolean(order.isVip);
+      return this.generateDailyOrder(
+        lv,
+        isVip ? 10 + idx : idx,
+        !isVip && idx === 0 && lv >= 30,
+        isVip ? order.expiresAt ?? getNextVipSlotTimestamp(now) : undefined,
+        isVip
+      );
+    });
+
+    if (replacedCount > 0) {
+      this.state.dailyOrders = nextOrders;
+    }
+    const rewardsFixed = this.rebalanceOrderRewardsInPlace(lv);
+    const scheduleChanged = this.syncOrdersSchedule(now);
+    if (replacedCount > 0 || rewardsFixed || scheduleChanged) {
+      this.save();
+    }
+    return replacedCount;
+  }
+
   private generateDailyOrder(
     playerLevel: number,
     indexHint = 0,
@@ -1311,20 +1421,65 @@ export class GameStore {
     isVip = false
   ): DailyOrder {
     const lv = Math.max(1, playerLevel);
-    const unlockedCrops = CROPS_CONFIG.filter(c => c.requiredLevel <= lv);
-    const cropPool = unlockedCrops.length > 0 ? unlockedCrops : CROPS_CONFIG.slice(0, 3);
-    const highCropPool = [...cropPool].sort((a, b) => b.requiredLevel - a.requiredLevel).slice(0, Math.max(2, Math.ceil(cropPool.length / 2)));
-    const unlockedAnimals = ANIMALS_CONFIG.filter(a => a.requiredLevel <= lv);
-    const animalPool = unlockedAnimals.length > 0 ? unlockedAnimals : ANIMALS_CONFIG.slice(0, 2);
-    const unlockedFish = lv >= POND_UNLOCK_LEVEL ? FISH_CONFIG.filter(f => !f.exclusiveBadge && f.requiredLevel <= lv) : [];
-    const unlockedRecipes = PROCESSING_RECIPES.filter(r => r.requiredLevel <= lv);
-    const recipePool = unlockedRecipes.length > 0 ? unlockedRecipes : PROCESSING_RECIPES.slice(0, 2);
+    const BARN_UNLOCK_LEVEL = 10;
+    const MILL_UNLOCK_LEVEL = 30;
+
+    // 1. Strict level & building zone filtering (NEVER fall back to locked animals/fish/recipes!)
+    const unlockedCrops = CROPS_CONFIG.filter(
+      c => c.requiredLevel <= lv && (lv >= BARN_UNLOCK_LEVEL || c.rarity !== 'special')
+    );
+    const cropPool =
+      unlockedCrops.length > 0
+        ? unlockedCrops
+        : CROPS_CONFIG.filter(c => c.requiredLevel <= 1);
+    const highCropPool = [...cropPool]
+      .sort((a, b) => b.requiredLevel - a.requiredLevel)
+      .slice(0, Math.max(2, Math.ceil(cropPool.length / 2)));
+
+    // Lv.10+: shop-buyable barn animal produce only (exclude buyPrice: 0 breed-only legendaries)
+    const animalPool =
+      lv >= BARN_UNLOCK_LEVEL
+        ? ANIMALS_CONFIG.filter(a => a.buyPrice > 0 && a.requiredLevel <= lv)
+        : [];
+
+    // Lv.20+: unlocked pond/beach fish only
+    const unlockedFish =
+      lv >= POND_UNLOCK_LEVEL
+        ? FISH_CONFIG.filter(f => !f.exclusiveBadge && f.buyPrice > 0 && f.requiredLevel <= lv)
+        : [];
+
+    // Lv.30+: unlocked factory processing recipes only
+    const recipePool =
+      lv >= MILL_UNLOCK_LEVEL
+        ? PROCESSING_RECIPES.filter(r => r.requiredLevel <= lv)
+        : [];
 
     const reqs: OrderItemRequirement[] = [];
-    const isFactoryOrder = isVip ? recipePool.length > 0 : (forceFactory || Math.random() < 0.45) && recipePool.length > 0;
+    const canUseFactory = recipePool.length > 0;
+    const isFactoryOrder = canUseFactory && (isVip ? Math.random() < 0.7 : forceFactory || Math.random() < 0.35);
+
+    const pushCropReq = (pool: typeof cropPool, excludeId?: string, minQty = 2, maxQty = 3) => {
+      const candidates = excludeId ? pool.filter(c => c.id !== excludeId) : pool;
+      const source = candidates.length > 0 ? candidates : pool;
+      if (source.length === 0) return null;
+      const pick = source[Math.floor(Math.random() * source.length)];
+      const qty = minQty + Math.floor(Math.random() * (maxQty - minQty + 1));
+      reqs.push({
+        itemType: 'crop',
+        itemId: pick.id,
+        name: pick.name,
+        icon: pick.icon,
+        quantity: qty,
+        unitSellPrice: pick.sellPrice,
+        unitXp: pick.xpReward,
+      });
+      return pick.id;
+    };
 
     if (isFactoryOrder) {
-      const highRecipes = [...recipePool].sort((a, b) => b.requiredLevel - a.requiredLevel).slice(0, Math.max(2, Math.ceil(recipePool.length / 2)));
+      const highRecipes = [...recipePool]
+        .sort((a, b) => b.requiredLevel - a.requiredLevel)
+        .slice(0, Math.max(2, Math.ceil(recipePool.length / 2)));
       const pickPool = isVip ? highRecipes : recipePool;
       const recipe = pickPool[Math.floor(Math.random() * pickPool.length)];
       reqs.push({
@@ -1332,7 +1487,7 @@ export class GameStore {
         itemId: recipe.id,
         name: recipe.name,
         icon: recipe.icon,
-        quantity: isVip && lv >= 8 && Math.random() < 0.4 ? 2 : 1,
+        quantity: isVip && Math.random() < 0.4 ? 2 : 1,
         unitSellPrice: recipe.sellPrice,
         unitXp: recipe.xpReward,
       });
@@ -1361,30 +1516,15 @@ export class GameStore {
           unitXp: pickAnimal.xpReward,
         });
       } else {
-        const chosenCrops = isVip ? highCropPool : cropPool;
-        const pickCrop = chosenCrops[Math.floor(Math.random() * chosenCrops.length)];
-        reqs.push({
-          itemType: 'crop',
-          itemId: pickCrop.id,
-          name: pickCrop.name,
-          icon: pickCrop.icon,
-          quantity: isVip ? 3 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 2),
-          unitSellPrice: pickCrop.sellPrice,
-          unitXp: pickCrop.xpReward,
-        });
+        pushCropReq(isVip ? highCropPool : cropPool, undefined, isVip ? 3 : 2, isVip ? 4 : 3);
       }
     } else {
-      const pickCrop = cropPool[Math.floor(Math.random() * cropPool.length)];
-      const cropQty = 2 + Math.floor(Math.random() * 3); // 2..4
-      reqs.push({
-        itemType: 'crop',
-        itemId: pickCrop.id,
-        name: pickCrop.name,
-        icon: pickCrop.icon,
-        quantity: cropQty,
-        unitSellPrice: pickCrop.sellPrice,
-        unitXp: pickCrop.xpReward,
-      });
+      const firstCropId = pushCropReq(
+        isVip ? highCropPool : cropPool,
+        undefined,
+        isVip ? 3 : 2,
+        isVip ? 5 : 4
+      ) ?? undefined;
 
       const rollSecond = Math.random();
       if (unlockedFish.length > 0 && rollSecond < 0.28) {
@@ -1394,13 +1534,13 @@ export class GameStore {
           itemId: pickFish.id,
           name: pickFish.name,
           icon: pickFish.icon,
-          quantity: 1,
+          quantity: isVip ? 2 : 1,
           unitSellPrice: pickFish.sellPrice,
           unitXp: pickFish.xpReward,
         });
-      } else if (animalPool.length > 0 && rollSecond < 0.78) {
+      } else if (animalPool.length > 0 && rollSecond < 0.7) {
         const pickAnimal = animalPool[Math.floor(Math.random() * animalPool.length)];
-        const prodQty = 1 + Math.floor(Math.random() * 2); // 1..2
+        const prodQty = isVip ? 2 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 2);
         reqs.push({
           itemType: 'product',
           itemId: pickAnimal.produceName,
@@ -1411,32 +1551,24 @@ export class GameStore {
           unitXp: pickAnimal.xpReward,
         });
       } else if (cropPool.length > 1) {
-        const others = cropPool.filter(c => c.id !== pickCrop.id);
-        const pickCrop2 = others[Math.floor(Math.random() * others.length)];
-        const qty2 = 2 + Math.floor(Math.random() * 2); // 2..3
-        reqs.push({
-          itemType: 'crop',
-          itemId: pickCrop2.id,
-          name: pickCrop2.name,
-          icon: pickCrop2.icon,
-          quantity: qty2,
-          unitSellPrice: pickCrop2.sellPrice,
-          unitXp: pickCrop2.xpReward,
-        });
+        pushCropReq(isVip ? highCropPool : cropPool, firstCropId, isVip ? 3 : 2, isVip ? 4 : 3);
       }
     }
 
-    const baseCoins = reqs.reduce((sum, r) => sum + r.unitSellPrice * r.quantity, 0);
+    // 2. Balanced reward formula: Normal = 1.25–1.35x gold, 1.3x XP, 25% +1 gem.
+    //    VIP (07:00 & 19:00) ALWAYS pays higher: 2.0x gold, 2.0x XP, +2..3 gems, +1 Badge Shard.
+    const baseGold = reqs.reduce((sum, r) => sum + r.unitSellPrice * r.quantity, 0);
     const baseXp = reqs.reduce((sum, r) => sum + r.unitXp * r.quantity, 0);
-    // Balanced rewards: normal orders pay +35%/+45%, VIP orders cap at 800–1,500 Gold, 120–200 XP & always +1 Badge Shard
-    const multiplier = isFactoryOrder ? 1.45 : 1.35;
+    const normalGoldMult = isFactoryOrder ? 1.35 : 1.25 + Math.random() * 0.1;
     const rewardCoins = isVip
-      ? Math.min(1500, Math.max(800, Math.round(baseCoins * 1.35)))
-      : Math.round(baseCoins * multiplier);
+      ? Math.max(30, Math.round(baseGold * 2.0))
+      : Math.max(15, Math.round(baseGold * normalGoldMult));
     const rewardXp = isVip
-      ? Math.min(200, Math.max(120, Math.round(baseXp * 0.4)))
-      : Math.max(isFactoryOrder ? 40 : 25, Math.round(baseXp * multiplier));
-    const rewardGems = isVip ? 3 + (lv >= 8 ? 1 : 0) : isFactoryOrder ? 2 : Math.random() < 0.5 ? 1 : 0;
+      ? Math.max(20, Math.round(baseXp * 2.0))
+      : Math.max(10, Math.round(baseXp * 1.3));
+    const rewardGems = isVip
+      ? Math.random() < 0.5 ? 3 : 2
+      : Math.random() < 0.25 ? 1 : 0;
     const rewardShards = isVip ? 1 : 0;
 
     const npc = this.pickTownNpcForOrder(reqs, isVip, indexHint);

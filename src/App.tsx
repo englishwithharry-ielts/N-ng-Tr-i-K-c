@@ -385,7 +385,13 @@ export default function App() {
             canSpinWheel={canSpinWheelToday}
             onOpenCheckIn={() => setShowCheckIn(true)}
             readyOrdersCount={readyOrdersCount}
-            onOpenOrders={() => setShowOrders(true)}
+            onOpenOrders={() => {
+              const replaced = gameStore.ensureValidDailyOrders();
+              if (replaced > 0) {
+                showToast(`Đã làm mới ${replaced} đơn hàng phù hợp với cấp độ hiện tại!`, 'info');
+              }
+              setShowOrders(true);
+            }}
             claimableCollectionCount={claimableCollectionCount}
             onOpenCollection={() => setShowCollection(true)}
             avatarConfig={state.avatarConfig}
@@ -929,6 +935,10 @@ export default function App() {
           onNavigateTarget={targetTab => {
             setShowMailbox(false);
             if (targetTab === 'orders') {
+              const replaced = gameStore.ensureValidDailyOrders();
+              if (replaced > 0) {
+                showToast(`Đã làm mới ${replaced} đơn hàng phù hợp với cấp độ hiện tại!`, 'info');
+              }
               setShowOrders(true);
             } else if (targetTab === 'events') {
               setShowEvents(true);
