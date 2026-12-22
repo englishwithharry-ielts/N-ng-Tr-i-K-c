@@ -1,4 +1,4 @@
-export const GAME_DATA_VERSION = 'season-2-clean-reset';
+export const GAME_DATA_VERSION = 'season-3-clean-reset';
 export const GAME_DATA_VERSION_KEY = 'GAME_DATA_VERSION';
 
 let hasCheckedVersion = false;
