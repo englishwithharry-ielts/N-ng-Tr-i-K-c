@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { RestaurantProp } from './RestaurantProp';
 import { RestaurantModal } from './RestaurantModal';
+import { MAP_LAYOUT_CONFIG } from '../data/openWorldConfig';
 import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose, ActiveMiniEvent, FarmDecorationsState, FenceStyle, HouseRoofStyle, WeatherState, SurpriseVisitorState } from '../types/game';
 import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, normalizeSoilTier, getSoilTierLevel, getNextSoilTier, getSoilTierByLevel, CARE_ALL_COOLDOWN_SEC, getPondThemeConfig, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN } from '../data/gameConfig';
 import { getCropSprite, getSoilSprite } from '../utils/sprites';
