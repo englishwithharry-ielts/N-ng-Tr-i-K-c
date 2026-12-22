@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { RestaurantProp } from './RestaurantProp';
+import { RestaurantModal } from './RestaurantModal';
 import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose, ActiveMiniEvent, FarmDecorationsState, FenceStyle, HouseRoofStyle, WeatherState, SurpriseVisitorState } from '../types/game';
 import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, normalizeSoilTier, getSoilTierLevel, getNextSoilTier, getSoilTierByLevel, CARE_ALL_COOLDOWN_SEC, getPondThemeConfig, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN } from '../data/gameConfig';
 import { getCropSprite, getSoilSprite } from '../utils/sprites';
@@ -1703,7 +1705,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const [mapLayout, setMapLayout] = useState<MapLayoutConfig>(DEFAULT_MAP_LAYOUT);
   const mapLayoutRef = React.useRef<MapLayoutConfig>(DEFAULT_MAP_LAYOUT);
   mapLayoutRef.current = mapLayout;
-
+const [showRestaurant, setShowRestaurant] = useState(false);
+const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
   // Admin editor UI state (strictly inert when !isSheetAdmin || isVisiting)
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
   const [editorMode, setEditorMode] = useState<AdminEditorMode>('select');
@@ -4829,6 +4832,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                   ))}
                 </g>
               )}
+             
               {isEditorInteractive && (
                 <ellipse
                   cx={pondLocalX}
@@ -4844,7 +4848,30 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               )}
             </g>
           )}
-
+{!isVisiting && (
+  <g>
+    <RestaurantProp
+      centerX={MAP_LAYOUT_CONFIG.restaurant.x}
+      centerY={MAP_LAYOUT_CONFIG.restaurant.y}
+      level={1}
+      pendingCoins={restaurantPendingCoins}
+      onOpenRestaurant={
+        isEditorInteractive
+          ? () => {}
+          : () => {
+              moveFarmerTo(
+                MAP_LAYOUT_CONFIG.restaurant.x - 10,
+                MAP_LAYOUT_CONFIG.restaurant.y + 70,
+                'wave',
+                '🍽️',
+                () => setShowRestaurant(true),
+                320
+              );
+            }
+      }
+    />
+  </g>
+)}
           {/* Expanded Isometric Livestock Pen squarely inside the open East pasture clearing */}
           {!hiddenSet.has('livestockPen') && (
             <g
@@ -6264,6 +6291,18 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           onLogout={onLogout}
         />
       )}
+      {showRestaurant && (
+  <RestaurantModal
+    playerCoins={playerCoins}
+    pendingCoins={restaurantPendingCoins}
+    onCollectCoins={() => {
+      onShowToast?.(`Đã thu ${restaurantPendingCoins.toLocaleString('vi-VN')} xu từ Nhà Hàng!`, 'success');
+      setRestaurantPendingCoins(0);
+    }}
+    onShowToast={(msg, type) => onShowToast?.(msg, type)}
+    onClose={() => setShowRestaurant(false)}
+  />
+)}
     </div>
   );
 };
