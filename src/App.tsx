@@ -9,7 +9,7 @@ import { ActiveTab, SoilPlot } from './types/game';
 import { CROPS_CONFIG, COLLECTION_MILESTONES } from './data/gameConfig';
 import { soundService } from './services/sound';
 import { ambientMusic } from './services/ambientMusic';
-import { getUrlStudentParams, loadFromGoogleSheets } from './services/cloudSync';
+import { getUrlStudentParams, loadFromGoogleSheets, clearAdminCheckCache } from './services/cloudSync';
 import { StudentLoginModal } from './components/StudentLoginModal';
 import { NavbarHUD } from './components/NavbarHUD';
 import { BottomNav } from './components/BottomNav';
@@ -416,6 +416,16 @@ export default function App() {
               setActiveTab('farm');
               showToast(`Đang ghé thăm nông trại của ${immediate.name}!`, 'info');
               void gameStore.loadFriendFarmFromCloud(immediate.uid);
+            }}
+            userId={state.profile.uid}
+            onLogout={() => {
+              clearAdminCheckCache();
+              if (state.profile.uid && state.profile.uid !== 'guest_local') {
+                void gameStore.flushCloudSave(true);
+              }
+              setVisitingFriendUid(null);
+              setNeedsLogin(true);
+              showToast('Đã đăng xuất và xóa cache phiên đăng nhập.', 'info');
             }}
             onShowToast={showToast}
           />

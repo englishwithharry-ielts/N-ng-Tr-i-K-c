@@ -550,3 +550,315 @@ export async function updateMailStatusInCloud(
     return false;
   }
 }
+
+export interface MapLayoutEntry {
+  x: number;
+  y: number;
+  scale: number;
+  scaleX?: number;
+  scaleY?: number;
+  zIndex?: number;
+}
+
+export interface MapItemOverride {
+  x?: number;
+  y?: number;
+  scaleX?: number;
+  scaleY?: number;
+  zIndex?: number;
+}
+
+export interface CustomMapItem {
+  id: string;
+  spriteKey: string;
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  zIndex: number;
+  label?: string;
+  width?: number;
+}
+
+export interface MapLayoutConfig {
+  fishPond: MapLayoutEntry;
+  petHouse: MapLayoutEntry;
+  farmGrid: MapLayoutEntry;
+  livestockPen: MapLayoutEntry;
+  processingMill: MapLayoutEntry;
+  showFence: boolean;
+  overrides: Record<string, MapItemOverride>;
+  customItems: CustomMapItem[];
+  hiddenIds: string[];
+}
+
+export const MAP_LAYOUT_DRAFT_KEY = 'ntku_map_layout_draft_v1';
+export const ADMIN_CHECK_CACHE_KEY = 'ntku_sheet_admin_check_v1';
+
+/** Default world coordinates (2400×1600) matching openWorldConfig.ts + CozyFarmView.tsx */
+export const DEFAULT_MAP_LAYOUT: MapLayoutConfig = {
+  fishPond: { x: 550, y: 932, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20 },
+  petHouse: { x: 1246, y: 908, scale: 1, scaleX: 1, scaleY: 1, zIndex: 22 },
+  farmGrid: { x: 1110, y: 695, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25 },
+  livestockPen: { x: 2000, y: 820, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20 },
+  processingMill: { x: 2140, y: 585, scale: 1, scaleX: 1, scaleY: 1, zIndex: 18 },
+  showFence: true,
+  overrides: {},
+  customItems: [],
+  hiddenIds: [],
+};
+
+export function cloneMapLayout(layout: MapLayoutConfig): MapLayoutConfig {
+  const overridesCopy: Record<string, MapItemOverride> = {};
+  for (const [k, v] of Object.entries(layout.overrides ?? {})) {
+    overridesCopy[k] = { ...v };
+  }
+  return {
+    fishPond: { ...layout.fishPond },
+    petHouse: { ...layout.petHouse },
+    farmGrid: { ...layout.farmGrid },
+    livestockPen: { ...layout.livestockPen },
+    processingMill: { ...layout.processingMill },
+    showFence: layout.showFence,
+    overrides: overridesCopy,
+    customItems: (layout.customItems ?? []).map(item => ({ ...item })),
+    hiddenIds: [...(layout.hiddenIds ?? [])],
+  };
+}
+
+function clampNum(val: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof val === 'number' ? val : typeof val === 'string' ? Number(val) : NaN;
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n * 100) / 100));
+}
+
+function sanitizeEntry(raw: unknown, fallback: MapLayoutEntry): MapLayoutEntry {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+  if (!obj) return { ...fallback };
+  const scale = clampNum(obj.scale, fallback.scale, 0.25, 2.5);
+  return {
+    x: Math.round(clampNum(obj.x, fallback.x, 0, 2400)),
+    y: Math.round(clampNum(obj.y, fallback.y, 0, 1600)),
+    scale,
+    scaleX: obj.scaleX !== undefined ? clampNum(obj.scaleX, scale, 0.2, 3.0) : undefined,
+    scaleY: obj.scaleY !== undefined ? clampNum(obj.scaleY, scale, 0.2, 3.0) : undefined,
+    zIndex: obj.zIndex !== undefined ? Math.round(clampNum(obj.zIndex, fallback.zIndex ?? 20, -20, 200)) : fallback.zIndex,
+  };
+}
+
+function sanitizeOverride(raw: unknown): MapItemOverride | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const out: MapItemOverride = {};
+  if (obj.x !== undefined) out.x = Math.round(clampNum(obj.x, 0, 0, 2400));
+  if (obj.y !== undefined) out.y = Math.round(clampNum(obj.y, 0, 0, 1600));
+  if (obj.scaleX !== undefined) out.scaleX = clampNum(obj.scaleX, 1, 0.2, 3.0);
+  if (obj.scaleY !== undefined) out.scaleY = clampNum(obj.scaleY, 1, 0.2, 3.0);
+  if (obj.zIndex !== undefined) out.zIndex = Math.round(clampNum(obj.zIndex, 10, -20, 200));
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function sanitizeCustomItem(raw: unknown): CustomMapItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 64) : '';
+  const spriteKey = typeof obj.spriteKey === 'string' ? obj.spriteKey.trim().slice(0, 48) : '';
+  if (!id || !spriteKey) return null;
+  const item: CustomMapItem = {
+    id,
+    spriteKey,
+    x: Math.round(clampNum(obj.x, 1200, 0, 2400)),
+    y: Math.round(clampNum(obj.y, 800, 0, 1600)),
+    scaleX: clampNum(obj.scaleX, 1, 0.2, 3.0),
+    scaleY: clampNum(obj.scaleY, 1, 0.2, 3.0),
+    zIndex: Math.round(clampNum(obj.zIndex, 30, -20, 200)),
+  };
+  if (typeof obj.label === 'string' && obj.label.trim()) {
+    item.label = obj.label.trim().slice(0, 48);
+  }
+  if (obj.width !== undefined) {
+    item.width = Math.round(clampNum(obj.width, 96, 24, 360));
+  }
+  return item;
+}
+
+export function sanitizeMapLayout(raw: unknown): MapLayoutConfig {
+  let obj: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return cloneMapLayout(DEFAULT_MAP_LAYOUT);
+    }
+  }
+  const rec = obj && typeof obj === 'object' ? (obj as Record<string, unknown>) : {};
+
+  const overrides: Record<string, MapItemOverride> = {};
+  if (rec.overrides && typeof rec.overrides === 'object' && !Array.isArray(rec.overrides)) {
+    const entries = Object.entries(rec.overrides as Record<string, unknown>).slice(0, 250);
+    for (const [k, v] of entries) {
+      const cleanKey = k.trim().slice(0, 64);
+      if (!cleanKey) continue;
+      const cleaned = sanitizeOverride(v);
+      if (cleaned) overrides[cleanKey] = cleaned;
+    }
+  }
+
+  const customItems: CustomMapItem[] = [];
+  if (Array.isArray(rec.customItems)) {
+    const seen = new Set<string>();
+    for (const rawItem of rec.customItems.slice(0, 200)) {
+      const item = sanitizeCustomItem(rawItem);
+      if (item && !seen.has(item.id)) {
+        seen.add(item.id);
+        customItems.push(item);
+      }
+    }
+  }
+
+  const hiddenIds: string[] = [];
+  if (Array.isArray(rec.hiddenIds)) {
+    const seen = new Set<string>();
+    for (const rawId of rec.hiddenIds.slice(0, 300)) {
+      if (typeof rawId === 'string') {
+        const cleanId = rawId.trim().slice(0, 64);
+        if (cleanId && !seen.has(cleanId)) {
+          seen.add(cleanId);
+          hiddenIds.push(cleanId);
+        }
+      }
+    }
+  }
+
+  return {
+    fishPond: sanitizeEntry(rec.fishPond, DEFAULT_MAP_LAYOUT.fishPond),
+    petHouse: sanitizeEntry(rec.petHouse, DEFAULT_MAP_LAYOUT.petHouse),
+    farmGrid: sanitizeEntry(rec.farmGrid, DEFAULT_MAP_LAYOUT.farmGrid),
+    livestockPen: sanitizeEntry(rec.livestockPen, DEFAULT_MAP_LAYOUT.livestockPen),
+    processingMill: sanitizeEntry(rec.processingMill, DEFAULT_MAP_LAYOUT.processingMill),
+    showFence: typeof rec.showFence === 'boolean' ? rec.showFence : DEFAULT_MAP_LAYOUT.showFence,
+    overrides,
+    customItems,
+    hiddenIds,
+  };
+}
+
+export function readCachedAdminCheck(userId: string): boolean | null {
+  const cleanId = userId.trim().toLowerCase();
+  if (!cleanId || cleanId === 'guest_local') return false;
+  try {
+    const raw = sessionStorage.getItem(ADMIN_CHECK_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { userId?: string; isAdmin?: unknown };
+    if (typeof parsed?.userId === 'string' && parsed.userId.trim().toLowerCase() === cleanId) {
+      return parsed.isAdmin === true;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedAdminCheck(userId: string, isAdmin: boolean): void {
+  const cleanId = userId.trim().toLowerCase();
+  if (!cleanId || cleanId === 'guest_local') return;
+  try {
+    sessionStorage.setItem(
+      ADMIN_CHECK_CACHE_KEY,
+      JSON.stringify({ userId: cleanId, isAdmin: isAdmin === true, checkedAt: Date.now() })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAdminCheckCache(): void {
+  try {
+    sessionStorage.removeItem(ADMIN_CHECK_CACHE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Strictly checks admin permission from the Google Sheet `checkAdmin` endpoint.
+ * Always fails closed (returns `false`) for guests, empty IDs, errors, or non-true flags.
+ */
+export async function checkAdminFromSheet(userId: string): Promise<boolean> {
+  const cleanId = userId.trim().toLowerCase();
+  if (!cleanId || cleanId === 'guest_local') return false;
+  try {
+    const url = `${API_URL}?action=checkAdmin&userId=${encodeURIComponent(cleanId)}`;
+    const res = await fetch(url, { method: 'GET' });
+    if (!res.ok) return false;
+    const data = await res.json();
+    const isAdmin = Boolean(data && typeof data === 'object' && data.isAdmin === true);
+    writeCachedAdminCheck(cleanId, isAdmin);
+    return isAdmin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads shared map calibration layout from Google Sheet `getMapLayout` endpoint.
+ * Returns null if not saved yet or unreachable so callers fall back to defaults.
+ */
+export async function getMapLayoutFromSheet(): Promise<MapLayoutConfig | null> {
+  try {
+    const url = `${API_URL}?action=getMapLayout`;
+    const res = await fetch(url, { method: 'GET' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || typeof data !== 'object') return null;
+    const rec = data as Record<string, unknown>;
+    const candidate = rec.layout ?? rec.mapLayout ?? rec.data ?? (rec.fishPond ? rec : null);
+    if (!candidate) return null;
+    return sanitizeMapLayout(candidate);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persists calibrated map layout to Google Sheet `saveMapLayout` endpoint.
+ */
+export async function saveMapLayoutToSheet(
+  userId: string,
+  layout: MapLayoutConfig
+): Promise<{ ok: boolean; error?: string }> {
+  const cleanId = userId.trim().toLowerCase();
+  if (!cleanId || cleanId === 'guest_local') {
+    return { ok: false, error: 'Tài khoản không hợp lệ để lưu lên Sheet.' };
+  }
+  const safeLayout = sanitizeMapLayout(layout);
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'saveMapLayout',
+        userId: cleanId,
+        layout: safeLayout,
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, error: `Lỗi kết nối (${res.status}).` };
+    }
+    try {
+      const data = await res.json();
+      if (data && typeof data === 'object' && 'ok' in data && !data.ok) {
+        return {
+          ok: false,
+          error: typeof data.error === 'string' ? data.error : 'Sheet từ chối lưu cấu hình.',
+        };
+      }
+    } catch {
+      // Apps Script may return plain text on success
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Không thể kết nối Google Sheet.' };
+  }
+}
+

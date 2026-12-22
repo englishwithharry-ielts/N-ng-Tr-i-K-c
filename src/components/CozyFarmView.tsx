@@ -14,8 +14,28 @@ import { GuardDogHouse } from './GuardDogHouse';
 import { ProcessingMill } from './ProcessingMill';
 import { OrderBoardProp } from './OrderBoardProp';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
-import { OpenWorldScenery, MapSprite, getMapSprite } from './OpenWorldScenery';
+import {
+  OpenWorldScenery,
+  MapSprite,
+  getMapSprite,
+  MAP_SPRITE_CATALOG,
+  SCENERY_DEFAULT_ITEMS,
+  EditableDefaultItemMeta,
+  MapSpriteKey,
+} from './OpenWorldScenery';
 import { OpenWorldHud } from './OpenWorldHud';
+import { AdminMapCalibrator, AdminEditorMode } from './AdminMapCalibrator';
+import {
+  MapLayoutConfig,
+  CustomMapItem,
+  DEFAULT_MAP_LAYOUT,
+  MAP_LAYOUT_DRAFT_KEY,
+  cloneMapLayout,
+  checkAdminFromSheet,
+  getMapLayoutFromSheet,
+  readCachedAdminCheck,
+  sanitizeMapLayout,
+} from '../services/cloudSync';
 import {
   WORLD_W,
   WORLD_H,
@@ -216,6 +236,8 @@ interface CozyFarmViewProps {
   onUpdateDecoration?: (patch: Partial<FarmDecorationsState>) => void;
   onClaimSurpriseVisitor?: () => void;
   onVisitFriendById?: (friendUid: string) => void;
+  userId?: string | null;
+  onLogout?: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -1672,9 +1694,435 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   onUpdateDecoration,
   onClaimSurpriseVisitor,
   onVisitFriendById,
+  userId,
+  onLogout,
   onShowToast,
 }) => {
   const isVisiting = Boolean(visitingFriend);
+  const [isSheetAdmin, setIsSheetAdmin] = useState<boolean>(false);
+  const [mapLayout, setMapLayout] = useState<MapLayoutConfig>(DEFAULT_MAP_LAYOUT);
+  const mapLayoutRef = React.useRef<MapLayoutConfig>(DEFAULT_MAP_LAYOUT);
+  mapLayoutRef.current = mapLayout;
+
+  // Admin editor UI state (strictly inert when !isSheetAdmin || isVisiting)
+  const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
+  const [editorMode, setEditorMode] = useState<AdminEditorMode>('select');
+  const [selectedMapId, setSelectedMapId] = useState<string | null>('fishPond');
+  const [addSpriteKey, setAddSpriteKey] = useState<MapSpriteKey>('pineTree');
+  const [historyPast, setHistoryPast] = useState<MapLayoutConfig[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<MapLayoutConfig[]>([]);
+
+  const itemDragRef = React.useRef<{
+    pointerId: number;
+    id: string;
+    startClientX: number;
+    startClientY: number;
+    startWorldX: number;
+    startWorldY: number;
+    defaultX: number;
+    defaultY: number;
+    beforeSnapshot: MapLayoutConfig;
+    moved: boolean;
+  } | null>(null);
+
+  const isEditorInteractive = isSheetAdmin && !isVisiting && isEditorOpen;
+
+  const commitMapLayout = React.useCallback((next: MapLayoutConfig, recordHistory = true) => {
+    const clean = sanitizeMapLayout(next);
+    if (recordHistory) {
+      const prevSnap = cloneMapLayout(mapLayoutRef.current);
+      setHistoryPast(past => [...past.slice(-39), prevSnap]);
+      setHistoryFuture([]);
+    }
+    mapLayoutRef.current = clean;
+    setMapLayout(clean);
+  }, []);
+
+  const handleUndoLayout = React.useCallback(() => {
+    setHistoryPast(past => {
+      if (past.length === 0) return past;
+      const previous = past[past.length - 1];
+      const curSnap = cloneMapLayout(mapLayoutRef.current);
+      setHistoryFuture(fut => [...fut.slice(-39), curSnap]);
+      mapLayoutRef.current = previous;
+      setMapLayout(previous);
+      return past.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedoLayout = React.useCallback(() => {
+    setHistoryFuture(fut => {
+      if (fut.length === 0) return fut;
+      const next = fut[fut.length - 1];
+      const curSnap = cloneMapLayout(mapLayoutRef.current);
+      setHistoryPast(past => [...past.slice(-39), curSnap]);
+      mapLayoutRef.current = next;
+      setMapLayout(next);
+      return fut.slice(0, -1);
+    });
+  }, []);
+
+  const handleToggleHiddenItem = React.useCallback((id: string) => {
+    const next = cloneMapLayout(mapLayoutRef.current);
+    const set = new Set(next.hiddenIds);
+    if (set.has(id)) {
+      set.delete(id);
+    } else {
+      set.add(id);
+    }
+    next.hiddenIds = Array.from(set);
+    commitMapLayout(next, true);
+  }, [commitMapLayout]);
+
+  const handleDeleteCustomItem = React.useCallback((id: string) => {
+    const next = cloneMapLayout(mapLayoutRef.current);
+    next.customItems = next.customItems.filter(c => c.id !== id);
+    next.hiddenIds = next.hiddenIds.filter(h => h !== id);
+    commitMapLayout(next, true);
+    setSelectedMapId(prev => (prev === id ? null : prev));
+  }, [commitMapLayout]);
+
+  const handleResetSingleOverride = React.useCallback((id: string) => {
+    const next = cloneMapLayout(mapLayoutRef.current);
+    delete next.overrides[id];
+    commitMapLayout(next, true);
+  }, [commitMapLayout]);
+
+  const farmDefaultItems = React.useMemo<EditableDefaultItemMeta[]>(() => [
+    { id: 'orderBoard', label: 'Bảng đơn hàng', icon: '📋', category: 'Quảng trường', x: WORLD_LANDMARKS.orderBoard.x, y: WORLD_LANDMARKS.orderBoard.y, scaleX: 1, scaleY: 1, zIndex: 18, group: 'farm' },
+    { id: 'barn', label: 'Nhà chính / Nhà kho', icon: '🏠', category: 'Công trình', x: FARM_OX + 188, y: FARM_OY + 164, scaleX: 1, scaleY: 1, zIndex: 20, group: 'farm' },
+    { id: 'tree_nw_0', label: 'Cây tròn NW 1', icon: '🌳', category: 'Rừng & Cây', x: FARM_OX - 85, y: FARM_OY - 55, scaleX: 0.92, scaleY: 0.92, zIndex: 18, group: 'farm' },
+    { id: 'tree_nw_1', label: 'Cây tròn NW 2', icon: '🌳', category: 'Rừng & Cây', x: FARM_OX - 5, y: FARM_OY - 85, scaleX: 0.84, scaleY: 0.84, zIndex: 18, group: 'farm' },
+    { id: 'tree_pond_0', label: 'Cây tròn bờ Ao 1', icon: '🌳', category: 'Rừng & Cây', x: FARM_OX - 510, y: FARM_OY + 380, scaleX: 0.94, scaleY: 0.94, zIndex: 18, group: 'farm' },
+    { id: 'tree_pond_1', label: 'Cây tròn bờ Ao 2', icon: '🌳', category: 'Rừng & Cây', x: FARM_OX - 445, y: FARM_OY + 455, scaleX: 0.88, scaleY: 0.88, zIndex: 18, group: 'farm' },
+    { id: 'tree_pond_2', label: 'Cây tròn bờ Ao 3', icon: '🌳', category: 'Rừng & Cây', x: FARM_OX - 435, y: FARM_OY + 255, scaleX: 0.9, scaleY: 0.9, zIndex: 18, group: 'farm' },
+    { id: 'tree_se_0', label: 'Cây tròn SE 1', icon: '🌳', category: 'Rừng & Cây', x: FARM_OX + 1100, y: FARM_OY + 535, scaleX: 0.86, scaleY: 0.86, zIndex: 26, group: 'farm' },
+    { id: 'tree_se_1', label: 'Cây tròn SE 2', icon: '🌳', category: 'Rừng & Cây', x: FARM_OX + 1175, y: FARM_OY + 565, scaleX: 0.78, scaleY: 0.78, zIndex: 26, group: 'farm' },
+    { id: 'well_0', label: 'Giếng nước', icon: '🪣', category: 'Trang trí', x: FARM_OX + 45, y: FARM_OY + 255, scaleX: 1, scaleY: 1, zIndex: 20, group: 'farm' },
+    { id: 'scarecrow_0', label: 'Bù nhìn', icon: '🧑‍🌾', category: 'Trang trí', x: FARM_OX + 440, y: FARM_OY + 96, scaleX: 1, scaleY: 1, zIndex: 20, group: 'farm' },
+    { id: 'wheelbarrow_0', label: 'Xe rơm', icon: '🧺', category: 'Trang trí', x: FARM_OX + 1125, y: FARM_OY + 215, scaleX: 1, scaleY: 1, zIndex: 20, group: 'farm' },
+    { id: 'bench_0', label: 'Ghế gỗ vườn 1', icon: '🪑', category: 'Trang trí', x: FARM_OX + 140, y: FARM_OY + 565, scaleX: 1, scaleY: 1, zIndex: 22, group: 'farm' },
+    { id: 'bench_1', label: 'Ghế gỗ vườn 2', icon: '🪑', category: 'Trang trí', x: FARM_OX + 575, y: FARM_OY + 435, scaleX: 1, scaleY: 1, zIndex: 22, group: 'farm' },
+    { id: 'gardenLantern_0', label: 'Đèn lồng vườn 1', icon: '🏮', category: 'Trang trí', x: FARM_OX + 696, y: FARM_OY + 294, scaleX: 1, scaleY: 1, zIndex: 22, group: 'farm' },
+    { id: 'gardenLantern_1', label: 'Đèn lồng vườn 2', icon: '🏮', category: 'Trang trí', x: FARM_OX + 494, y: FARM_OY + 412, scaleX: 1, scaleY: 1, zIndex: 22, group: 'farm' },
+    { id: 'gardenLantern_2', label: 'Đèn lồng vườn 3', icon: '🏮', category: 'Trang trí', x: FARM_OX + 1252, y: FARM_OY + 422, scaleX: 1, scaleY: 1, zIndex: 22, group: 'farm' },
+    { id: 'gardenLantern_3', label: 'Đèn lồng vườn 4', icon: '🏮', category: 'Trang trí', x: FARM_OX + 1388, y: FARM_OY + 422, scaleX: 1, scaleY: 1, zIndex: 22, group: 'farm' },
+    { id: 'grass_0', label: 'Bụi cỏ 1', icon: '🌿', category: 'Trang trí', x: FARM_OX + 72, y: FARM_OY + 268, scaleX: 0.95, scaleY: 0.95, zIndex: 14, group: 'farm' },
+    { id: 'grass_1', label: 'Bụi cỏ 2', icon: '🌿', category: 'Trang trí', x: FARM_OX + 598, y: FARM_OY + 412, scaleX: 0.9, scaleY: 0.9, zIndex: 14, group: 'farm' },
+    { id: 'grass_2', label: 'Bụi cỏ 3', icon: '🌿', category: 'Trang trí', x: FARM_OX - 60, y: FARM_OY + 588, scaleX: 0.95, scaleY: 0.95, zIndex: 14, group: 'farm' },
+    { id: 'grass_3', label: 'Bụi cỏ 4', icon: '🌿', category: 'Trang trí', x: FARM_OX + 1152, y: FARM_OY + 232, scaleX: 0.92, scaleY: 0.92, zIndex: 14, group: 'farm' },
+    { id: 'flower_0', label: 'Bụi hoa 1', icon: '🌼', category: 'Trang trí', x: FARM_OX + 22, y: FARM_OY + 272, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
+    { id: 'flower_1', label: 'Bụi hoa 2', icon: '🌸', category: 'Trang trí', x: FARM_OX + 412, y: FARM_OY + 108, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
+    { id: 'flower_2', label: 'Bụi hoa 3', icon: '🌸', category: 'Trang trí', x: FARM_OX - 415, y: FARM_OY + 420, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
+    { id: 'flower_3', label: 'Bụi hoa 4', icon: '🌼', category: 'Trang trí', x: FARM_OX - 395, y: FARM_OY + 510, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
+    { id: 'flower_4', label: 'Bụi hoa 5', icon: '💐', category: 'Trang trí', x: FARM_OX + 65, y: FARM_OY + 555, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
+    { id: 'flower_5', label: 'Bụi hoa 6', icon: '🌼', category: 'Trang trí', x: FARM_OX + 1412, y: FARM_OY + 410, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
+  ], []);
+
+  const allDefaultItems = React.useMemo<EditableDefaultItemMeta[]>(
+    () => [...SCENERY_DEFAULT_ITEMS, ...farmDefaultItems],
+    [farmDefaultItems]
+  );
+
+  // Keyboard Undo / Redo for Admin editor
+  useEffect(() => {
+    if (!isEditorInteractive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedoLayout();
+        else handleUndoLayout();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedoLayout();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isEditorInteractive, handleUndoLayout, handleRedoLayout]);
+
+  const isCoreKey = (id: string): id is 'fishPond' | 'petHouse' | 'farmGrid' | 'livestockPen' | 'processingMill' =>
+    id === 'fishPond' || id === 'petHouse' || id === 'farmGrid' || id === 'livestockPen' || id === 'processingMill';
+
+  const handleEditorItemPointerDown = React.useCallback(
+    (id: string, defaultX: number, defaultY: number, e: React.PointerEvent<SVGGElement>) => {
+      if (!isEditorInteractive) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      // In delete mode: remove custom item immediately or soft-hide default/core item
+      if (editorMode === 'delete') {
+        e.preventDefault();
+        const isCustom = mapLayoutRef.current.customItems.some(c => c.id === id);
+        if (isCustom) {
+          handleDeleteCustomItem(id);
+          onShowToast(`Đã xóa item ${id}.`, 'info');
+        } else {
+          handleToggleHiddenItem(id);
+          onShowToast(`Đã ẩn ${id} (có thể khôi phục ở tab Layer hoặc Undo).`, 'info');
+        }
+        return;
+      }
+
+      if (editorMode !== 'select') return;
+      e.preventDefault();
+      setSelectedMapId(id);
+
+      const cur = mapLayoutRef.current;
+      let startWorldX = defaultX;
+      let startWorldY = defaultY;
+      if (isCoreKey(id)) {
+        startWorldX = cur[id].x;
+        startWorldY = cur[id].y;
+      } else {
+        const custom = cur.customItems.find(c => c.id === id);
+        if (custom) {
+          startWorldX = custom.x;
+          startWorldY = custom.y;
+        } else {
+          const ov = cur.overrides[id];
+          startWorldX = ov?.x ?? defaultX;
+          startWorldY = ov?.y ?? defaultY;
+        }
+      }
+
+      itemDragRef.current = {
+        pointerId: e.pointerId,
+        id,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startWorldX,
+        startWorldY,
+        defaultX,
+        defaultY,
+        beforeSnapshot: cloneMapLayout(cur),
+        moved: false,
+      };
+      // Prevent viewport pan from claiming this drag
+      panStartRef.current = null;
+      suppressClickRef.current = true;
+    },
+    [isEditorInteractive, editorMode, handleDeleteCustomItem, handleToggleHiddenItem, onShowToast]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const cleanId = (userId ?? '').trim().toLowerCase();
+    const isGuestId = !cleanId || cleanId === 'guest_local';
+
+    const cachedAdmin = isGuestId ? false : readCachedAdminCheck(cleanId);
+    if (cachedAdmin === true) {
+      setIsSheetAdmin(true);
+    } else {
+      setIsSheetAdmin(false);
+    }
+
+    const loadDraftIfAdmin = (verifiedAdmin: boolean) => {
+      if (!verifiedAdmin) return false;
+      try {
+        const rawDraft = localStorage.getItem(MAP_LAYOUT_DRAFT_KEY);
+        if (rawDraft) {
+          const parsed = sanitizeMapLayout(rawDraft);
+          mapLayoutRef.current = parsed;
+          setMapLayout(parsed);
+          return true;
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return false;
+    };
+
+    const hydrateLayout = async () => {
+      const sheetLayout = await getMapLayoutFromSheet();
+      if (cancelled) return;
+      if (sheetLayout) {
+        mapLayoutRef.current = sheetLayout;
+        setMapLayout(sheetLayout);
+      }
+
+      if (isGuestId) {
+        setIsSheetAdmin(false);
+        return;
+      }
+
+      const verified = await checkAdminFromSheet(cleanId);
+      if (cancelled) return;
+      setIsSheetAdmin(verified);
+      if (verified) {
+        loadDraftIfAdmin(true);
+      }
+    };
+
+    void hydrateLayout();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const hiddenSet = React.useMemo(() => new Set(mapLayout.hiddenIds), [mapLayout.hiddenIds]);
+
+  const gridCenter = iso(2, 1.5);
+  const gridShiftX = mapLayout.farmGrid.x - DEFAULT_MAP_LAYOUT.farmGrid.x;
+  const gridShiftY = mapLayout.farmGrid.y - DEFAULT_MAP_LAYOUT.farmGrid.y;
+  const gridScaleX = mapLayout.farmGrid.scaleX ?? mapLayout.farmGrid.scale;
+  const gridScaleY = mapLayout.farmGrid.scaleY ?? mapLayout.farmGrid.scale;
+  const farmGridTransform = `translate(${gridCenter.x + gridShiftX}, ${gridCenter.y + gridShiftY}) scale(${gridScaleX}, ${gridScaleY}) translate(${-gridCenter.x}, ${-gridCenter.y})`;
+
+  const millPos = mapLayout.processingMill;
+  const millScaleX = millPos.scaleX ?? millPos.scale;
+  const millScaleY = millPos.scaleY ?? millPos.scale;
+  const millTransform = `translate(${millPos.x}, ${millPos.y}) scale(${millScaleX}, ${millScaleY}) translate(${-millPos.x}, ${-millPos.y})`;
+
+  const petLocalX = mapLayout.petHouse.x - FARM_OX;
+  const petLocalY = mapLayout.petHouse.y - FARM_OY;
+  const petScaleX = mapLayout.petHouse.scaleX ?? mapLayout.petHouse.scale;
+  const petScaleY = mapLayout.petHouse.scaleY ?? mapLayout.petHouse.scale;
+  const petTransform = `translate(${petLocalX}, ${petLocalY}) scale(${petScaleX}, ${petScaleY}) translate(${-petLocalX}, ${-petLocalY})`;
+
+  const pondLocalX = mapLayout.fishPond.x - FARM_OX;
+  const pondLocalY = mapLayout.fishPond.y - FARM_OY;
+  const pondScaleX = mapLayout.fishPond.scaleX ?? mapLayout.fishPond.scale;
+  const pondScaleY = mapLayout.fishPond.scaleY ?? mapLayout.fishPond.scale;
+  const pondTransform = `translate(${pondLocalX}, ${pondLocalY}) scale(${pondScaleX}, ${pondScaleY}) translate(${-pondLocalX}, ${-pondLocalY})`;
+  const pondFireflyDx = pondLocalX - (DEFAULT_MAP_LAYOUT.fishPond.x - FARM_OX);
+  const pondFireflyDy = pondLocalY - (DEFAULT_MAP_LAYOUT.fishPond.y - FARM_OY);
+
+  const penLocalX = mapLayout.livestockPen.x - FARM_OX;
+  const penLocalY = mapLayout.livestockPen.y - FARM_OY;
+  const penScaleX = mapLayout.livestockPen.scaleX ?? mapLayout.livestockPen.scale;
+  const penScaleY = mapLayout.livestockPen.scaleY ?? mapLayout.livestockPen.scale;
+  const penTransform = `translate(${penLocalX}, ${penLocalY}) scale(${penScaleX}, ${penScaleY}) translate(${-penLocalX}, ${-penLocalY})`;
+
+  const renderFarmEditable = (
+    id: string,
+    label: string,
+    defLocalX: number,
+    defLocalY: number,
+    defScaleX: number,
+    defScaleY: number,
+    renderInner: () => React.ReactNode,
+    highlightR = 34,
+    highlightY = -20
+  ) => {
+    if (hiddenSet.has(id)) return null;
+    const ov = mapLayout.overrides[id];
+    const worldDefX = FARM_OX + defLocalX;
+    const worldDefY = FARM_OY + defLocalY;
+    const lx = ov?.x !== undefined ? ov.x - FARM_OX : defLocalX;
+    const ly = ov?.y !== undefined ? ov.y - FARM_OY : defLocalY;
+    const sx = ov?.scaleX ?? defScaleX;
+    const sy = ov?.scaleY ?? defScaleY;
+    const isSel = isEditorInteractive && selectedMapId === id;
+
+    return (
+      <g
+        key={id}
+        data-map-item-id={id}
+        transform={`translate(${lx}, ${ly}) scale(${sx}, ${sy})`}
+        className={isEditorInteractive ? 'cursor-move' : undefined}
+        onPointerDown={
+          isEditorInteractive
+            ? (e) => {
+                e.stopPropagation();
+                handleEditorItemPointerDown(id, worldDefX, worldDefY, e);
+              }
+            : undefined
+        }
+        onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+      >
+        <g pointerEvents={isEditorInteractive ? 'auto' : undefined}>{renderInner()}</g>
+        {isEditorInteractive && (
+          <g pointerEvents="none">
+            <circle
+              cx="0"
+              cy={highlightY}
+              r={highlightR}
+              fill={isSel ? 'rgba(251,191,36,0.16)' : 'rgba(255,255,255,0.001)'}
+              stroke={isSel ? '#f59e0b' : 'rgba(245,158,11,0.45)'}
+              strokeWidth={isSel ? 3 : 1.4}
+              strokeDasharray={isSel ? '7 4' : '4 4'}
+            />
+            {isSel && (
+              <g transform={`translate(0, ${highlightY - highlightR - 10})`}>
+                <rect x="-58" y="-11" width="116" height="20" rx="8" fill="#78350f" stroke="#fde68a" strokeWidth="1.6" />
+                <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fef3c7">
+                  {label} ({Math.round(lx + FARM_OX)},{Math.round(ly + FARM_OY)})
+                </text>
+              </g>
+            )}
+          </g>
+        )}
+      </g>
+    );
+  };
+
+  const renderCustomItemsBucket = (minZ: number, maxZ: number) => {
+    const filtered = mapLayout.customItems
+      .filter(item => !hiddenSet.has(item.id) && item.zIndex >= minZ && item.zIndex < maxZ)
+      .sort((a, b) => a.zIndex - b.zIndex);
+    if (filtered.length === 0) return null;
+    return (
+      <g>
+        {filtered.map((item: CustomMapItem) => {
+          const cat = MAP_SPRITE_CATALOG.find(c => c.key === item.spriteKey);
+          const w = item.width ?? cat?.defaultWidth ?? 96;
+          const spriteUrl = getMapSprite(item.spriteKey as MapSpriteKey);
+          const isSel = isEditorInteractive && selectedMapId === item.id;
+          return (
+            <g
+              key={item.id}
+              data-map-item-id={item.id}
+              transform={`translate(${item.x}, ${item.y}) scale(${item.scaleX}, ${item.scaleY})`}
+              className={isEditorInteractive ? 'cursor-move' : undefined}
+              pointerEvents={isEditorInteractive ? 'auto' : 'none'}
+              onPointerDown={
+                isEditorInteractive
+                  ? (e) => {
+                      e.stopPropagation();
+                      handleEditorItemPointerDown(item.id, item.x, item.y, e);
+                    }
+                  : undefined
+              }
+              onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+            >
+              <ellipse cx="0" cy="4" rx={Math.round(w * 0.28)} ry={Math.round(w * 0.1)} fill="rgba(0,0,0,0.22)" />
+              {spriteUrl ? (
+                <MapSprite spriteKey={item.spriteKey as MapSpriteKey} width={w} />
+              ) : (
+                <text x="0" y="0" textAnchor="middle" fontSize="34">{cat?.icon ?? '✨'}</text>
+              )}
+              {isEditorInteractive && (
+                <g pointerEvents="none">
+                  <circle
+                    cx="0"
+                    cy={-w * 0.34}
+                    r={Math.max(26, w * 0.38)}
+                    fill={isSel ? 'rgba(16,185,129,0.16)' : 'rgba(255,255,255,0.001)'}
+                    stroke={isSel ? '#059669' : 'rgba(16,185,129,0.55)'}
+                    strokeWidth={isSel ? 3 : 1.5}
+                    strokeDasharray={isSel ? '7 4' : '4 4'}
+                  />
+                  {isSel && (
+                    <g transform={`translate(0, ${-w * 0.72 - 14})`}>
+                      <rect x="-56" y="-11" width="112" height="20" rx="8" fill="#064e3b" stroke="#6ee7b7" strokeWidth="1.6" />
+                      <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#ecfdf5">
+                        {cat?.label ?? item.spriteKey} ({Math.round(item.x)},{Math.round(item.y)})
+                      </text>
+                    </g>
+                  )}
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
   const displayPlots = visitingFriend ? visitingFriend.plots : plots;
   const displayAnimals = visitingFriend ? visitingFriend.animals : animals;
   const displayFish = visitingFriend ? visitingFriend.fish : fishPond;
@@ -3525,7 +3973,11 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
       <div
         ref={viewportRef}
         className={`relative z-10 w-full h-full overflow-hidden touch-none ${
-          isPanning ? 'cursor-grabbing' : 'cursor-grab'
+          isEditorInteractive && editorMode === 'add'
+            ? 'cursor-crosshair'
+            : isPanning
+              ? 'cursor-grabbing'
+              : 'cursor-grab'
         }`}
         style={{ touchAction: 'none' }}
         onPointerDownCapture={(e) => {
@@ -3574,6 +4026,35 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           }
         }}
         onPointerMove={(e) => {
+          const itemDrag = itemDragRef.current;
+          if (itemDrag && itemDrag.pointerId === e.pointerId) {
+            const z = zoomRef.current;
+            const dx = (e.clientX - itemDrag.startClientX) / z;
+            const dy = (e.clientY - itemDrag.startClientY) / z;
+            if (!itemDrag.moved && Math.hypot(e.clientX - itemDrag.startClientX, e.clientY - itemDrag.startClientY) > 3) {
+              itemDrag.moved = true;
+            }
+            if (itemDrag.moved) {
+              const nx = Math.max(0, Math.min(2400, Math.round(itemDrag.startWorldX + dx)));
+              const ny = Math.max(0, Math.min(1600, Math.round(itemDrag.startWorldY + dy)));
+              const next = cloneMapLayout(mapLayoutRef.current);
+              if (isCoreKey(itemDrag.id)) {
+                next[itemDrag.id] = { ...next[itemDrag.id], x: nx, y: ny };
+              } else {
+                const cIdx = next.customItems.findIndex(c => c.id === itemDrag.id);
+                if (cIdx >= 0) {
+                  next.customItems[cIdx] = { ...next.customItems[cIdx], x: nx, y: ny };
+                } else {
+                  const prevOv = next.overrides[itemDrag.id] ?? {};
+                  next.overrides[itemDrag.id] = { ...prevOv, x: nx, y: ny };
+                }
+              }
+              mapLayoutRef.current = next;
+              setMapLayout(next);
+            }
+            return;
+          }
+
           const map = activePointersRef.current;
           if (!map.has(e.pointerId)) return;
           map.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3625,6 +4106,22 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           }
         }}
         onPointerUp={(e) => {
+          const itemDrag = itemDragRef.current;
+          if (itemDrag && itemDrag.pointerId === e.pointerId) {
+            if (itemDrag.moved) {
+              setHistoryPast(past => [...past.slice(-39), itemDrag.beforeSnapshot]);
+              setHistoryFuture([]);
+            }
+            itemDragRef.current = null;
+            if (clearClickTimerRef.current !== null) {
+              window.clearTimeout(clearClickTimerRef.current);
+            }
+            clearClickTimerRef.current = window.setTimeout(() => {
+              suppressClickRef.current = false;
+              clearClickTimerRef.current = null;
+            }, 90);
+          }
+
           const map = activePointersRef.current;
           map.delete(e.pointerId);
           try {
@@ -3659,6 +4156,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           }
         }}
         onPointerCancel={(e) => {
+          itemDragRef.current = null;
           activePointersRef.current.delete(e.pointerId);
           pinchStartRef.current = null;
           if (activePointersRef.current.size === 0) {
@@ -3685,6 +4183,33 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           const z = zoomRef.current;
           const wx = (e.clientX - rect.left) / z + camPosRef.current.x;
           const wy = (e.clientY - rect.top) / z + camPosRef.current.y;
+
+          if (isEditorInteractive) {
+            if (editorMode === 'add') {
+              const cat = MAP_SPRITE_CATALOG.find(c => c.key === addSpriteKey);
+              const newId = `c_${addSpriteKey}_${Date.now().toString(36)}`;
+              const newItem: CustomMapItem = {
+                id: newId,
+                spriteKey: addSpriteKey,
+                x: Math.max(0, Math.min(2400, Math.round(wx))),
+                y: Math.max(0, Math.min(1600, Math.round(wy))),
+                scaleX: 1,
+                scaleY: 1,
+                zIndex: cat?.defaultZ ?? 30,
+                label: cat?.label ?? addSpriteKey,
+                width: cat?.defaultWidth ?? 96,
+              };
+              const next = cloneMapLayout(mapLayoutRef.current);
+              next.customItems.push(newItem);
+              commitMapLayout(next, true);
+              setSelectedMapId(newId);
+              onShowToast(`Đã thêm ${newItem.label} tại (${newItem.x}, ${newItem.y})`, 'success');
+              return;
+            }
+            setSelectedMapId(null);
+            return;
+          }
+
           const clamped = clampWorldPos(wx, wy);
           setWalkRing({ x: clamped.x, y: clamped.y, stamp: Date.now() });
           moveFarmerWorldTo(clamped.x, clamped.y, 'idle');
@@ -3803,6 +4328,11 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             isSpring={isSpring}
             isVisiting={isVisiting}
             claimedForageIds={claimedForageIds}
+            overrides={mapLayout.overrides}
+            hiddenIds={mapLayout.hiddenIds}
+            editorActive={isEditorInteractive}
+            selectedItemId={selectedMapId}
+            onEditorItemPointerDown={handleEditorItemPointerDown}
             onClickSeedShop={() => {
               soundService.playClick();
               moveFarmerWorldTo(WORLD_LANDMARKS.seedShop.x, WORLD_LANDMARKS.seedShop.y + 42, 'wave', '🌱', () => onOpenShop?.('seeds'));
@@ -3826,52 +4356,127 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             onClickForage={handleForageClick}
           />
 
+          {/* Background custom items (zIndex < 20) */}
+          {renderCustomItemsBucket(-999, 20)}
+
           {/* Processing Mill & Daily Order Board placed inside East Village Plaza */}
-          <ProcessingMill
-            job={isVisiting ? null : processingJob}
-            factoryLevel={factoryLevel}
-            factoryQueue={isVisiting ? [] : factoryQueue}
-            x={WORLD_LANDMARKS.processingMill.x}
-            y={WORLD_LANDMARKS.processingMill.y}
-            readOnly={isVisiting}
-            isNight={isNight}
-            isWinter={isWinter}
-            onClick={() => {
-              if (isVisiting && visitingFriend) {
-                onShowToast(`Xưởng chế biến của ${visitingFriend.name}.`, 'info');
-              } else {
-                soundService.playClick();
-                moveFarmerWorldTo(
-                  WORLD_LANDMARKS.processingMill.x,
-                  WORLD_LANDMARKS.processingMill.y + 52,
-                  'wave',
-                  '🏭',
-                  onOpenMill
-                );
+          {!hiddenSet.has('processingMill') && (
+            <g
+              transform={millTransform}
+              className={isEditorInteractive ? 'cursor-move' : undefined}
+              onPointerDown={
+                isEditorInteractive
+                  ? (e) => {
+                      e.stopPropagation();
+                      handleEditorItemPointerDown('processingMill', DEFAULT_MAP_LAYOUT.processingMill.x, DEFAULT_MAP_LAYOUT.processingMill.y, e);
+                    }
+                  : undefined
               }
-            }}
-          />
-          <OrderBoardProp
-            x={WORLD_LANDMARKS.orderBoard.x}
-            y={WORLD_LANDMARKS.orderBoard.y}
-            readyCount={readyOrdersCount}
-            isWinter={isWinter}
-            readOnly={isVisiting}
-            onClick={() => {
-              if (isVisiting && visitingFriend) {
-                onShowToast(`Bảng đơn hàng nhà ${visitingFriend.name}.`, 'info');
-              } else {
-                soundService.playClick();
-                moveFarmerWorldTo(
-                  WORLD_LANDMARKS.orderBoard.x,
-                  WORLD_LANDMARKS.orderBoard.y + 30,
-                  'wave',
-                  '📋',
-                  () => onOpenOrders?.()
-                );
-              }
-            }}
-          />
+              onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+            >
+              <ProcessingMill
+                job={isVisiting ? null : processingJob}
+                factoryLevel={factoryLevel}
+                factoryQueue={isVisiting ? [] : factoryQueue}
+                x={millPos.x}
+                y={millPos.y}
+                readOnly={isVisiting}
+                isNight={isNight}
+                isWinter={isWinter}
+                onClick={
+                  isEditorInteractive
+                    ? () => {}
+                    : () => {
+                        if (isVisiting && visitingFriend) {
+                          onShowToast(`Xưởng chế biến của ${visitingFriend.name}.`, 'info');
+                        } else {
+                          soundService.playClick();
+                          moveFarmerWorldTo(
+                            millPos.x,
+                            millPos.y + 52,
+                            'wave',
+                            '🏭',
+                            onOpenMill
+                          );
+                        }
+                      }
+                }
+              />
+              {isEditorInteractive && (
+                <circle
+                  cx={millPos.x}
+                  cy={millPos.y - 24}
+                  r={72}
+                  pointerEvents="none"
+                  fill={selectedMapId === 'processingMill' ? 'rgba(251,191,36,0.16)' : 'none'}
+                  stroke={selectedMapId === 'processingMill' ? '#f59e0b' : 'rgba(245,158,11,0.45)'}
+                  strokeWidth={selectedMapId === 'processingMill' ? 3 : 1.5}
+                  strokeDasharray="6 4"
+                />
+              )}
+            </g>
+          )}
+          {!hiddenSet.has('orderBoard') && (() => {
+            const ov = mapLayout.overrides.orderBoard;
+            const obX = ov?.x ?? WORLD_LANDMARKS.orderBoard.x;
+            const obY = ov?.y ?? WORLD_LANDMARKS.orderBoard.y;
+            const obSx = ov?.scaleX ?? 1;
+            const obSy = ov?.scaleY ?? 1;
+            const isSel = isEditorInteractive && selectedMapId === 'orderBoard';
+            return (
+              <g
+                transform={`translate(${obX}, ${obY}) scale(${obSx}, ${obSy}) translate(${-obX}, ${-obY})`}
+                className={isEditorInteractive ? 'cursor-move' : undefined}
+                onPointerDown={
+                  isEditorInteractive
+                    ? (e) => {
+                        e.stopPropagation();
+                        handleEditorItemPointerDown('orderBoard', WORLD_LANDMARKS.orderBoard.x, WORLD_LANDMARKS.orderBoard.y, e);
+                      }
+                    : undefined
+                }
+                onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+              >
+                <OrderBoardProp
+                  x={obX}
+                  y={obY}
+                  readyCount={readyOrdersCount}
+                  isWinter={isWinter}
+                  readOnly={isVisiting}
+                  onClick={
+                    isEditorInteractive
+                      ? () => {}
+                      : () => {
+                          if (isVisiting && visitingFriend) {
+                            onShowToast(`Bảng đơn hàng nhà ${visitingFriend.name}.`, 'info');
+                          } else {
+                            soundService.playClick();
+                            moveFarmerWorldTo(
+                              obX,
+                              obY + 30,
+                              'wave',
+                              '📋',
+                              () => onOpenOrders?.()
+                            );
+                          }
+                        }
+                  }
+                />
+                {isEditorInteractive && (
+                  <circle
+                    cx={obX}
+                    cy={obY - 22}
+                    r={44}
+                    pointerEvents="none"
+                    fill={isSel ? 'rgba(251,191,36,0.16)' : 'none'}
+                    stroke={isSel ? '#f59e0b' : 'rgba(245,158,11,0.45)'}
+                    strokeWidth={isSel ? 3 : 1.5}
+                    strokeDasharray="6 4"
+                  />
+                )}
+              </g>
+            );
+          })()}
 
           {/* Interactive Random Mini-Event: Mystery Merchant at Central Crossroads */}
           {!isVisiting && activeMiniEvent?.type === 'mystery_merchant' && Date.now() < activeMiniEvent.endsAt && (
@@ -3938,7 +4543,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
 
           {/* Visual cue at Fish Pond when Sacred Fish event is active */}
           {!isVisiting && activeMiniEvent?.type === 'sacred_fish' && Date.now() < activeMiniEvent.endsAt && (
-            <g transform={`translate(${WORLD_LANDMARKS.fishPond.x}, ${WORLD_LANDMARKS.fishPond.y})`} pointerEvents="none">
+            <g transform={`translate(${mapLayout.fishPond.x}, ${mapLayout.fishPond.y})`} pointerEvents="none">
               <ellipse cx="0" cy="0" rx="84" ry="38" fill="none" stroke="#fde047" strokeWidth="3.2" strokeDasharray="10 7" opacity="0.92" />
               <rect x="-56" y="-56" width="112" height="21" rx="10.5" fill="rgba(2,132,199,0.94)" stroke="#fde047" strokeWidth="1.8" />
               <text x="0" y="-42" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fef08a">
@@ -3950,14 +4555,29 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           {/* === CENTRAL FARM ZONE (all 20 soil plots, House, Pet House, Livestock, Fish Pond) === */}
           <g transform={`translate(${FARM_OX}, ${FARM_OY})`}>
 
-          {/* Soft Meadow Crop Yard Pad (tucked tightly inside fence) */}
-          <polygon
-            points={`${yardTop.x},${yardTop.y} ${yardRight.x},${yardRight.y} ${yardBottom.x},${yardBottom.y} ${yardLeft.x},${yardLeft.y}`}
-            fill="url(#meadowYardGrad)"
-            stroke="#3d9129"
-            strokeWidth="3.2"
-            strokeLinejoin="round"
-          />
+          {/* Soft Meadow Crop Yard Pad (tucked tightly inside fence, synced with farmGrid calibration) */}
+          <g
+            transform={farmGridTransform}
+            className={isEditorInteractive ? 'cursor-move' : undefined}
+            onPointerDown={
+              isEditorInteractive
+                ? (e) => {
+                    e.stopPropagation();
+                    handleEditorItemPointerDown('farmGrid', DEFAULT_MAP_LAYOUT.farmGrid.x, DEFAULT_MAP_LAYOUT.farmGrid.y, e);
+                  }
+                : undefined
+            }
+            onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+          >
+            <polygon
+              points={`${yardTop.x},${yardTop.y} ${yardRight.x},${yardRight.y} ${yardBottom.x},${yardBottom.y} ${yardLeft.x},${yardLeft.y}`}
+              fill="url(#meadowYardGrad)"
+              stroke={isEditorInteractive && selectedMapId === 'farmGrid' ? '#f59e0b' : '#3d9129'}
+              strokeWidth={isEditorInteractive && selectedMapId === 'farmGrid' ? 5 : 3.2}
+              strokeDasharray={isEditorInteractive ? '10 6' : undefined}
+              strokeLinejoin="round"
+            />
+          </g>
 
           {/* Soft grounded doorway mat right in front of Main House (no fake stone road overlay over world-map.png) */}
           <ellipse
@@ -3971,55 +4591,78 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             pointerEvents="none"
           />
 
-          {/* Natural 2-tree shade cluster behind NW upper lawn (strictly north of curved dirt road) */}
-          <ShadeTree x={-85} y={-55} scale={0.92} tint="bright" isWinter={isWinter} isSpring={isSpring} />
-          <ShadeTree x={-5} y={-85} scale={0.84} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          {/* Natural 2-tree shade cluster behind NW upper lawn */}
+          {renderFarmEditable('tree_nw_0', 'Cây tròn NW 1', -85, -55, 0.92, 0.92, () => (
+            <ShadeTree x={0} y={0} scale={1} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          ), 40, -34)}
+          {renderFarmEditable('tree_nw_1', 'Cây tròn NW 2', -5, -85, 0.84, 0.84, () => (
+            <ShadeTree x={0} y={0} scale={1} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          ), 40, -34)}
 
           {/* Main House ("Nhà của tôi", ~2.9x farmer height) */}
-          <CartoonBarn
-            x={188}
-            y={164}
-            isNight={isNight}
-            isWinter={isWinter}
-            roofStyle={activeDecor.roofStyle}
-            onClick={
-              isVisiting
-                ? undefined
-                : () => {
-                    soundService.playClick();
-                    moveFarmerTo(188, 206, 'wave', '🏠', () => onOpenHouse?.(), 420);
-                  }
-            }
-          />
+          {renderFarmEditable('barn', 'Nhà chính', 188, 164, 1, 1, () => (
+            <CartoonBarn
+              x={0}
+              y={0}
+              isNight={isNight}
+              isWinter={isWinter}
+              roofStyle={activeDecor.roofStyle}
+              onClick={
+                isVisiting || isEditorInteractive
+                  ? undefined
+                  : () => {
+                      soundService.playClick();
+                      moveFarmerTo(188, 206, 'wave', '🏠', () => onOpenHouse?.(), 420);
+                    }
+              }
+            />
+          ), 82, -32)}
           {isWinter && <MiniChristmasTree x={102} y={214} scale={0.85} />}
 
-          {/* Wishing Well (~1.1x farmer) in open meadow west-front of House, clear of fence & road */}
-          <WishingWell x={45} y={255} isWinter={isWinter} />
+          {/* Wishing Well */}
+          {renderFarmEditable('well_0', 'Giếng nước', 45, 255, 1, 1, () => (
+            <WishingWell x={0} y={0} isWinter={isWinter} />
+          ), 34, -22)}
 
-          {/* Scarecrow (~1.03x farmer) guarding north peak of Crop Field with breathing room */}
-          <Scarecrow x={440} y={96} isWinter={isWinter} />
+          {/* Scarecrow */}
+          {renderFarmEditable('scarecrow_0', 'Bù nhìn', 440, 96, 1, 1, () => (
+            <Scarecrow x={0} y={0} isWinter={isWinter} />
+          ), 30, -24)}
 
-          {/* Natural 3-tree round shade arc framing outer WEST rim of the sunken Fish Pond (clear of ring path) */}
-          <ShadeTree x={-510} y={380} scale={0.94} tint="bright" isWinter={isWinter} isSpring={isSpring} />
-          <ShadeTree x={-445} y={455} scale={0.88} tint="warm" isWinter={isWinter} isSpring={isSpring} />
-          <ShadeTree x={-435} y={255} scale={0.9} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          {/* Natural 3-tree round shade arc framing outer WEST rim of the sunken Fish Pond */}
+          {renderFarmEditable('tree_pond_0', 'Cây tròn bờ Ao 1', -510, 380, 0.94, 0.94, () => (
+            <ShadeTree x={0} y={0} scale={1} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          ), 40, -34)}
+          {renderFarmEditable('tree_pond_1', 'Cây tròn bờ Ao 2', -445, 455, 0.88, 0.88, () => (
+            <ShadeTree x={0} y={0} scale={1} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          ), 40, -34)}
+          {renderFarmEditable('tree_pond_2', 'Cây tròn bờ Ao 3', -435, 255, 0.9, 0.9, () => (
+            <ShadeTree x={0} y={0} scale={1} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          ), 40, -34)}
 
-          {/* Hay Wheelbarrow (~0.94x farmer) outside NW corner of East Livestock Pen */}
-          <HayWheelbarrow x={1125} y={215} />
+          {/* Hay Wheelbarrow */}
+          {renderFarmEditable('wheelbarrow_0', 'Xe rơm', 1125, 215, 1, 1, () => (
+            <HayWheelbarrow x={0} y={0} />
+          ), 34, -18)}
 
-          {/* Symmetric Back, Side & Front Fence wrapping the 20-plot Crop Field (centered gate on east side) */}
-          <FenceSegment c1={C_MIN} r1={R_MAX} c2={C_MIN} r2={R_MIN} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FenceSegment c1={C_MIN} r1={R_MIN} c2={C_MAX} r2={R_MIN} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FenceSegment c1={C_MIN} r1={R_MAX} c2={C_MAX} r2={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FenceSegment c1={C_MAX} r1={R_MIN} c2={C_MAX} r2={GATE_R1} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FenceSegment c1={C_MAX} r1={GATE_R2} c2={C_MAX} r2={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          {/* Symmetric Back, Side & Front Fence wrapping the 20-plot Crop Field (toggleable via Admin showFence) */}
+          <g transform={farmGridTransform}>
+          {mapLayout.showFence && (
+            <>
+              <FenceSegment c1={C_MIN} r1={R_MAX} c2={C_MIN} r2={R_MIN} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+              <FenceSegment c1={C_MIN} r1={R_MIN} c2={C_MAX} r2={R_MIN} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+              <FenceSegment c1={C_MIN} r1={R_MAX} c2={C_MAX} r2={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+              <FenceSegment c1={C_MAX} r1={R_MIN} c2={C_MAX} r2={GATE_R1} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+              <FenceSegment c1={C_MAX} r1={GATE_R2} c2={C_MAX} r2={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
 
-          {fenceBackPosts.map(([c, r], idx) => (
-            <FencePost key={idx} c={c} r={r} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          ))}
-          <FencePost c={C_MAX} r={GATE_R1} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FencePost c={C_MAX} r={GATE_R2} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FencePost c={C_MAX} r={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+              {fenceBackPosts.map(([c, r], idx) => (
+                <FencePost key={idx} c={c} r={r} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+              ))}
+              <FencePost c={C_MAX} r={GATE_R1} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+              <FencePost c={C_MAX} r={GATE_R2} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+              <FencePost c={C_MAX} r={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+            </>
+          )}
 
           {/* Surprise Visitor (Stray Cat / Little Bird perched on the back fence!) */}
           {!isVisiting && surpriseVisitor && Date.now() < surpriseVisitor.expiresAt && (() => {
@@ -4051,107 +4694,207 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             );
           })()}
 
-          {isSpring && (
+          {mapLayout.showFence && isSpring && (
             <>
               <RedLantern x={gateLeft.x + 8} y={gateLeft.y - 34} delay="0s" />
               <RedLantern x={gateRight.x - 8} y={gateRight.y - 34} delay="-1.4s" />
             </>
           )}
+          </g>
 
-          {/* Clustered Grass Tufts & Wildflowers tucked beside props & pond outer rim (never on roads/pond/pasture) */}
-          <SoftGrassTuft x={72} y={268} scale={0.95} />
-          <SoftGrassTuft x={598} y={412} scale={0.9} />
-          <SoftGrassTuft x={-60} y={588} scale={0.95} />
-          <SoftGrassTuft x={1152} y={232} scale={0.92} />
-          <FlowerTuft x={22} y={272} color="#fef08a" />
-          <FlowerTuft x={412} y={108} color="#fbcfe8" />
-          <FlowerTuft x={-415} y={420} color="#fbcfe8" />
-          <FlowerTuft x={-395} y={510} color="#fef08a" />
-          <FlowerTuft x={65} y={555} color="#bae6fd" />
-          <FlowerTuft x={1412} y={410} color="#fde68a" />
+          {/* Clustered Grass Tufts & Wildflowers */}
+          {renderFarmEditable('grass_0', 'Bụi cỏ 1', 72, 268, 0.95, 0.95, () => <SoftGrassTuft x={0} y={0} scale={1} />, 18, -6)}
+          {renderFarmEditable('grass_1', 'Bụi cỏ 2', 598, 412, 0.9, 0.9, () => <SoftGrassTuft x={0} y={0} scale={1} />, 18, -6)}
+          {renderFarmEditable('grass_2', 'Bụi cỏ 3', -60, 588, 0.95, 0.95, () => <SoftGrassTuft x={0} y={0} scale={1} />, 18, -6)}
+          {renderFarmEditable('grass_3', 'Bụi cỏ 4', 1152, 232, 0.92, 0.92, () => <SoftGrassTuft x={0} y={0} scale={1} />, 18, -6)}
+          {renderFarmEditable('flower_0', 'Bụi hoa 1', 22, 272, 1, 1, () => <FlowerTuft x={0} y={0} color="#fef08a" />, 18, -6)}
+          {renderFarmEditable('flower_1', 'Bụi hoa 2', 412, 108, 1, 1, () => <FlowerTuft x={0} y={0} color="#fbcfe8" />, 18, -6)}
+          {renderFarmEditable('flower_2', 'Bụi hoa 3', -415, 420, 1, 1, () => <FlowerTuft x={0} y={0} color="#fbcfe8" />, 18, -6)}
+          {renderFarmEditable('flower_3', 'Bụi hoa 4', -395, 510, 1, 1, () => <FlowerTuft x={0} y={0} color="#fef08a" />, 18, -6)}
+          {renderFarmEditable('flower_4', 'Bụi hoa 5', 65, 555, 1, 1, () => <FlowerTuft x={0} y={0} color="#bae6fd" />, 18, -6)}
+          {renderFarmEditable('flower_5', 'Bụi hoa 6', 1412, 410, 1, 1, () => <FlowerTuft x={0} y={0} color="#fde68a" />, 18, -6)}
 
-          {/* Two Cozy Wooden Garden Benches overlooking Pond outer rim & Farm crossroads */}
-          <GardenBench x={140} y={565} isWinter={isWinter} />
-          <GardenBench x={575} y={435} isWinter={isWinter} />
+          {/* Two Cozy Wooden Garden Benches */}
+          {renderFarmEditable('bench_0', 'Ghế gỗ vườn 1', 140, 565, 1, 1, () => <GardenBench x={0} y={0} isWinter={isWinter} />, 30, -10)}
+          {renderFarmEditable('bench_1', 'Ghế gỗ vườn 2', 575, 435, 1, 1, () => <GardenBench x={0} y={0} isWinter={isWinter} />, 30, -10)}
 
-          {/* 4 Wooden Garden Lanterns framing Crop Gate & Livestock Pen South Gate symmetrically */}
-          <GardenLantern x={696} y={294} isNight={isNight} isSunset={isSunset} />
-          <GardenLantern x={494} y={412} isNight={isNight} isSunset={isSunset} />
-          <GardenLantern x={1252} y={422} isNight={isNight} isSunset={isSunset} />
-          <GardenLantern x={1388} y={422} isNight={isNight} isSunset={isSunset} />
+          {/* 4 Wooden Garden Lanterns */}
+          {renderFarmEditable('gardenLantern_0', 'Đèn lồng vườn 1', 696, 294, 1, 1, () => <GardenLantern x={0} y={0} isNight={isNight} isSunset={isSunset} />, 24, -24)}
+          {renderFarmEditable('gardenLantern_1', 'Đèn lồng vườn 2', 494, 412, 1, 1, () => <GardenLantern x={0} y={0} isNight={isNight} isSunset={isSunset} />, 24, -24)}
+          {renderFarmEditable('gardenLantern_2', 'Đèn lồng vườn 3', 1252, 422, 1, 1, () => <GardenLantern x={0} y={0} isNight={isNight} isSunset={isSunset} />, 24, -24)}
+          {renderFarmEditable('gardenLantern_3', 'Đèn lồng vườn 4', 1388, 422, 1, 1, () => <GardenLantern x={0} y={0} isNight={isNight} isSunset={isSunset} />, 24, -24)}
 
-          {/* Guard Dog House overlooking the south-east Farm entry (clear of road & fence) */}
-          <GuardDogHouse
-            guardDog={displayDog}
-            x={566}
-            y={398}
-            isFriend={isVisiting}
-            isNight={isNight}
-            isWinter={isWinter}
-            onClick={() => {
-              if (isVisiting && visitingFriend) {
-                const chance = Math.round((visitingFriend.guardDogChance ?? 0.35) * 100);
-                moveFarmerTo(534, 412, 'wave', '♥');
-                onShowToast(`🛡️ ${displayDog.name} đang canh gác nhà ${visitingFriend.name} (${chance}% cản trộm)!`, 'info');
-              } else {
-                moveFarmerTo(534, 412, 'wave', '♥', onOpenDog, 360);
+          {/* Guard Dog House overlooking the south-east Farm entry (calibrated via Admin mapLayout) */}
+          {!hiddenSet.has('petHouse') && (
+            <g
+              transform={petTransform}
+              className={isEditorInteractive ? 'cursor-move' : undefined}
+              onPointerDown={
+                isEditorInteractive
+                  ? (e) => {
+                      e.stopPropagation();
+                      handleEditorItemPointerDown('petHouse', DEFAULT_MAP_LAYOUT.petHouse.x, DEFAULT_MAP_LAYOUT.petHouse.y, e);
+                    }
+                  : undefined
               }
-            }}
-          />
+              onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+            >
+              <GuardDogHouse
+                guardDog={displayDog}
+                x={petLocalX}
+                y={petLocalY}
+                isFriend={isVisiting}
+                isNight={isNight}
+                isWinter={isWinter}
+                onClick={
+                  isEditorInteractive
+                    ? () => {}
+                    : () => {
+                        if (isVisiting && visitingFriend) {
+                          const chance = Math.round((visitingFriend.guardDogChance ?? 0.35) * 100);
+                          moveFarmerTo(petLocalX - 32, petLocalY + 14, 'wave', '♥');
+                          onShowToast(`🛡️ ${displayDog.name} đang canh gác nhà ${visitingFriend.name} (${chance}% cản trộm)!`, 'info');
+                        } else {
+                          moveFarmerTo(petLocalX - 32, petLocalY + 14, 'wave', '♥', onOpenDog, 360);
+                        }
+                      }
+                }
+              />
+              {isEditorInteractive && (
+                <circle
+                  cx={petLocalX}
+                  cy={petLocalY - 18}
+                  r={46}
+                  pointerEvents="none"
+                  fill={selectedMapId === 'petHouse' ? 'rgba(251,191,36,0.16)' : 'none'}
+                  stroke={selectedMapId === 'petHouse' ? '#f59e0b' : 'rgba(245,158,11,0.45)'}
+                  strokeWidth={selectedMapId === 'petHouse' ? 3 : 1.5}
+                  strokeDasharray="6 4"
+                />
+              )}
+            </g>
+          )}
 
           {/* Natural Organic Fish Pond nestled right inside the sunken West pond basin of world-map.png */}
-          <FishPond
-            fish={displayFish}
-            ownerLevel={displayOwnerLevel}
-            pondCapacity={isVisiting ? Math.max(6, displayFish.length) : pondCapacity}
-            centerX={-130}
-            centerY={422}
-            readOnly={isVisiting}
-            onOpenPond={() => {
-              if (isVisiting && visitingFriend) {
-                moveFarmerTo(-2, 426, 'wave', '🐟', () => setShowFriendPondModal(true), 260);
-              } else {
-                moveFarmerTo(-2, 426, 'wave', '🐟', onOpenPond, 380);
+          {!hiddenSet.has('fishPond') && (
+            <g
+              transform={pondTransform}
+              className={isEditorInteractive ? 'cursor-move' : undefined}
+              onPointerDown={
+                isEditorInteractive
+                  ? (e) => {
+                      e.stopPropagation();
+                      handleEditorItemPointerDown('fishPond', DEFAULT_MAP_LAYOUT.fishPond.x, DEFAULT_MAP_LAYOUT.fishPond.y, e);
+                    }
+                  : undefined
               }
-            }}
-          />
+              onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+            >
+              <FishPond
+                fish={displayFish}
+                ownerLevel={displayOwnerLevel}
+                pondCapacity={isVisiting ? Math.max(6, displayFish.length) : pondCapacity}
+                centerX={pondLocalX}
+                centerY={pondLocalY}
+                readOnly={isVisiting}
+                onOpenPond={
+                  isEditorInteractive
+                    ? () => {}
+                    : () => {
+                        if (isVisiting && visitingFriend) {
+                          moveFarmerTo(pondLocalX + 128, pondLocalY + 4, 'wave', '🐟', () => setShowFriendPondModal(true), 260);
+                        } else {
+                          moveFarmerTo(pondLocalX + 128, pondLocalY + 4, 'wave', '🐟', onOpenPond, 380);
+                        }
+                      }
+                }
+              />
 
-          {/* Soft CSS-animated fireflies around the Fish Pond at night */}
-          {isNight && (
-            <g pointerEvents="none">
-              {POND_FIREFLIES.map((ff, i) => (
-                <circle
-                  key={`pond-ff-${i}`}
-                  cx={ff.x}
-                  cy={ff.y}
-                  r="2.6"
-                  fill="#fef08a"
-                  className="animate-firefly"
-                  style={{
-                    animationDuration: ff.dur,
-                    animationDelay: ff.delay,
-                  }}
+              {/* Soft CSS-animated fireflies around the Fish Pond at night */}
+              {isNight && (
+                <g pointerEvents="none" transform={`translate(${pondFireflyDx}, ${pondFireflyDy})`}>
+                  {POND_FIREFLIES.map((ff, i) => (
+                    <circle
+                      key={`pond-ff-${i}`}
+                      cx={ff.x}
+                      cy={ff.y}
+                      r="2.6"
+                      fill="#fef08a"
+                      className="animate-firefly"
+                      style={{
+                        animationDuration: ff.dur,
+                        animationDelay: ff.delay,
+                      }}
+                    />
+                  ))}
+                </g>
+              )}
+              {isEditorInteractive && (
+                <ellipse
+                  cx={pondLocalX}
+                  cy={pondLocalY}
+                  rx={162}
+                  ry={88}
+                  pointerEvents="none"
+                  fill={selectedMapId === 'fishPond' ? 'rgba(251,191,36,0.12)' : 'none'}
+                  stroke={selectedMapId === 'fishPond' ? '#f59e0b' : 'rgba(245,158,11,0.45)'}
+                  strokeWidth={selectedMapId === 'fishPond' ? 3 : 1.5}
+                  strokeDasharray="8 5"
                 />
-              ))}
+              )}
             </g>
           )}
 
           {/* Expanded Isometric Livestock Pen squarely inside the open East pasture clearing */}
-          <LivestockPen
-            animals={displayAnimals}
-            centerX={1320}
-            centerY={310}
-            onOpenAnimals={() => {
-              if (isVisiting && visitingFriend) {
-                moveFarmerTo(1320, 412, 'wave', '🐾');
-                onShowToast(`Chuồng trại của ${visitingFriend.name} (${visitingFriend.animals.length} vật nuôi).`, 'info');
-              } else {
-                moveFarmerTo(1320, 412, 'wave', '🐾', onOpenAnimals, 400);
+          {!hiddenSet.has('livestockPen') && (
+            <g
+              transform={penTransform}
+              className={isEditorInteractive ? 'cursor-move' : undefined}
+              onPointerDown={
+                isEditorInteractive
+                  ? (e) => {
+                      e.stopPropagation();
+                      handleEditorItemPointerDown('livestockPen', DEFAULT_MAP_LAYOUT.livestockPen.x, DEFAULT_MAP_LAYOUT.livestockPen.y, e);
+                    }
+                  : undefined
               }
-            }}
-          />
+              onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+            >
+              <LivestockPen
+                animals={displayAnimals}
+                centerX={penLocalX}
+                centerY={penLocalY}
+                onOpenAnimals={
+                  isEditorInteractive
+                    ? () => {}
+                    : () => {
+                        if (isVisiting && visitingFriend) {
+                          moveFarmerTo(penLocalX, penLocalY + 102, 'wave', '🐾');
+                          onShowToast(`Chuồng trại của ${visitingFriend.name} (${visitingFriend.animals.length} vật nuôi).`, 'info');
+                        } else {
+                          moveFarmerTo(penLocalX, penLocalY + 102, 'wave', '🐾', onOpenAnimals, 400);
+                        }
+                      }
+                }
+              />
+              {isEditorInteractive && (
+                <ellipse
+                  cx={penLocalX}
+                  cy={penLocalY}
+                  rx={185}
+                  ry={110}
+                  pointerEvents="none"
+                  fill={selectedMapId === 'livestockPen' ? 'rgba(251,191,36,0.12)' : 'none'}
+                  stroke={selectedMapId === 'livestockPen' ? '#f59e0b' : 'rgba(245,158,11,0.45)'}
+                  strokeWidth={selectedMapId === 'livestockPen' ? 3 : 1.5}
+                  strokeDasharray="8 5"
+                />
+              )}
+            </g>
+          )}
 
           {/* 20 True 3D Extruded Isometric Soil Plots (#1 - #20, 4x5 grid) */}
+          <g transform={farmGridTransform}>
           {orderedPlots.map(({ plot, col, row }) => {
             const { x, y } = iso(col, row);
             const cropConfig = plot.cropId ? CROPS_CONFIG.find(c => c.id === plot.cropId) : null;
@@ -4624,6 +5367,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               </g>
             );
           })}
+          </g>
 
           {/* Warm night lantern wash softly illuminating Crop Gate & Livestock Pen South Gate */}
           {isNight && (
@@ -4635,10 +5379,17 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           )}
 
           {/* Natural 2-tree shade cluster on SE grassy headland south of East pasture road */}
-          <ShadeTree x={1100} y={535} scale={0.86} tint="warm" isWinter={isWinter} isSpring={isSpring} />
-          <ShadeTree x={1175} y={565} scale={0.78} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          {renderFarmEditable('tree_se_0', 'Cây tròn SE 1', 1100, 535, 0.86, 0.86, () => (
+            <ShadeTree x={0} y={0} scale={1} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          ), 40, -34)}
+          {renderFarmEditable('tree_se_1', 'Cây tròn SE 2', 1175, 565, 0.78, 0.78, () => (
+            <ShadeTree x={0} y={0} scale={1} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          ), 40, -34)}
           </g>
           {/* END CENTRAL FARM ZONE */}
+
+          {/* Midground custom items (20 <= zIndex < 50) */}
+          {renderCustomItemsBucket(20, 50)}
 
           {/* Click-to-walk target ripple marker on world ground */}
           {walkRing && (
@@ -4686,6 +5437,9 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               </g>
             )}
           </g>
+
+          {/* Foreground custom items (zIndex >= 50) */}
+          {renderCustomItemsBucket(50, 999)}
         </svg>
 
         {/* Floating Proximity Interaction Prompt Button directly over nearby landmark */}
@@ -5481,6 +6235,33 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           onCoBreed={onCoBreedFriend}
           onShowToast={onShowToast}
           onClose={() => setShowFriendBarnModal(false)}
+        />
+      )}
+
+      {/* Admin Map Calibrator — strictly shown ONLY when Google Sheet checkAdmin returns isAdmin === true */}
+      {isSheetAdmin && !isVisiting && userId && (
+        <AdminMapCalibrator
+          userId={userId}
+          isOpen={isEditorOpen}
+          onToggleOpen={setIsEditorOpen}
+          editorMode={editorMode}
+          onChangeEditorMode={setEditorMode}
+          selectedId={selectedMapId}
+          onSelectId={setSelectedMapId}
+          addSpriteKey={addSpriteKey}
+          onChangeAddSpriteKey={setAddSpriteKey}
+          allDefaultItems={allDefaultItems}
+          layout={mapLayout}
+          canUndo={historyPast.length > 0}
+          canRedo={historyFuture.length > 0}
+          onUndo={handleUndoLayout}
+          onRedo={handleRedoLayout}
+          onUpdateLayout={commitMapLayout}
+          onToggleHidden={handleToggleHiddenItem}
+          onDeleteCustomItem={handleDeleteCustomItem}
+          onResetSingleOverride={handleResetSingleOverride}
+          onShowToast={onShowToast}
+          onLogout={onLogout}
         />
       )}
     </div>
