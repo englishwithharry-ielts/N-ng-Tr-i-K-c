@@ -219,3 +219,26 @@ export const WORLD_LANDMARKS = {
   beachPier: { x: 1200, y: 1390 },
   beachSign: { x: 1120, y: 1215 },
 } as const;
+export const MAP_LAYOUT_CONFIG = {
+  coordSpace: 'world',
+  fishPond: { x: 542, y: 937, scale: 1.45, scaleX: 1.45, scaleY: 1.45, zIndex: 20 },
+  petHouse: { x: 928, y: 909, scale: 1.45, scaleX: 1.45, scaleY: 1.45, zIndex: 22 },
+  farmGrid: { x: 1110, y: 695, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25 },
+  livestockPen: { x: 1952, y: 845, scale: 1.45, scaleX: 1.45, scaleY: 1.45, zIndex: 20 },
+  processingMill: { x: 2140, y: 585, scale: 1, scaleX: 1, scaleY: 1, zIndex: 18 },
+  showFence: false,
+  overrides: {
+    barn: { x: 942, y: 635 },
+    contestBoard: { x: 746, y: 485 },
+    orderBoard: { x: 1458, y: 586 },
+    seedShop: { x: 533, y: 89 },
+    fashionShop: { x: 741, y: 300 },
+    englishSchool: { x: 1923, y: 107 },
+    tree_se_0: { x: 1619, y: 979 },
+    tree_se_1: { x: 1377, y: 1046 },
+    tree_nw_1: { x: 872, y: 430 },
+    tree_nw_0: { x: 1314, y: 550 },
+  },
+  customItems: [],
+  hiddenIds: [],
+} as const;
