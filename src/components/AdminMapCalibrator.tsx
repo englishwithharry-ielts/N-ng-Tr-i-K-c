@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CustomMapItem,
   DEFAULT_MAP_LAYOUT,
@@ -7,7 +7,12 @@ import {
   MapLayoutConfig,
   clearAdminCheckCache,
   cloneMapLayout,
+  getClusterEntry,
+  getDefaultClusterEntry,
+  getDynamicClusterKeys,
+  isMapLayoutClusterKey,
   saveMapLayoutToSheet,
+  setClusterEntry,
 } from '../services/cloudSync';
 import {
   EditableDefaultItemMeta,
@@ -17,29 +22,56 @@ import {
 } from './OpenWorldScenery';
 
 export type AdminEditorMode = 'select' | 'add' | 'delete';
-export type CoreClusterKey = 'fishPond' | 'petHouse' | 'farmGrid' | 'livestockPen' | 'processingMill';
+export type CoreClusterKey = string;
 
-const CORE_CLUSTER_KEYS: CoreClusterKey[] = [
-  'fishPond',
-  'petHouse',
-  'farmGrid',
-  'livestockPen',
-  'processingMill',
-];
+const PANEL_POS_STORAGE_KEY = 'ntku_admin_map_panel_pos_v1';
 
-const CORE_CLUSTER_META: Record<CoreClusterKey, { label: string; icon: string; hint: string }> = {
+const KNOWN_CLUSTER_META: Record<string, { label: string; icon: string; hint: string }> = {
   fishPond: { label: 'Ao cá', icon: '🐟', hint: 'Ôm khít hố ao trũng phía Tây' },
   petHouse: { label: 'Nhà thú cưng', icon: '🐶', hint: 'Dời sang bãi cỏ trống sát nông trại' },
   farmGrid: { label: 'Ruộng 20 ô', icon: '🌾', hint: 'Căn cụm 20 ô đất & bật/tắt hàng rào' },
   livestockPen: { label: 'Chuồng thú', icon: '🐄', hint: 'Căn trong bãi đất phía Đông' },
   processingMill: { label: 'Xưởng chế biến', icon: '🏭', hint: 'Căn xưởng bên Đông-Bắc' },
+  restaurant: { label: 'Nhà Hàng', icon: '🍽️', hint: 'Quán ăn Nhà Hàng Vui Vẻ (Cấp 40)' },
 };
 
-function isCoreClusterKey(id: string | null): id is CoreClusterKey {
-  return id !== null && CORE_CLUSTER_KEYS.includes(id as CoreClusterKey);
+function getClusterMeta(key: string): { label: string; icon: string; hint: string } {
+  return (
+    KNOWN_CLUSTER_META[key] ?? {
+      label: key,
+      icon: '📦',
+      hint: 'Cụm tự động từ MAP_LAYOUT_CONFIG',
+    }
+  );
 }
 
-function formatTsJsonConfig(layout: MapLayoutConfig): string {
+function clampPanelPos(x: number, y: number, width: number, height: number): { x: number; y: number } {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+  const maxX = Math.max(8, vw - Math.max(120, width) - 8);
+  const maxY = Math.max(8, vh - Math.max(48, Math.min(height, 120)) - 8);
+  return {
+    x: Math.max(8, Math.min(maxX, Math.round(x))),
+    y: Math.max(8, Math.min(maxY, Math.round(y))),
+  };
+}
+
+function readInitialPanelPos(): { x: number; y: number } {
+  try {
+    const raw = localStorage.getItem(PANEL_POS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown };
+      if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+        return clampPanelPos(parsed.x, parsed.y, 332, 420);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { x: 12, y: 80 };
+}
+
+function formatTsJsonConfig(layout: MapLayoutConfig, clusterKeys: string[]): string {
   const farmOx = 680;
   const farmOy = 510;
   const farmOriginX = 430;
@@ -47,17 +79,16 @@ function formatTsJsonConfig(layout: MapLayoutConfig): string {
   const gridShiftX = layout.farmGrid.x - DEFAULT_MAP_LAYOUT.farmGrid.x;
   const gridShiftY = layout.farmGrid.y - DEFAULT_MAP_LAYOUT.farmGrid.y;
 
-  const cleanObj = {
-    fishPond: layout.fishPond,
-    petHouse: layout.petHouse,
-    farmGrid: layout.farmGrid,
-    livestockPen: layout.livestockPen,
-    processingMill: layout.processingMill,
-    showFence: layout.showFence,
-    overrides: layout.overrides,
-    customItems: layout.customItems,
-    hiddenIds: layout.hiddenIds,
+  const cleanObj: Record<string, unknown> = {
+    coordSpace: 'world',
   };
+  for (const key of clusterKeys) {
+    cleanObj[key] = getClusterEntry(layout, key);
+  }
+  cleanObj.showFence = layout.showFence;
+  cleanObj.overrides = layout.overrides;
+  cleanObj.customItems = layout.customItems;
+  cleanObj.hiddenIds = layout.hiddenIds;
 
   return `// Dán vào src/data/openWorldConfig.ts hoặc lưu vào Sheet (getMapLayout)
 // Tham chiếu nhanh local farm:
@@ -65,6 +96,7 @@ function formatTsJsonConfig(layout: MapLayoutConfig): string {
 //   fishPond local: (${layout.fishPond.x - farmOx}, ${layout.fishPond.y - farmOy})
 //   petHouse local: (${layout.petHouse.x - farmOx}, ${layout.petHouse.y - farmOy})
 //   livestockPen local: (${layout.livestockPen.x - farmOx}, ${layout.livestockPen.y - farmOy})
+//   restaurant local: (${layout.restaurant.x - farmOx}, ${layout.restaurant.y - farmOy})
 export const MAP_LAYOUT_CONFIG = ${JSON.stringify(cleanObj, null, 2)} as const;`;
 }
 
@@ -123,6 +155,101 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
   const [savingSheet, setSavingSheet] = useState(false);
   const [copyPreview, setCopyPreview] = useState<string | null>(null);
   const [lockRatio, setLockRatio] = useState(true);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [panelPos, setPanelPos] = useState<{ x: number; y: number }>(() => readInitialPanelPos());
+  const latestPanelPosRef = useRef<{ x: number; y: number }>(panelPos);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+
+  const clusterKeys = useMemo(() => {
+    const keys = new Set<string>(getDynamicClusterKeys());
+    for (const k of Object.keys(layout.extraClusters ?? {})) {
+      keys.add(k);
+    }
+    return Array.from(keys);
+  }, [layout.extraClusters]);
+
+  useEffect(() => {
+    latestPanelPosRef.current = panelPos;
+  }, [panelPos]);
+
+  useEffect(() => {
+    if (selectedId && editorMode === 'select') {
+      setPanelTab('inspect');
+    }
+  }, [selectedId, editorMode]);
+
+  useEffect(() => {
+    const onResize = () => {
+      const rect = panelRef.current?.getBoundingClientRect();
+      setPanelPos(prev => {
+        const clamped = clampPanelPos(prev.x, prev.y, rect?.width ?? 332, rect?.height ?? 60);
+        latestPanelPosRef.current = clamped;
+        return clamped;
+      });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, textarea, label')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      originX: latestPanelPosRef.current.x,
+      originY: latestPanelPosRef.current.y,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic pointer errors
+    }
+  };
+
+  const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = dragStateRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const rect = panelRef.current?.getBoundingClientRect();
+    const next = clampPanelPos(
+      st.originX + (e.clientX - st.startClientX),
+      st.originY + (e.clientY - st.startClientY),
+      rect?.width ?? (isCollapsed ? 220 : 332),
+      rect?.height ?? (isCollapsed ? 44 : 420)
+    );
+    latestPanelPosRef.current = next;
+    setPanelPos(next);
+  };
+
+  const handleHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = dragStateRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    dragStateRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      localStorage.setItem(PANEL_POS_STORAGE_KEY, JSON.stringify(latestPanelPosRef.current));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const hiddenSet = useMemo(() => new Set(layout.hiddenIds), [layout.hiddenIds]);
 
@@ -136,13 +263,16 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
     [allDefaultItems, selectedId]
   );
 
-  const selectedCoreKey: CoreClusterKey | null = isCoreClusterKey(selectedId) ? selectedId : null;
+  const selectedCoreKey: string | null =
+    selectedId && (isMapLayoutClusterKey(selectedId) || clusterKeys.includes(selectedId))
+      ? selectedId
+      : null;
 
   // Resolve current inspector values
   const inspectorValues = useMemo(() => {
     if (selectedCoreKey) {
-      const e = layout[selectedCoreKey];
-      const meta = CORE_CLUSTER_META[selectedCoreKey];
+      const e = getClusterEntry(layout, selectedCoreKey);
+      const meta = getClusterMeta(selectedCoreKey);
       return {
         kind: 'core' as const,
         id: selectedCoreKey,
@@ -194,7 +324,7 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
 
   const applyInspectorPatch = (patch: Partial<{ x: number; y: number; scaleX: number; scaleY: number; zIndex: number }>) => {
     if (!inspectorValues) return;
-    const next = cloneMapLayout(layout);
+    let next = cloneMapLayout(layout);
 
     const clampX = (v: number) => Math.max(0, Math.min(2400, Math.round(v)));
     const clampY = (v: number) => Math.max(0, Math.min(1600, Math.round(v)));
@@ -213,15 +343,14 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
     const nz = patch.zIndex !== undefined ? clampZ(patch.zIndex) : inspectorValues.zIndex;
 
     if (inspectorValues.kind === 'core') {
-      const k = inspectorValues.id as CoreClusterKey;
-      next[k] = {
+      next = setClusterEntry(next, inspectorValues.id, {
         x: nx,
         y: ny,
         scale: Math.round(((sx + sy) / 2) * 100) / 100,
         scaleX: sx,
         scaleY: sy,
         zIndex: nz,
-      };
+      });
     } else if (inspectorValues.kind === 'custom') {
       const idx = next.customItems.findIndex(c => c.id === inspectorValues.id);
       if (idx >= 0) {
@@ -278,11 +407,11 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
   };
 
   const handleCopyTsJson = async () => {
-    const snippet = formatTsJsonConfig(layout);
+    const snippet = formatTsJsonConfig(layout, clusterKeys);
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(snippet);
-        onShowToast('Đã copy TS/JSON config vào clipboard!', 'success');
+        onShowToast('Đã sao chép JSON cấu hình MAP_LAYOUT_CONFIG!', 'success');
         setCopyPreview(null);
         return;
       }
@@ -290,7 +419,7 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
       // fallback textarea
     }
     setCopyPreview(snippet);
-    onShowToast('Đã mở khung copy TS/JSON config bên dưới.', 'info');
+    onShowToast('Đã mở khung sao chép JSON cấu hình bên dưới.', 'info');
   };
 
   const handleResetAll = () => {
@@ -321,18 +450,24 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
       isModified: boolean;
     };
     const rows: Row[] = [
-      ...CORE_CLUSTER_KEYS.map(k => ({
-        id: k,
-        label: CORE_CLUSTER_META[k].label,
-        icon: CORE_CLUSTER_META[k].icon,
-        tag: 'Cụm' as const,
-        isHidden: hiddenSet.has(k),
-        isModified:
-          layout[k].x !== DEFAULT_MAP_LAYOUT[k].x ||
-          layout[k].y !== DEFAULT_MAP_LAYOUT[k].y ||
-          (layout[k].scaleX ?? layout[k].scale) !== 1 ||
-          (layout[k].scaleY ?? layout[k].scale) !== 1,
-      })),
+      ...clusterKeys.map(k => {
+        const meta = getClusterMeta(k);
+        const cur = getClusterEntry(layout, k);
+        const def = getDefaultClusterEntry(k);
+        return {
+          id: k,
+          label: meta.label,
+          icon: meta.icon,
+          tag: 'Cụm' as const,
+          isHidden: hiddenSet.has(k),
+          isModified:
+            cur.x !== def.x ||
+            cur.y !== def.y ||
+            (cur.scaleX ?? cur.scale) !== (def.scaleX ?? def.scale) ||
+            (cur.scaleY ?? cur.scale) !== (def.scaleY ?? def.scale) ||
+            (cur.zIndex ?? 20) !== (def.zIndex ?? 20),
+        };
+      }),
       ...layout.customItems.map(c => {
         const cat = MAP_SPRITE_CATALOG.find(m => m.key === c.spriteKey);
         return {
@@ -362,14 +497,17 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
       if (q && !r.label.toLowerCase().includes(q) && !r.id.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [allDefaultItems, hiddenSet, layerFilter, layerSearch, layout]);
+  }, [allDefaultItems, clusterKeys, hiddenSet, layerFilter, layerSearch, layout]);
 
   if (!isOpen) {
     return (
-      <div className="fixed top-20 left-3 z-40">
+      <div className="fixed z-40" style={{ left: panelPos.x, top: panelPos.y }}>
         <button
           type="button"
-          onClick={() => onToggleOpen(true)}
+          onClick={() => {
+            setIsCollapsed(false);
+            onToggleOpen(true);
+          }}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100/95 hover:bg-amber-200 text-amber-950 font-black text-xs border-2 border-amber-700 shadow-lg transition cursor-pointer"
           title="Mở bảng căn chỉnh bản đồ dành cho Admin"
         >
@@ -380,18 +518,76 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
     );
   }
 
+  if (isCollapsed) {
+    return (
+      <div
+        ref={panelRef}
+        className="fixed z-40 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#fff8ec]/95 backdrop-blur-sm border-[2.5px] border-amber-800 shadow-2xl text-amber-950 select-none"
+        style={{ left: panelPos.x, top: panelPos.y }}
+      >
+        <div
+          onPointerDown={handleHeaderPointerDown}
+          onPointerMove={handleHeaderPointerMove}
+          onPointerUp={handleHeaderPointerUp}
+          onPointerCancel={handleHeaderPointerUp}
+          className="flex items-center gap-1.5 cursor-grab active:cursor-grabbing pr-1"
+          title="Kéo để di chuyển bảng Căn Map"
+        >
+          <span className="text-amber-700 font-black text-xs leading-none">⋮⋮</span>
+          <span className="text-xs">🛠️</span>
+          <span className="font-black text-xs whitespace-nowrap">Căn Map</span>
+          {inspectorValues && (
+            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-full max-w-[110px] truncate">
+              {inspectorValues.icon} {inspectorValues.label}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsCollapsed(false)}
+          className="w-6 h-6 rounded-full bg-amber-200 hover:bg-amber-300 text-amber-950 font-black text-xs border border-amber-700/50 flex items-center justify-center cursor-pointer"
+          title="Mở rộng bảng Căn Map"
+          aria-label="Mở rộng bảng căn map"
+        >
+          ▾
+        </button>
+        <button
+          type="button"
+          onClick={() => onToggleOpen(false)}
+          className="w-6 h-6 rounded-full bg-amber-100 hover:bg-white text-amber-900 font-black text-xs border border-amber-700/40 flex items-center justify-center cursor-pointer"
+          title="Đóng bảng Căn Map"
+          aria-label="Đóng bảng căn map"
+        >
+          ✕
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed top-20 left-3 z-40 w-[332px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-170px)] flex flex-col rounded-2xl bg-[#fff8ec]/95 backdrop-blur-sm border-[2.5px] border-amber-800 shadow-2xl text-amber-950 overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-amber-200/85 border-b border-amber-700/40 shrink-0">
+    <div
+      ref={panelRef}
+      style={{ left: panelPos.x, top: panelPos.y }}
+      className="fixed z-40 w-[332px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-140px)] flex flex-col rounded-2xl bg-[#fff8ec]/95 backdrop-blur-sm border-[2.5px] border-amber-800 shadow-2xl text-amber-950 overflow-hidden"
+    >
+      {/* Draggable Header */}
+      <div
+        onPointerDown={handleHeaderPointerDown}
+        onPointerMove={handleHeaderPointerMove}
+        onPointerUp={handleHeaderPointerUp}
+        onPointerCancel={handleHeaderPointerUp}
+        className="flex items-center justify-between px-3 py-2 bg-amber-200/85 border-b border-amber-700/40 shrink-0 cursor-grab active:cursor-grabbing select-none"
+        title="Kéo thanh tiêu đề để di chuyển bảng"
+      >
         <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-amber-800/80 font-black text-xs leading-none">⋮⋮</span>
           <span className="text-sm">🛠️</span>
           <span className="font-black text-xs truncate">Căn Map (Admin)</span>
-          <span className="text-[9px] font-black text-emerald-800 bg-emerald-100 border border-emerald-400 px-1.5 py-0.5 rounded">
+          <span className="text-[9px] font-black text-emerald-800 bg-emerald-100 border border-emerald-400 px-1.5 py-0.5 rounded shrink-0">
             Sheet ✓
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             disabled={!canUndo}
@@ -416,9 +612,19 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setIsCollapsed(true)}
+            className="w-6 h-6 rounded-full bg-amber-100 hover:bg-white text-amber-900 font-black text-xs border border-amber-700/40 flex items-center justify-center cursor-pointer"
+            title="Thu gọn thành thanh nhỏ"
+            aria-label="Thu gọn bảng căn map"
+          >
+            —
+          </button>
+          <button
+            type="button"
             onClick={() => onToggleOpen(false)}
             className="w-6 h-6 rounded-full bg-amber-100 hover:bg-white text-amber-900 font-black text-xs border border-amber-700/40 flex items-center justify-center cursor-pointer"
-            aria-label="Thu gọn bảng căn map"
+            title="Đóng bảng căn map"
+            aria-label="Đóng bảng căn map"
           >
             ✕
           </button>
@@ -463,7 +669,7 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
         {([
           { id: 'inspect', label: 'Chỉnh' },
           { id: 'add', label: `Sprite (${MAP_SPRITE_CATALOG.length})` },
-          { id: 'layers', label: `Layer (${allDefaultItems.length + CORE_CLUSTER_KEYS.length + layout.customItems.length})` },
+          { id: 'layers', label: `Layer (${allDefaultItems.length + clusterKeys.length + layout.customItems.length})` },
         ] as const).map(t => (
           <button
             key={t.id}
@@ -498,23 +704,26 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
           <>
             {/* Quick core cluster pills */}
             <div className="flex flex-wrap gap-1">
-              {CORE_CLUSTER_KEYS.map(k => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => {
-                    onSelectId(k);
-                    onChangeEditorMode('select');
-                  }}
-                  className={`px-1.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
-                    selectedId === k
-                      ? 'bg-amber-600 text-white border-amber-900'
-                      : 'bg-white text-amber-950 border-amber-300 hover:bg-amber-50'
-                  }`}
-                >
-                  {CORE_CLUSTER_META[k].icon} {CORE_CLUSTER_META[k].label}
-                </button>
-              ))}
+              {clusterKeys.map(k => {
+                const meta = getClusterMeta(k);
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      onSelectId(k);
+                      onChangeEditorMode('select');
+                    }}
+                    className={`px-1.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
+                      selectedId === k
+                        ? 'bg-amber-600 text-white border-amber-900'
+                        : 'bg-white text-amber-950 border-amber-300 hover:bg-amber-50'
+                    }`}
+                  >
+                    {meta.icon} {meta.label}
+                  </button>
+                );
+              })}
             </div>
 
             {inspectorValues ? (
@@ -826,9 +1035,9 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
           <button
             type="button"
             onClick={() => void handleCopyTsJson()}
-            className="py-1.5 px-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-500 font-black text-[10.5px] cursor-pointer"
+            className="col-span-2 py-1.5 px-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-500 font-black text-[10.5px] cursor-pointer"
           >
-            📋 Copy TS/JSON
+            📋 Sao chép JSON cấu hình
           </button>
           <button
             type="button"
@@ -837,14 +1046,14 @@ export const AdminMapCalibrator: React.FC<AdminMapCalibratorProps> = ({
           >
             ↺ Reset mặc định
           </button>
+          <button
+            type="button"
+            onClick={handleLogoutClick}
+            className="py-1.5 px-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-400 font-black text-[10.5px] cursor-pointer"
+          >
+            🚪 Đăng xuất
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={handleLogoutClick}
-          className="w-full py-1 px-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-400 font-black text-[10.5px] cursor-pointer"
-        >
-          🚪 Đăng xuất / Xóa cache
-        </button>
       </div>
     </div>
   );

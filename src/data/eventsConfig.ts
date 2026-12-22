@@ -135,22 +135,18 @@ export const WEEKLY_EVENTS_POOL: WeeklyEventConfig[] = [
 ];
 
 /**
- * Returns 2 synchronized weekly events determined strictly by `year + weekNumber` (plus optional admin offset).
- * Always includes at least 1 coop/festival feel cleanly when offset rotates through all pairs.
+ * Returns 1 synchronized weekly event determined strictly by `year + weekNumber` (plus optional admin offset)
+ * so only a single main event buff is active each week.
  */
 export function getActiveWeeklyEvents(
   nowMs: number = Date.now(),
   offsetWeeks: number = 0
 ): WeeklyEventConfig[] {
   const { seed } = getWeekInfo(nowMs, offsetWeeks);
-  const rng = mulberry32(seed * 7919 + 13);
-  const pool = [...WEEKLY_EVENTS_POOL];
-  const picked: WeeklyEventConfig[] = [];
-  for (let i = 0; i < 2 && pool.length > 0; i++) {
-    const idx = Math.floor(rng() * pool.length);
-    picked.push(pool.splice(idx, 1)[0]);
-  }
-  return picked;
+  const pool = WEEKLY_EVENTS_POOL;
+  if (pool.length === 0) return [];
+  const idx = ((seed % pool.length) + pool.length) % pool.length;
+  return [pool[idx]];
 }
 
 export function isWeeklyEventActive(

@@ -327,11 +327,11 @@ export const EventsModal: React.FC<EventsModalProps> = ({
                 </div>
               </div>
 
-              {/* Active Weekly Seeded Events (2 synchronized events) */}
+              {/* Active Weekly Seeded Event (1 synchronized theme per week) */}
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-xs font-black text-amber-950 uppercase tracking-wide flex items-center gap-1.5">
                   <Sparkles size={14} className="text-amber-500" />
-                  Sự kiện cộng đồng tuần này (đồng bộ cả lớp)
+                  Sự kiện chủ đề tuần này (đồng bộ cả lớp)
                 </h3>
                 <button
                   type="button"
@@ -344,13 +344,13 @@ export const EventsModal: React.FC<EventsModalProps> = ({
                     );
                   }}
                   className="px-2.5 py-1 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-[10.5px] font-black flex items-center gap-1"
-                  title="Đổi cặp sự kiện tuần (dành cho Admin / kiểm thử)"
+                  title="Đổi sự kiện tuần (dành cho Admin / kiểm thử)"
                 >
                   <RefreshCw size={12} /> Đổi sự kiện thử
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className={weeklyEvents.length <= 1 ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
                 {weeklyEvents.map(ev => (
                   <div
                     key={ev.id}

@@ -36,6 +36,7 @@ import { LandscapeGuard } from './components/LandscapeGuard';
 import { NotificationToast, ToastMessage } from './components/NotificationToast';
 import { EventsModal } from './components/EventsModal';
 import { EventHudBanner, MysteryMerchantModal } from './components/EventHudBanner';
+import { EnergyModal } from './components/EnergyModal';
 import { isWeekendTime } from './data/eventsConfig';
 import confetti from 'canvas-confetti';
 import { Sparkles, Clock } from 'lucide-react';
@@ -43,6 +44,7 @@ import { Sparkles, Clock } from 'lucide-react';
 export default function App() {
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [needsLogin, setNeedsLogin] = useState<boolean>(false);
+  const [showEnergy, setShowEnergy] = useState<boolean>(false);
   const [isLoadingCloud, setIsLoadingCloud] = useState<boolean>(false);
   const [state, setState] = useState<GameState>(gameStore.getState());
   const [activeTab, setActiveTab] = useState<ActiveTab>('farm');
@@ -274,17 +276,10 @@ export default function App() {
         }}
         onOpenLeaderboard={() => setShowLeaderboard(true)}
         onOpenAdmin={() => setShowAdmin(true)}
+        onOpenEnergy={() => setShowEnergy(true)}
       />
 
-      {/* Live Random Mini-Event / Weekend Festival Floating Banner */}
-      {(activeTab === 'farm' || activeTab === 'pond' || activeTab === 'dog' || activeTab === 'house' || activeTab === 'mill') && (
-        <EventHudBanner
-          activeMiniEvent={state.activeMiniEvent ?? null}
-          isWeekend={isWeekendTime()}
-          onOpenEvents={() => setShowEvents(true)}
-          onOpenMerchant={() => setShowMerchant(true)}
-        />
-      )}
+      {/* Surprise Event HUD Banner temporarily hidden to keep the map clean */}
 
       {/* Main Game Content Area - full viewport edge-to-edge, no scroll */}
       <main className="flex-1 min-h-0 w-full relative overflow-hidden">
@@ -331,6 +326,7 @@ export default function App() {
             getRemainingBreeds={z => gameStore.getRemainingBreedsToday(z)}
             onHelpFriendBarn={(friendUid, kind) => gameStore.helpFriendBarn(friendUid, kind)}
             onCoBreedFriend={params => gameStore.startBreeding(params)}
+            onTillPlot={plotId => gameStore.tillPlot(plotId)}
             onPlant={(plotId, cropId) => gameStore.plantCrop(plotId, cropId)}
             onWater={plotId => gameStore.waterPlot(plotId)}
             onCarePlot={plotId => gameStore.resolveCareEvent(plotId)}
@@ -379,7 +375,7 @@ export default function App() {
             onClaimForage={spotId => gameStore.claimForestForage(spotId)}
             onOpenEvents={() => setShowEvents(true)}
             isWeekend={isWeekendTime()}
-            activeMiniEvent={state.activeMiniEvent ?? null}
+            activeMiniEvent={null}
             onOpenMerchant={() => setShowMerchant(true)}
             onClaimGiftBox={() => {
               const res = gameStore.claimMiniEventGiftBox();
@@ -836,6 +832,8 @@ export default function App() {
         <LeaderboardModal
           profile={state.profile}
           achievements={state.achievements}
+          friends={state.friends}
+          onBeforeFetch={() => gameStore.flushCloudSave(false, true)}
           onClaimAchievement={id => gameStore.claimAchievementReward(id)}
           onShowToast={showToast}
           onCelebrate={triggerConfetti}
@@ -993,6 +991,25 @@ export default function App() {
             onSell={qty => gameStore.sellToMysteryMerchant(qty)}
             onShowToast={showToast}
             onClose={() => setShowMerchant(false)}
+          />
+        );
+      })()}
+
+      {showEnergy && (() => {
+        const energyState = gameStore.getEnergyState();
+        return (
+          <EnergyModal
+            playerLevel={state.profile.level}
+            playerGems={state.profile.gems}
+            energy={energyState.energy}
+            maxEnergy={energyState.maxEnergy}
+            nextRegenSec={energyState.nextRegenSec}
+            snackUsedToday={energyState.snackUsedToday}
+            snackItems={energyState.snackItems}
+            onBuyFullEnergy={() => gameStore.buyFullEnergyWithGems()}
+            onEatSnack={itemId => gameStore.eatSnackForEnergy(itemId)}
+            onShowToast={showToast}
+            onClose={() => setShowEnergy(false)}
           />
         );
       })()}

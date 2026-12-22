@@ -1,3 +1,4 @@
+import { MAP_LAYOUT_CONFIG } from '../data/openWorldConfig';
 import {
   SoilPlot,
   FarmAnimal,
@@ -193,56 +194,214 @@ export async function loadFromGoogleSheets(userId: string): Promise<CloudLoadRes
   };
 }
 
-/**
- * Attempts to fetch class leaderboard from Google Sheets Web App (`?action=leaderboard`).
- * Returns null cleanly if endpoint does not support leaderboard or is unreachable.
- */
-export async function fetchLeaderboardFromGoogleSheets(): Promise<LeaderboardEntry[] | null> {
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 4500);
-    const res = await fetch(`${API_URL}?action=leaderboard`, {
-      method: 'GET',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    window.clearTimeout(timer);
-    if (!res.ok) return null;
+const HEADER_PLACEHOLDER_IDS = new Set(['userid', 'user_id', 'uid', 'id', 'mahs', 'ma_hs', 'studentid']);
 
-    const raw = await res.json();
-    const list: unknown[] | null = Array.isArray(raw)
-      ? raw
-      : raw && typeof raw === 'object' && Array.isArray(raw.leaderboard)
-      ? raw.leaderboard
-      : raw && typeof raw === 'object' && Array.isArray(raw.data)
-      ? raw.data
-      : null;
+function toFiniteNumber(val: unknown): number | undefined {
+  if (val === null || val === undefined || val === '') return undefined;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : undefined;
+}
 
-    if (!list || list.length === 0) return null;
+function extractRawLeaderboardRows(raw: unknown): Array<{ keyHint?: string; row: Record<string, unknown> }> {
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map(row => ({ row }));
+  }
+  if (!raw || typeof raw !== 'object') return [];
 
-    const entries: LeaderboardEntry[] = [];
-    for (const row of list) {
-      if (!row || typeof row !== 'object') continue;
-      const r = row as Record<string, unknown>;
-      const userId = String(r.userId ?? r.uid ?? '').trim();
-      const name = String(r.name ?? userId).trim();
-      const level = Number(r.level);
-      const xp = Number(r.xp ?? 0);
-      if (!userId && !name) continue;
-      if (!Number.isFinite(level) || level <= 0) continue;
-      entries.push({
-        userId: userId || name,
-        name: name || userId,
-        level: Math.floor(level),
-        xp: Number.isFinite(xp) ? Math.max(0, Math.floor(xp)) : 0,
-        avatar: typeof r.avatar === 'string' ? r.avatar : undefined,
+  const obj = raw as Record<string, unknown>;
+  const arrayKeys = [
+    'leaderboard',
+    'data',
+    'players',
+    'users',
+    'rows',
+    'list',
+    'items',
+    'records',
+    'results',
+    'ranking',
+    'rankings',
+  ];
+
+  for (const k of arrayKeys) {
+    const candidate = obj[k];
+    if (Array.isArray(candidate)) {
+      return candidate
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map(row => ({ row }));
+    }
+    if (candidate && typeof candidate === 'object') {
+      const nestedEntries = extractRawLeaderboardRows(candidate);
+      if (nestedEntries.length > 0) return nestedEntries;
+    }
+  }
+
+  // Handle plain object maps keyed by userId (e.g. { "hs001": { name, level, xp } })
+  const mapped: Array<{ keyHint?: string; row: Record<string, unknown> }> = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'ok' || k === 'success' || k === 'status' || k === 'error' || k === 'message') continue;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const rec = v as Record<string, unknown>;
+      if (
+        'level' in rec ||
+        'playerLevel' in rec ||
+        'lv' in rec ||
+        'xp' in rec ||
+        'exp' in rec ||
+        'name' in rec ||
+        'username' in rec ||
+        'gameState' in rec ||
+        'profile' in rec
+      ) {
+        mapped.push({ keyHint: k, row: rec });
+      }
+    }
+  }
+  return mapped;
+}
+
+function parseLeaderboardEntries(raw: unknown): LeaderboardEntry[] {
+  const rows = extractRawLeaderboardRows(raw);
+  if (rows.length === 0) return [];
+
+  const byKey = new Map<string, LeaderboardEntry>();
+
+  for (const { keyHint, row: r } of rows) {
+    const parsedGs = parseMaybeJson<Partial<SerializedGameState>>(r.gameState ?? r.state ?? r.saveData);
+    const profileObj =
+      (parsedGs?.profile && typeof parsedGs.profile === 'object'
+        ? (parsedGs.profile as unknown as Record<string, unknown>)
+        : undefined) ??
+      (r.profile && typeof r.profile === 'object' ? (r.profile as Record<string, unknown>) : undefined);
+
+    const rawId =
+      r.userId ??
+      r.uid ??
+      r.id ??
+      r.user_id ??
+      r.userID ??
+      r.studentId ??
+      r.student_id ??
+      r.maHS ??
+      r.ma_hs ??
+      r.email ??
+      profileObj?.uid ??
+      profileObj?.userId ??
+      keyHint ??
+      '';
+    const userId = String(rawId).trim();
+
+    const rawName =
+      r.name ??
+      r.username ??
+      r.displayName ??
+      r.playerName ??
+      r.fullName ??
+      r.hoTen ??
+      r.ten ??
+      profileObj?.name ??
+      userId;
+    const name = String(rawName).trim();
+
+    if (!userId && !name) continue;
+
+    // Skip accidental spreadsheet header rows
+    const lowerId = userId.toLowerCase();
+    const rawLevelCandidate =
+      r.level ??
+      r.playerLevel ??
+      r.lv ??
+      r.Level ??
+      r.LEVEL ??
+      profileObj?.level;
+    const parsedLevel = toFiniteNumber(rawLevelCandidate);
+    if (HEADER_PLACEHOLDER_IDS.has(lowerId) && parsedLevel === undefined) continue;
+
+    // Do NOT drop players with missing or 0 level — default to level 1
+    const level = parsedLevel !== undefined && parsedLevel > 0 ? Math.floor(parsedLevel) : 1;
+
+    const rawXpCandidate =
+      r.xp ??
+      r.exp ??
+      r.XP ??
+      r.totalXp ??
+      r.experience ??
+      profileObj?.xp;
+    const parsedXp = toFiniteNumber(rawXpCandidate);
+    const xp = parsedXp !== undefined ? Math.max(0, Math.floor(parsedXp)) : 0;
+
+    const rawAvatar = r.avatar ?? r.icon ?? profileObj?.avatar;
+    const avatar = typeof rawAvatar === 'string' && rawAvatar.trim() ? rawAvatar.trim() : undefined;
+
+    const resolvedId = userId || name;
+    const resolvedName = name || userId;
+    const dedupeKey = resolvedId.toLowerCase();
+
+    const existing = byKey.get(dedupeKey);
+    if (
+      !existing ||
+      level > existing.level ||
+      (level === existing.level && xp > existing.xp)
+    ) {
+      byKey.set(dedupeKey, {
+        userId: resolvedId,
+        name: resolvedName,
+        level,
+        xp,
+        avatar: avatar ?? existing?.avatar,
       });
     }
-
-    return entries.length > 0 ? entries : null;
-  } catch {
-    return null;
   }
+
+  return Array.from(byKey.values());
+}
+
+/**
+ * Fetches class leaderboard from Google Sheets Web App.
+ * Uses a generous timeout for Apps Script cold starts and falls back across
+ * common action names when the primary endpoint returns empty or <= 1 entry.
+ */
+export async function fetchLeaderboardFromGoogleSheets(): Promise<LeaderboardEntry[] | null> {
+  const actions = ['leaderboard', 'getLeaderboard', 'getAllUsers', 'getPlayers'];
+  let bestEntries: LeaderboardEntry[] | null = null;
+
+  for (const action of actions) {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 10000);
+      const res = await fetch(`${API_URL}?action=${encodeURIComponent(action)}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      if (!res.ok) continue;
+
+      const text = await res.text();
+      if (!text || !text.trim()) continue;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        continue;
+      }
+
+      const parsed = parseLeaderboardEntries(raw);
+      if (parsed.length > 0 && (!bestEntries || parsed.length > bestEntries.length)) {
+        bestEntries = parsed;
+      }
+      // If we got multiple real players, return immediately without extra round trips
+      if (bestEntries && bestEntries.length >= 2) {
+        return bestEntries;
+      }
+    } catch {
+      // Try next fallback action
+    }
+  }
+
+  return bestEntries;
 }
 
 /**
@@ -267,49 +426,64 @@ export async function saveToGoogleSheets(
 
 /**
  * Looks up another student account by userId from Google Sheets Web App (`GET ?userId=...`).
+ * Tries both original casing and lowercase when needed.
  */
 export async function lookupPlayerById(friendId: string): Promise<PlayerLookupResult> {
   const cleanId = friendId.trim();
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(`${API_URL}?userId=${encodeURIComponent(cleanId)}`, {
-      method: 'GET',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    window.clearTimeout(timer);
-    if (!res.ok) {
-      return { found: false, online: false, userId: cleanId };
+  if (!cleanId) return { found: false, online: false, userId: cleanId };
+
+  const lowerId = cleanId.toLowerCase();
+  const idsToTry = lowerId !== cleanId ? [cleanId, lowerId] : [cleanId];
+  let reachedServer = false;
+
+  for (const targetId of idsToTry) {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 7000);
+      const res = await fetch(`${API_URL}?userId=${encodeURIComponent(targetId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      if (!res.ok) continue;
+
+      reachedServer = true;
+      const data = await res.json();
+      if (!data || !data.found) continue;
+
+      const parsedGs = parseMaybeJson<Partial<SerializedGameState>>(data.gameState);
+      const parsedLevel = toFiniteNumber(
+        data.level ?? data.playerLevel ?? data.lv ?? parsedGs?.profile?.level
+      );
+      const parsedXp = toFiniteNumber(
+        data.xp ?? data.exp ?? data.totalXp ?? parsedGs?.profile?.xp
+      );
+
+      return {
+        found: true,
+        online: true,
+        userId: typeof data.userId === 'string' && data.userId.trim() ? data.userId.trim() : targetId,
+        name:
+          typeof data.name === 'string' && data.name.trim()
+            ? data.name.trim()
+            : typeof data.username === 'string' && data.username.trim()
+            ? data.username.trim()
+            : parsedGs?.profile?.name || targetId,
+        level: parsedLevel !== undefined && parsedLevel > 0 ? Math.floor(parsedLevel) : 1,
+        xp: parsedXp !== undefined ? Math.max(0, Math.floor(parsedXp)) : 0,
+        avatar:
+          typeof data.avatar === 'string' && data.avatar.trim()
+            ? data.avatar.trim()
+            : parsedGs?.profile?.avatar || '🧑‍🌾',
+        avatarConfig: parsedGs?.avatarConfig,
+      };
+    } catch {
+      // Network or timeout error; try next variant or return offline
     }
-    const data = await res.json();
-    if (!data || !data.found) {
-      return { found: false, online: true, userId: cleanId };
-    }
-    let parsedGs: Partial<SerializedGameState> | null = null;
-    if (data.gameState) {
-      if (typeof data.gameState === 'string') {
-        try {
-          parsedGs = JSON.parse(data.gameState) as Partial<SerializedGameState>;
-        } catch {
-          parsedGs = null;
-        }
-      } else if (typeof data.gameState === 'object') {
-        parsedGs = data.gameState as Partial<SerializedGameState>;
-      }
-    }
-    return {
-      found: true,
-      online: true,
-      userId: typeof data.userId === 'string' ? data.userId : cleanId,
-      name: typeof data.name === 'string' ? data.name : parsedGs?.profile?.name || cleanId,
-      level: Number.isFinite(Number(data.level)) ? Number(data.level) : parsedGs?.profile?.level ?? 1,
-      avatar: parsedGs?.profile?.avatar || '🧑‍🌾',
-      avatarConfig: parsedGs?.avatarConfig,
-    };
-  } catch {
-    return { found: false, online: false, userId: cleanId };
   }
+
+  return { found: false, online: reachedServer, userId: cleanId };
 }
 
 export function isFriendAcceptedMail(mail: {
@@ -586,14 +760,98 @@ export interface MapLayoutConfig {
   farmGrid: MapLayoutEntry;
   livestockPen: MapLayoutEntry;
   processingMill: MapLayoutEntry;
+  restaurant: MapLayoutEntry;
   showFence: boolean;
   overrides: Record<string, MapItemOverride>;
   customItems: CustomMapItem[];
   hiddenIds: string[];
+  /** Extra dynamic cluster entries automatically discovered from MAP_LAYOUT_CONFIG */
+  extraClusters?: Record<string, MapLayoutEntry>;
+}
+
+const RESERVED_LAYOUT_CONFIG_KEYS = new Set([
+  'coordSpace',
+  'showFence',
+  'overrides',
+  'customItems',
+  'hiddenIds',
+  'extraClusters',
+]);
+
+const KNOWN_CORE_CLUSTER_KEYS = [
+  'fishPond',
+  'petHouse',
+  'farmGrid',
+  'livestockPen',
+  'processingMill',
+  'restaurant',
+] as const;
+
+type KnownCoreClusterKey = (typeof KNOWN_CORE_CLUSTER_KEYS)[number];
+
+function isKnownCoreClusterKey(id: string): id is KnownCoreClusterKey {
+  return (KNOWN_CORE_CLUSTER_KEYS as readonly string[]).includes(id);
+}
+
+function isMapLayoutEntryLike(val: unknown): val is Partial<MapLayoutEntry> & { x: number; y: number } {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return false;
+  const rec = val as Record<string, unknown>;
+  return typeof rec.x === 'number' && typeof rec.y === 'number';
+}
+
+function readConfigClusterDefaults(): Record<string, MapLayoutEntry> {
+  const out: Record<string, MapLayoutEntry> = {};
+  const rawCfg = MAP_LAYOUT_CONFIG as Record<string, unknown>;
+  for (const [key, val] of Object.entries(rawCfg)) {
+    if (RESERVED_LAYOUT_CONFIG_KEYS.has(key)) continue;
+    if (!isMapLayoutEntryLike(val)) continue;
+    const scale = typeof val.scale === 'number' && Number.isFinite(val.scale) ? val.scale : 1;
+    out[key] = {
+      x: Math.round(val.x),
+      y: Math.round(val.y),
+      scale,
+      scaleX: typeof val.scaleX === 'number' ? val.scaleX : scale,
+      scaleY: typeof val.scaleY === 'number' ? val.scaleY : scale,
+      zIndex: typeof val.zIndex === 'number' ? Math.round(val.zIndex) : 20,
+    };
+  }
+  return out;
+}
+
+/**
+ * Returns every cluster key declared in MAP_LAYOUT_CONFIG (plus known core keys).
+ * Any new `{ x, y, scale }` prop added to `MAP_LAYOUT_CONFIG` becomes editable automatically.
+ */
+export function getDynamicClusterKeys(): string[] {
+  const keys = new Set<string>(KNOWN_CORE_CLUSTER_KEYS);
+  const configDefaults = readConfigClusterDefaults();
+  for (const k of Object.keys(configDefaults)) {
+    keys.add(k);
+  }
+  return Array.from(keys);
+}
+
+export function isMapLayoutClusterKey(id: string | null | undefined): id is string {
+  if (!id) return false;
+  if (isKnownCoreClusterKey(id)) return true;
+  const rawCfg = MAP_LAYOUT_CONFIG as Record<string, unknown>;
+  return !RESERVED_LAYOUT_CONFIG_KEYS.has(id) && isMapLayoutEntryLike(rawCfg[id]);
 }
 
 export const MAP_LAYOUT_DRAFT_KEY = 'ntku_map_layout_draft_v1';
 export const ADMIN_CHECK_CACHE_KEY = 'ntku_sheet_admin_check_v1';
+
+const CONFIG_CLUSTER_DEFAULTS = readConfigClusterDefaults();
+
+function buildInitialExtraClusters(): Record<string, MapLayoutEntry> {
+  const extra: Record<string, MapLayoutEntry> = {};
+  for (const [key, entry] of Object.entries(CONFIG_CLUSTER_DEFAULTS)) {
+    if (!isKnownCoreClusterKey(key)) {
+      extra[key] = { ...entry };
+    }
+  }
+  return extra;
+}
 
 /** Default world coordinates (2400×1600) matching openWorldConfig.ts + CozyFarmView.tsx */
 export const DEFAULT_MAP_LAYOUT: MapLayoutConfig = {
@@ -602,16 +860,56 @@ export const DEFAULT_MAP_LAYOUT: MapLayoutConfig = {
   farmGrid: { x: 1110, y: 695, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25 },
   livestockPen: { x: 2000, y: 820, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20 },
   processingMill: { x: 2140, y: 585, scale: 1, scaleX: 1, scaleY: 1, zIndex: 18 },
+  restaurant: CONFIG_CLUSTER_DEFAULTS.restaurant
+    ? { ...CONFIG_CLUSTER_DEFAULTS.restaurant }
+    : { x: 1200, y: 120, scale: 1.25, scaleX: 1.25, scaleY: 1.25, zIndex: 19 },
   showFence: true,
   overrides: {},
   customItems: [],
   hiddenIds: [],
+  extraClusters: buildInitialExtraClusters(),
 };
+
+export function getDefaultClusterEntry(id: string): MapLayoutEntry {
+  if (isKnownCoreClusterKey(id)) return { ...DEFAULT_MAP_LAYOUT[id] };
+  const fromExtra = DEFAULT_MAP_LAYOUT.extraClusters?.[id];
+  if (fromExtra) return { ...fromExtra };
+  const fromCfg = CONFIG_CLUSTER_DEFAULTS[id];
+  if (fromCfg) return { ...fromCfg };
+  return { x: 1200, y: 800, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20 };
+}
+
+export function getClusterEntry(layout: MapLayoutConfig, id: string): MapLayoutEntry {
+  if (isKnownCoreClusterKey(id)) return layout[id];
+  if (layout.extraClusters?.[id]) return layout.extraClusters[id];
+  return getDefaultClusterEntry(id);
+}
+
+export function setClusterEntry(
+  layout: MapLayoutConfig,
+  id: string,
+  entry: MapLayoutEntry
+): MapLayoutConfig {
+  if (isKnownCoreClusterKey(id)) {
+    return { ...layout, [id]: entry };
+  }
+  return {
+    ...layout,
+    extraClusters: {
+      ...(layout.extraClusters ?? {}),
+      [id]: entry,
+    },
+  };
+}
 
 export function cloneMapLayout(layout: MapLayoutConfig): MapLayoutConfig {
   const overridesCopy: Record<string, MapItemOverride> = {};
   for (const [k, v] of Object.entries(layout.overrides ?? {})) {
     overridesCopy[k] = { ...v };
+  }
+  const extraCopy: Record<string, MapLayoutEntry> = {};
+  for (const [k, v] of Object.entries(layout.extraClusters ?? {})) {
+    extraCopy[k] = { ...v };
   }
   return {
     fishPond: { ...layout.fishPond },
@@ -619,10 +917,12 @@ export function cloneMapLayout(layout: MapLayoutConfig): MapLayoutConfig {
     farmGrid: { ...layout.farmGrid },
     livestockPen: { ...layout.livestockPen },
     processingMill: { ...layout.processingMill },
+    restaurant: { ...(layout.restaurant ?? DEFAULT_MAP_LAYOUT.restaurant) },
     showFence: layout.showFence,
     overrides: overridesCopy,
     customItems: (layout.customItems ?? []).map(item => ({ ...item })),
     hiddenIds: [...(layout.hiddenIds ?? [])],
+    extraClusters: extraCopy,
   };
 }
 
@@ -730,16 +1030,46 @@ export function sanitizeMapLayout(raw: unknown): MapLayoutConfig {
     }
   }
 
+  const extraClusters: Record<string, MapLayoutEntry> = {};
+  const dynamicKeys = getDynamicClusterKeys();
+  const rawExtras =
+    rec.extraClusters && typeof rec.extraClusters === 'object' && !Array.isArray(rec.extraClusters)
+      ? (rec.extraClusters as Record<string, unknown>)
+      : {};
+  for (const key of dynamicKeys) {
+    if (isKnownCoreClusterKey(key)) continue;
+    const candidate = rec[key] !== undefined ? rec[key] : rawExtras[key];
+    extraClusters[key] = sanitizeEntry(candidate, getDefaultClusterEntry(key));
+  }
+  for (const [k, v] of Object.entries(rawExtras).slice(0, 60)) {
+    const cleanKey = k.trim().slice(0, 64);
+    if (!cleanKey || isKnownCoreClusterKey(cleanKey) || RESERVED_LAYOUT_CONFIG_KEYS.has(cleanKey)) continue;
+    if (extraClusters[cleanKey]) continue;
+    if (isMapLayoutEntryLike(v)) {
+      extraClusters[cleanKey] = sanitizeEntry(v, { x: 1200, y: 800, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20 });
+    }
+  }
+  for (const [k, v] of Object.entries(rec).slice(0, 80)) {
+    const cleanKey = k.trim().slice(0, 64);
+    if (!cleanKey || isKnownCoreClusterKey(cleanKey) || RESERVED_LAYOUT_CONFIG_KEYS.has(cleanKey)) continue;
+    if (extraClusters[cleanKey]) continue;
+    if (isMapLayoutEntryLike(v)) {
+      extraClusters[cleanKey] = sanitizeEntry(v, { x: 1200, y: 800, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20 });
+    }
+  }
+
   return {
     fishPond: sanitizeEntry(rec.fishPond, DEFAULT_MAP_LAYOUT.fishPond),
     petHouse: sanitizeEntry(rec.petHouse, DEFAULT_MAP_LAYOUT.petHouse),
     farmGrid: sanitizeEntry(rec.farmGrid, DEFAULT_MAP_LAYOUT.farmGrid),
     livestockPen: sanitizeEntry(rec.livestockPen, DEFAULT_MAP_LAYOUT.livestockPen),
     processingMill: sanitizeEntry(rec.processingMill, DEFAULT_MAP_LAYOUT.processingMill),
+    restaurant: sanitizeEntry(rec.restaurant, DEFAULT_MAP_LAYOUT.restaurant),
     showFence: typeof rec.showFence === 'boolean' ? rec.showFence : DEFAULT_MAP_LAYOUT.showFence,
     overrides,
     customItems,
     hiddenIds,
+    extraClusters,
   };
 }
 

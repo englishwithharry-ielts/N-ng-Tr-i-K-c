@@ -4,6 +4,7 @@ import { Volume2, VolumeX, Shield, Trophy, Music, Pencil, Shirt, Mail, Maximize2
 import { soundService } from '../services/sound';
 import { ambientMusic } from '../services/ambientMusic';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
+import { getXpForNextLevel, getMaxEnergyForLevel } from '../data/gameConfig';
 
 interface NavbarHUDProps {
   profile: UserProfile;
@@ -19,6 +20,7 @@ interface NavbarHUDProps {
   onOpenMailbox: () => void;
   onOpenLeaderboard: () => void;
   onOpenAdmin: () => void;
+  onOpenEnergy?: () => void;
 }
 
 export const NavbarHUD: React.FC<NavbarHUDProps> = ({
@@ -35,6 +37,7 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
   onOpenMailbox,
   onOpenLeaderboard,
   onOpenAdmin,
+  onOpenEnergy,
 }) => {
   const [musicOpen, setMusicOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -107,8 +110,9 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
     }
   };
 
-  const xpNeeded = profile.level * 200;
-  const xpPercent = Math.min(100, Math.round((profile.xp / xpNeeded) * 100));
+  const xpNeeded = Math.max(1, getXpForNextLevel(profile.level));
+  const safeXp = Math.max(0, Math.floor(profile.xp));
+  const xpPercent = Math.min(100, Math.max(0, Math.round((safeXp / xpNeeded) * 100)));
 
   return (
     <header className="hud-topbar fixed top-0 left-0 right-0 z-40 px-2 sm:px-3 pt-1.5 sm:pt-2 pb-1 flex items-center justify-between gap-2 pointer-events-none">
@@ -149,7 +153,7 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
             </span>
           </div>
 
-          <div className="flex flex-col min-w-0 leading-none">
+          <div className="flex flex-col flex-1 min-w-[78px] sm:min-w-[144px] leading-none">
             <div className="flex items-center gap-1 min-w-0">
               <span
                 className={`font-black text-[11px] sm:text-xs tracking-wide truncate max-w-[70px] sm:max-w-[150px] drop-shadow ${
@@ -180,16 +184,20 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <div className="w-11 sm:w-24 bg-black/40 rounded-full h-1.5 sm:h-2 overflow-hidden border border-white/20">
+            <div
+              className="group/xp relative mt-1 w-full"
+              title=""
+              aria-label={`Kinh nghiệm: ${safeXp.toLocaleString('vi-VN')} trên ${xpNeeded.toLocaleString('vi-VN')} (${xpPercent}%)`}
+            >
+              <div className="w-full h-3 sm:h-3.5 bg-black/55 rounded-full overflow-hidden border border-white/25 shadow-inner p-[1px]">
                 <div
-                  className="progress-striped bg-gradient-to-r from-amber-300 to-yellow-200 h-full transition-all duration-300 rounded-full"
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-lime-400 to-yellow-300 transition-all duration-300 shadow-[0_0_8px_rgba(163,230,53,0.45)]"
                   style={{ width: `${xpPercent}%` }}
                 />
               </div>
-              <span className="hidden sm:inline text-[9px] font-bold text-amber-200 tabular-nums">
-                {profile.xp}/{xpNeeded}
-              </span>
+              <div className="pointer-events-none opacity-0 group-hover/xp:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 whitespace-nowrap rounded-lg bg-slate-950/95 text-amber-100 border border-amber-300/40 px-2 py-1 text-[10px] font-bold shadow-lg tabular-nums">
+                {xpPercent}% · {safeXp.toLocaleString('vi-VN')} / {xpNeeded.toLocaleString('vi-VN')} EXP
+              </div>
             </div>
           </div>
         </button>
@@ -226,6 +234,28 @@ export const NavbarHUD: React.FC<NavbarHUDProps> = ({
             {profile.gems.toLocaleString()}
           </span>
         </div>
+
+        {/* Energy Pill (opens Energy & Snack Recovery popup) */}
+        {onOpenEnergy && (() => {
+          const maxE = profile.maxEnergy ?? getMaxEnergyForLevel(profile.level);
+          const curE = Math.min(maxE, Math.max(0, profile.energy ?? maxE));
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                onOpenEnergy();
+              }}
+              title="Năng lượng & Ăn nhẹ hồi lực"
+              className="hud-currency-pill bg-lime-50/95 hover:bg-amber-50 backdrop-blur-md border border-emerald-700/45 rounded-full px-2 sm:px-2.5 py-1 flex items-center gap-1 shadow-[0_2px_8px_rgba(0,0,0,0.18)] active:translate-y-0.5 transition cursor-pointer"
+            >
+              <span className="text-xs sm:text-sm leading-none">⚡</span>
+              <span className="font-black text-emerald-950 text-[11px] sm:text-xs tabular-nums">
+                {curE}/{maxE}
+              </span>
+            </button>
+          );
+        })()}
 
         {/* Mailbox Button with Unread Badge */}
         <button

@@ -356,12 +356,11 @@ export const FishPond: React.FC<FishPondProps> = ({
 
         {/* Locked Sign */}
         {!isUnlocked && (
-          <g transform="translate(0, -10)">
+          <g transform="translate(0, -10)" pointerEvents="none">
             <rect x="-3" y="4" width="6" height="22" rx="1.5" fill="#a67238" stroke="#6d431e" strokeWidth="1.4" />
-            <rect x="-46" y="-20" width="92" height="26" rx="7" fill="#d9973b" stroke="#8c5a18" strokeWidth="1.8" />
-            <rect x="-42" y="-16" width="84" height="18" rx="4" fill="#fffbeb" stroke="#d4a054" strokeWidth="1" />
-            <text x="0" y="-4" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#78350f">
-              🔒 Mở khóa Lv.{POND_UNLOCK_LEVEL}
+            <rect x="-46" y="-20" width="92" height="26" rx="13" fill="#fffaf0" stroke="#6c4732" strokeWidth="2" />
+            <text x="0" y="-3" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#7c2d12">
+              {`🔒 Cấp ${POND_UNLOCK_LEVEL}`}
             </text>
           </g>
         )}

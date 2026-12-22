@@ -1909,7 +1909,34 @@ export const INITIAL_ACHIEVEMENTS: Achievement[] = [
 ];
 
 export const TOTAL_PLOTS = 20;
-export const POND_UNLOCK_LEVEL = 5;
+export const POND_UNLOCK_LEVEL = 20;
+
+export function getXpForNextLevel(level: number): number {
+  return Math.round(150 * Math.pow(1.32, Math.max(1, level) - 1));
+}
+
+export const ENERGY_REGEN_MS = 5 * 60 * 1000;
+export const MAX_DAILY_SNACK_ENERGY = 2;
+export const SNACK_ENERGY_BONUS = 20;
+export const SNACK_ENERGY_UNLOCK_LEVEL = 10;
+export const ENERGY_REFILL_GEMS = 5;
+
+/**
+ * Even-number maxEnergy formula across level milestones:
+ * Lv 1–9:   60 + (level - 1) * 2
+ * Lv 10–19: 90 + (level - 10) * 2
+ * Lv 20–29: 120 + (level - 20) * 2
+ * Lv 30–39: 150 + (level - 30) * 2
+ * Lv 40+:   200 + (level - 40) * 2
+ */
+export function getMaxEnergyForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(level));
+  if (lv < 10) return 60 + (lv - 1) * 2;
+  if (lv < 20) return 90 + (lv - 10) * 2;
+  if (lv < 30) return 120 + (lv - 20) * 2;
+  if (lv < 40) return 150 + (lv - 30) * 2;
+  return 200 + (lv - 40) * 2;
+}
 
 export const FISH_CONFIG: FishConfig[] = [
   // === GIAI ĐOẠN 1: TÂN THỦ (Lv.1 - Lv.4) ===

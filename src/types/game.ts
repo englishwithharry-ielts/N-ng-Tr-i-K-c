@@ -55,6 +55,7 @@ export interface SoilPlot {
   growthElapsed?: number; // accumulated growth time in seconds
   stolenByMe?: boolean; // used when visiting friends' farms
   soilTier?: SoilTier;
+  tilled?: boolean; // true once hoed and ready for planting; resets to false on unlock/harvest
 }
 
 export type AnimalVariantRarity = 'common' | 'uncommon' | 'rare' | 'mythic';
@@ -297,6 +298,11 @@ export interface UserProfile {
   xp: number;
   coins: number;
   gems: number;
+  energy?: number;
+  maxEnergy?: number;
+  lastEnergyTickAt?: number;
+  snackEnergyUsedToday?: number;
+  snackEnergyDateStr?: string;
   isAdmin: boolean;
   createdAt: number;
 }

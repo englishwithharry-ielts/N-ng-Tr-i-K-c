@@ -117,7 +117,7 @@ export const OrderBoardModal: React.FC<OrderBoardModalProps> = ({
                 </div>
                 {isVip ? (
                   <span className="shrink-0 text-[9px] font-black bg-gradient-to-r from-amber-500 to-purple-600 text-white px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
-                    <Crown size={9} /> x2 VIP
+                    <Crown size={9} /> VIP
                   </span>
                 ) : order.isFactoryOrder ? (
                   <span className="shrink-0 text-[9px] font-black bg-orange-100 text-orange-800 border border-orange-300 px-1.5 py-0.5 rounded-md">
@@ -235,7 +235,7 @@ export const OrderBoardModal: React.FC<OrderBoardModalProps> = ({
                 : 'bg-stone-200 text-stone-500 border-stone-400 cursor-not-allowed'
             }`}
           >
-            {canDeliver ? (isVip ? '👑 Giao Đơn VIP x2' : '🚚 Giao hàng ngay') : 'Chưa đủ hàng'}
+            {canDeliver ? (isVip ? '👑 Giao Đơn VIP' : '🚚 Giao hàng ngay') : 'Chưa đủ hàng'}
           </button>
         </div>
       </div>
@@ -382,7 +382,7 @@ export const OrderBoardModal: React.FC<OrderBoardModalProps> = ({
       {showInvite && onSendQuestInvite && (
         <InviteFriendPicker
           title="Mời bạn hợp tác: Bảng Đơn Hàng"
-          defaultMessage="Vào cùng mình chạy Đơn VIP x2 Vàng & XP nhé!"
+          defaultMessage="Vào cùng mình chạy Đơn VIP kiếm Mảnh Huy Hiệu nhé!"
           payload={{
             kind: 'order_help',
             rewardHint: '+30 Vàng & +25 XP hợp tác',

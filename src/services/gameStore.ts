@@ -1,7 +1,7 @@
 import { UserProfile, SoilPlot, FarmAnimal, BarnZoneId, BreedingJob, BarnMess, AnimalVariantRarity, InventoryItem, Friend, MarketListing, Mission, DailyQuestAction, DailyQuestsState, Achievement, ExclusiveRewardsState, CareEventType, PondFish, PondDecorState, PondDecorId, PondThemeId, FishBreedJob, PondTreasureBubble, PondIntruderState, FishingStats, FishingCatchResult, FishingShadowKind, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, PetProgressEntry, PetGrowthStage, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemStatus, MailItemPayload, FarmLogEntry, ActiveTab, StepStarRating, TeamMemberEntry, ActiveMiniEvent, EventHistoryEntry, ActiveEventBuffs, MiniEventType, WeekendOrderGoal, WeekendTeamLeaderboardEntry, ShowcaseEntry, WeeklyEventConfig, FarmDecorationsState, WeatherState, WeatherType, SurpriseVisitorState } from '../types/game';
 import { DEFAULT_FARM_DECORATIONS } from '../data/decorationsConfig';
 import { createDailyQuestsState, DAILY_CHEST_REWARD } from './dailyQuestGenerator';
-import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, POND_THEMES_CONFIG, getPondThemeConfig, FISH_VARIANTS_CONFIG, getFishVariant, rollFishVariant, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN, MAX_DAILY_FISH_BREEDS, MAX_DAILY_FRIEND_BUBBLE_STEALS, MAX_DAILY_FRIEND_INTRUDER_HELPS, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, normalizeSoilTier, getSoilTierLevel, getNextSoilTier, getSoilTierByLevel, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, BARN_CAPACITY_TIERS, BARN_BREED_CONFIG, getBarnCapacityForLevel, getBarnZoneForAnimal, getAnimalVariant, getAnimalVariantsForZone, rollAnimalVariant, TOWN_NPC_CUSTOMERS, TownNpcCustomer, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS, MAX_NORMAL_ORDERS, getCurrentVipWindowKey, getNextVipSlotTimestamp, getAnimalMaxHarvests, calculateAnimalSellPrice, ANIMAL_MEAT_PRICE_MAP, getAnimalAdultFeedsRequired, getAnimalMarketPayout, FACTORY_LEVELS_CONFIG, getFactoryLevelConfig, getRecipeStageDurations, getRecipeSteps, FEED_MILL_RECIPES, getFeedMillSlotsForLevel } from '../data/gameConfig';
+import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, getXpForNextLevel, getMaxEnergyForLevel, ENERGY_REGEN_MS, MAX_DAILY_SNACK_ENERGY, SNACK_ENERGY_BONUS, SNACK_ENERGY_UNLOCK_LEVEL, ENERGY_REFILL_GEMS, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, POND_THEMES_CONFIG, getPondThemeConfig, FISH_VARIANTS_CONFIG, getFishVariant, rollFishVariant, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN, MAX_DAILY_FISH_BREEDS, MAX_DAILY_FRIEND_BUBBLE_STEALS, MAX_DAILY_FRIEND_INTRUDER_HELPS, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, normalizeSoilTier, getSoilTierLevel, getNextSoilTier, getSoilTierByLevel, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, BARN_CAPACITY_TIERS, BARN_BREED_CONFIG, getBarnCapacityForLevel, getBarnZoneForAnimal, getAnimalVariant, getAnimalVariantsForZone, rollAnimalVariant, TOWN_NPC_CUSTOMERS, TownNpcCustomer, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS, MAX_NORMAL_ORDERS, getCurrentVipWindowKey, getNextVipSlotTimestamp, getAnimalMaxHarvests, calculateAnimalSellPrice, ANIMAL_MEAT_PRICE_MAP, getAnimalAdultFeedsRequired, getAnimalMarketPayout, FACTORY_LEVELS_CONFIG, getFactoryLevelConfig, getRecipeStageDurations, getRecipeSteps, FEED_MILL_RECIPES, getFeedMillSlotsForLevel } from '../data/gameConfig';
 import {
   getWeekInfo,
   isWeekendTime,
@@ -229,17 +229,15 @@ function getPlotUnlockCost(plotId: number): number {
 }
 
 function getPlotRequiredLevel(plotId: number): number {
-  if (plotId <= 12) return 1;
-  if (plotId <= 14) return 3;
-  if (plotId <= 16) return 4;
-  if (plotId <= 18) return 5;
-  return 6;
+  // Plots 1–4 start unlocked at Lv.1; each extra plot unlocks +1 level (5 -> Lv.2, ..., 20 -> Lv.17)
+  if (plotId <= 4) return 1;
+  return plotId - 3;
 }
 
 function createPlot(id: number): SoilPlot {
   return {
     id,
-    isUnlocked: id <= 6, // First 6 plots unlocked initially
+    isUnlocked: id <= 4, // First 4 plots unlocked initially at Lv.1
     unlockCost: getPlotUnlockCost(id),
     requiredLevel: getPlotRequiredLevel(id),
     cropId: null,
@@ -248,6 +246,7 @@ function createPlot(id: number): SoilPlot {
     growthStage: 0,
     careEvent: null,
     growthElapsed: 0,
+    tilled: false,
   };
 }
 
@@ -458,6 +457,9 @@ export class GameStore {
     this.processOfflineGrowth();
     this.lastTickAt = Date.now();
     this.save(false);
+    if (!isGuest && cleanId) {
+      this.scheduleCloudSave();
+    }
   }
 
   public getActiveUserId(): string | null {
@@ -482,8 +484,13 @@ export class GameStore {
     }, CLOUD_DEBOUNCE_MS);
   }
 
-  public async flushCloudSave(keepalive = false): Promise<void> {
-    if (typeof window === 'undefined' || this.isGuest || !this.activeUserId || !this.hasPendingCloudSave) {
+  public async flushCloudSave(keepalive = false, force = false): Promise<void> {
+    if (
+      typeof window === 'undefined' ||
+      this.isGuest ||
+      !this.activeUserId ||
+      (!this.hasPendingCloudSave && !force)
+    ) {
       return;
     }
     if (this.cloudSaveTimer !== null) {
@@ -503,8 +510,12 @@ export class GameStore {
     };
 
     try {
-      await saveToGoogleSheets(payload, keepalive);
+      const ok = await saveToGoogleSheets(payload, keepalive);
+      if (!ok) {
+        this.hasPendingCloudSave = true;
+      }
     } catch (e) {
+      this.hasPendingCloudSave = true;
       console.warn('Cloud save failed (backup retained in localStorage):', e);
     }
   }
@@ -534,10 +545,11 @@ export class GameStore {
         byId.set(p.id, {
           ...p,
           unlockCost: p.unlockCost ?? getPlotUnlockCost(p.id),
-          requiredLevel: p.requiredLevel ?? getPlotRequiredLevel(p.id),
+          requiredLevel: p.isUnlocked ? (p.requiredLevel ?? getPlotRequiredLevel(p.id)) : getPlotRequiredLevel(p.id),
           careEvent: normalizedEvent,
           growthElapsed: initialElapsed,
           soilTier: normalizeSoilTier(p.soilTier),
+          tilled: p.cropId ? true : Boolean(p.tilled),
         });
       }
     });
@@ -900,6 +912,18 @@ export class GameStore {
       this.state.lastVipOrderWindowKey = getCurrentVipWindowKey(nowMs);
       this.state.orderBatchExpiresAt = getNextVipSlotTimestamp(nowMs);
     } else {
+      // Rebalance any legacy saved VIP orders to the new 800-1500 gold / 120-200 XP / +1 shard range
+      this.state.dailyOrders = this.state.dailyOrders.map(order => {
+        if (!order.isVip) return order;
+        const bCoins = order.items.reduce((s, r) => s + r.unitSellPrice * r.quantity, 0);
+        const bXp = order.items.reduce((s, r) => s + r.unitXp * r.quantity, 0);
+        return {
+          ...order,
+          rewardCoins: Math.min(1500, Math.max(800, Math.round(bCoins * 1.35))),
+          rewardXp: Math.min(200, Math.max(120, Math.round(bXp * 0.4))),
+          rewardShards: 1,
+        };
+      });
       this.syncOrdersSchedule(nowMs);
     }
 
@@ -944,6 +968,7 @@ export class GameStore {
       this.syncPondAchievement();
     }
     this.syncLongTermAchievements();
+    this.syncPlayerEnergy(Date.now());
 
     // Backfill collection book fields for legacy saves & sync currently owned items
     if (!this.state.collectedItems || typeof this.state.collectedItems !== 'object') {
@@ -1123,13 +1148,11 @@ export class GameStore {
       this.state.weekendOrderProgress = 0;
       this.state.votedShowcaseIds = [];
     }
-    if (this.state.activeMiniEvent && Date.now() >= this.state.activeMiniEvent.endsAt) {
+    // Temporarily disable surprise mini-events (e.g., butterfly_rainbow) to keep the farm map clean
+    if (this.state.activeMiniEvent?.type === 'butterfly_rainbow' || (this.state.activeMiniEvent && Date.now() >= this.state.activeMiniEvent.endsAt)) {
       this.state.activeMiniEvent = null;
     }
-    if (!this.state.nextMiniEventAt || this.state.nextMiniEventAt < Date.now() - 60000) {
-      // Schedule first surprise mini-event nicely between 45s and 2.5 minutes after login
-      this.state.nextMiniEventAt = Date.now() + (45 + Math.floor(Math.random() * 90)) * 1000;
-    }
+    this.state.nextMiniEventAt = null;
 
     // Backfill cosmetic farm decorations & living world fields
     this.state.decorations = {
@@ -1331,12 +1354,16 @@ export class GameStore {
 
     const baseCoins = reqs.reduce((sum, r) => sum + r.unitSellPrice * r.quantity, 0);
     const baseXp = reqs.reduce((sum, r) => sum + r.unitXp * r.quantity, 0);
-    // Boosted rewards so 2-hour normal orders feel worth waiting for, and VIP Gold orders pay x2 Gold & x2 XP!
-    const multiplier = isVip ? 2.0 : isFactoryOrder ? 1.45 : 1.35;
-    const rewardCoins = Math.round(baseCoins * multiplier);
-    const rewardXp = Math.max(isVip ? 70 : isFactoryOrder ? 40 : 25, Math.round(baseXp * multiplier));
+    // Balanced rewards: normal orders pay +35%/+45%, VIP orders cap at 800–1,500 Gold, 120–200 XP & always +1 Badge Shard
+    const multiplier = isFactoryOrder ? 1.45 : 1.35;
+    const rewardCoins = isVip
+      ? Math.min(1500, Math.max(800, Math.round(baseCoins * 1.35)))
+      : Math.round(baseCoins * multiplier);
+    const rewardXp = isVip
+      ? Math.min(200, Math.max(120, Math.round(baseXp * 0.4)))
+      : Math.max(isFactoryOrder ? 40 : 25, Math.round(baseXp * multiplier));
     const rewardGems = isVip ? 3 + (lv >= 8 ? 1 : 0) : isFactoryOrder ? 2 : Math.random() < 0.5 ? 1 : 0;
-    const rewardShards = isVip && Math.random() < 0.65 ? (Math.random() < 0.3 ? 2 : 1) : 0;
+    const rewardShards = isVip ? 1 : 0;
 
     const npc = this.pickTownNpcForOrder(reqs, isVip, indexHint);
     const dialogue = npc.dialogues[Math.floor(Math.random() * npc.dialogues.length)] || '';
@@ -1771,7 +1798,8 @@ export class GameStore {
     const eventBuffs = this.getActiveEventBuffs();
     const qualityMult = hasPremiumBonus ? 1.2 : 1;
     const rewardCoins = Math.round(order.rewardCoins * qualityMult);
-    const rewardXp = Math.round(order.rewardXp * qualityMult * eventBuffs.orderXpMult);
+    const xpEventMult = order.isVip ? 1 : eventBuffs.orderXpMult;
+    const rewardXp = Math.round(order.rewardXp * qualityMult * xpEventMult);
     const rewardGems = order.rewardGems ?? 0;
     const rewardShards = order.rewardShards ?? 0;
     this.state.profile.coins += rewardCoins;
@@ -2081,6 +2109,9 @@ export class GameStore {
     if (this.syncWeather(now)) {
       changed = true;
     }
+    if (this.syncPlayerEnergy(now)) {
+      changed = true;
+    }
     if (this.maybeSpawnSurpriseVisitor(now, false)) {
       changed = true;
     }
@@ -2235,12 +2266,20 @@ export class GameStore {
 
   // --- Game Actions ---
 
+  public tillPlot(plotId: number): boolean {
+    const plot = this.state.plots.find(p => p.id === plotId);
+    if (!plot || !plot.isUnlocked || plot.cropId || plot.tilled) return false;
+    plot.tilled = true;
+    this.save();
+    return true;
+  }
+
   public plantCrop(plotId: number, cropId: string): boolean {
     const plot = this.state.plots.find(p => p.id === plotId);
     const cropConfig = CROPS_CONFIG.find(c => c.id === cropId);
     const seedItem = this.state.inventory.find(i => i.type === 'seed' && i.itemId === cropId);
 
-    if (!plot || !plot.isUnlocked || plot.cropId || !cropConfig || !seedItem || seedItem.quantity <= 0) {
+    if (!plot || !plot.isUnlocked || !plot.tilled || plot.cropId || !cropConfig || !seedItem || seedItem.quantity <= 0) {
       return false;
     }
 
@@ -2290,11 +2329,16 @@ export class GameStore {
     const requiredSoilLevel = cropConfig.requiredSoilLevel ?? 1;
     let plantedCount = 0;
     let emptyPlotsSeen = 0;
+    let untilledCount = 0;
     let blockedBySoilCount = 0;
     const now = Date.now();
     for (const plot of this.state.plots) {
       if (!plot.isUnlocked || plot.cropId) continue;
       emptyPlotsSeen += 1;
+      if (!plot.tilled) {
+        untilledCount += 1;
+        continue;
+      }
       if (getSoilTierLevel(plot.soilTier) < requiredSoilLevel) {
         blockedBySoilCount += 1;
         continue;
@@ -2321,7 +2365,13 @@ export class GameStore {
       this.updateDailyQuestProgress('plant_crop', plantedCount, cropId);
       this.updateAchievementProgress('a4', plantedCount);
       this.save();
-    } else if (emptyPlotsSeen > 0 && blockedBySoilCount === emptyPlotsSeen) {
+    } else if (emptyPlotsSeen > 0 && untilledCount === emptyPlotsSeen) {
+      return {
+        plantedCount: 0,
+        cropName: cropConfig.name,
+        reason: 'Hãy dùng Cuốc xới đất trước khi gieo hạt!',
+      };
+    } else if (emptyPlotsSeen > 0 && blockedBySoilCount === emptyPlotsSeen - untilledCount) {
       const reqSoil = getSoilTierByLevel(requiredSoilLevel);
       return {
         plantedCount: 0,
@@ -2437,13 +2487,14 @@ export class GameStore {
     // Add XP & check level up
     this.addXp(xpReward);
 
-    // Reset plot (preserve soilTier!)
+    // Reset plot (preserve soilTier, require hoe tilling before next planting)
     plot.cropId = null;
     plot.plantedAt = null;
     plot.watered = false;
     plot.growthStage = 0;
     plot.careEvent = null;
     plot.growthElapsed = 0;
+    plot.tilled = false;
 
     // Update missions & achievements
     this.updateMissionProgress('harvest', count);
@@ -2557,6 +2608,7 @@ export class GameStore {
       plot.growthStage = 0;
       plot.careEvent = null;
       plot.growthElapsed = 0;
+      plot.tilled = false;
 
       plotsCount += 1;
       totalYield += count;
@@ -3563,6 +3615,7 @@ export class GameStore {
 
     this.state.profile.coins -= plot.unlockCost;
     plot.isUnlocked = true;
+    plot.tilled = false;
     this.save();
     return true;
   }
@@ -3819,14 +3872,164 @@ export class GameStore {
     }
   }
 
+  private syncPlayerEnergy(now: number = Date.now()): boolean {
+    const profile = this.state.profile;
+    let changed = false;
+    const maxE = getMaxEnergyForLevel(profile.level ?? 1);
+    if (profile.maxEnergy !== maxE) {
+      profile.maxEnergy = maxE;
+      changed = true;
+    }
+    if (typeof profile.energy !== 'number' || !Number.isFinite(profile.energy)) {
+      profile.energy = maxE;
+      profile.lastEnergyTickAt = now;
+      changed = true;
+    } else if (profile.energy < maxE) {
+      const lastTick = typeof profile.lastEnergyTickAt === 'number' ? profile.lastEnergyTickAt : now;
+      const elapsed = Math.max(0, now - lastTick);
+      const gained = Math.floor(elapsed / ENERGY_REGEN_MS);
+      if (gained > 0) {
+        profile.energy = Math.min(maxE, profile.energy + gained);
+        profile.lastEnergyTickAt = profile.energy >= maxE ? now : lastTick + gained * ENERGY_REGEN_MS;
+        changed = true;
+      } else if (typeof profile.lastEnergyTickAt !== 'number') {
+        profile.lastEnergyTickAt = now;
+        changed = true;
+      }
+    } else if (profile.energy > maxE) {
+      profile.energy = maxE;
+      profile.lastEnergyTickAt = now;
+      changed = true;
+    }
+
+    const today = getTodayDateStr();
+    if (profile.snackEnergyDateStr !== today) {
+      profile.snackEnergyDateStr = today;
+      profile.snackEnergyUsedToday = 0;
+      changed = true;
+    } else if (typeof profile.snackEnergyUsedToday !== 'number' || !Number.isFinite(profile.snackEnergyUsedToday)) {
+      profile.snackEnergyUsedToday = 0;
+      changed = true;
+    }
+    return changed;
+  }
+
+  public getEnergyState() {
+    const now = Date.now();
+    this.syncPlayerEnergy(now);
+    const profile = this.state.profile;
+    const maxEnergy = profile.maxEnergy ?? getMaxEnergyForLevel(profile.level ?? 1);
+    const energy = Math.min(maxEnergy, Math.max(0, profile.energy ?? maxEnergy));
+    const lastTick = profile.lastEnergyTickAt ?? now;
+    const nextRegenSec = energy >= maxEnergy
+      ? 0
+      : Math.max(0, Math.ceil((ENERGY_REGEN_MS - Math.max(0, now - lastTick)) / 1000));
+    const snackItems = (this.state.inventory ?? []).filter(
+      i => (i.type === 'crop' || i.type === 'product') && i.quantity > 0
+    );
+    return {
+      energy,
+      maxEnergy,
+      nextRegenSec,
+      snackUsedToday: profile.snackEnergyUsedToday ?? 0,
+      snackItems,
+    };
+  }
+
+  public buyFullEnergyWithGems(): { ok: boolean; reason?: string; energy?: number; maxEnergy?: number } {
+    const now = Date.now();
+    this.syncPlayerEnergy(now);
+    const profile = this.state.profile;
+    const maxE = profile.maxEnergy ?? getMaxEnergyForLevel(profile.level ?? 1);
+    const curE = profile.energy ?? maxE;
+    if (curE >= maxE) {
+      return { ok: false, reason: 'Năng lượng đã đầy rồi!' };
+    }
+    if (profile.gems < ENERGY_REFILL_GEMS) {
+      return { ok: false, reason: `Không đủ ${ENERGY_REFILL_GEMS} Kim cương!` };
+    }
+    profile.gems -= ENERGY_REFILL_GEMS;
+    profile.energy = maxE;
+    profile.lastEnergyTickAt = now;
+    this.save();
+    return { ok: true, energy: maxE, maxEnergy: maxE };
+  }
+
+  public eatSnackForEnergy(inventoryItemId: string): {
+    ok: boolean;
+    reason?: string;
+    gained?: number;
+    energy?: number;
+    maxEnergy?: number;
+    itemName?: string;
+    itemIcon?: string;
+    usedToday?: number;
+  } {
+    const now = Date.now();
+    this.syncPlayerEnergy(now);
+    const profile = this.state.profile;
+    if (profile.level < SNACK_ENERGY_UNLOCK_LEVEL) {
+      return { ok: false, reason: `Cần đạt Cấp ${SNACK_ENERGY_UNLOCK_LEVEL} để mở khóa Ăn nhẹ hồi lực!` };
+    }
+    const used = profile.snackEnergyUsedToday ?? 0;
+    if (used >= MAX_DAILY_SNACK_ENERGY) {
+      return { ok: false, reason: `Bạn đã dùng hết ${MAX_DAILY_SNACK_ENERGY} lượt Ăn nhẹ hồi lực hôm nay!` };
+    }
+    const maxE = profile.maxEnergy ?? getMaxEnergyForLevel(profile.level ?? 1);
+    const curE = profile.energy ?? maxE;
+    if (curE >= maxE) {
+      return { ok: false, reason: 'Năng lượng đang đầy, không cần ăn nhẹ!' };
+    }
+    const item = this.state.inventory.find(
+      i => i.id === inventoryItemId && (i.type === 'crop' || i.type === 'product') && i.quantity > 0
+    );
+    if (!item) {
+      return { ok: false, reason: 'Không tìm thấy nông sản hoặc món ăn phù hợp trong túi đồ!' };
+    }
+
+    item.quantity -= 1;
+    if (item.quantity <= 0) {
+      this.state.inventory = this.state.inventory.filter(i => i !== item);
+    }
+
+    const nextEnergy = Math.min(maxE, curE + SNACK_ENERGY_BONUS);
+    profile.energy = nextEnergy;
+    profile.snackEnergyUsedToday = used + 1;
+    if (nextEnergy >= maxE) {
+      profile.lastEnergyTickAt = now;
+    }
+    this.save();
+    return {
+      ok: true,
+      gained: nextEnergy - curE,
+      energy: nextEnergy,
+      maxEnergy: maxE,
+      itemName: item.name,
+      itemIcon: item.icon,
+      usedToday: profile.snackEnergyUsedToday,
+    };
+  }
+
   private addXp(amount: number) {
+    const prevLevel = this.state.profile.level;
     this.state.profile.xp += amount;
-    let xpNeeded = this.state.profile.level * 200;
+    let xpNeeded = getXpForNextLevel(this.state.profile.level);
     while (this.state.profile.xp >= xpNeeded) {
       this.state.profile.level += 1;
       this.state.profile.xp -= xpNeeded;
       this.state.profile.gems += 5; // Level up bonus gems!
-      xpNeeded = this.state.profile.level * 200;
+      xpNeeded = getXpForNextLevel(this.state.profile.level);
+    }
+    // Always refill energy to the new even maxEnergy on Level Up
+    if (this.state.profile.level > prevLevel) {
+      const newMaxEnergy = getMaxEnergyForLevel(this.state.profile.level);
+      this.state.profile.maxEnergy = newMaxEnergy;
+      this.state.profile.energy = newMaxEnergy;
+      this.state.profile.lastEnergyTickAt = Date.now();
+      this.hasPendingCloudSave = true;
+      void this.flushCloudSave(false);
+    } else {
+      this.state.profile.maxEnergy = getMaxEnergyForLevel(this.state.profile.level);
     }
     if (this.state.profile.level >= POND_UNLOCK_LEVEL) {
       this.syncPondAchievement();
@@ -7058,7 +7261,7 @@ export class GameStore {
     const offset = this.state.eventWeekOffset ?? 0;
     const weekend = isWeekendTime(now);
     const weekly = getActiveWeeklyEvents(now, offset);
-    const weeklyIds = new Set(weekly.map(e => e.id));
+    const mainWeekly = weekly[0] ?? null;
     const mini = this.state.activeMiniEvent && now < this.state.activeMiniEvent.endsAt ? this.state.activeMiniEvent : null;
 
     let friendHelpXpMult = weekend ? 1.5 : 1;
@@ -7077,30 +7280,35 @@ export class GameStore {
     if (weekend) {
       labels.push('Cuối tuần: x1.5 XP giúp bạn · +35% cá hiếm');
     }
-    if (weeklyIds.has('harvest_king')) {
-      labels.push(`Vua Thu Hoạch: ${getWeeklyHarvestTheme(now, offset).icon} +25% XP`);
-    }
-    if (weeklyIds.has('harbor_angler')) {
-      fishRareBoostPct += 35;
-      fishWeightBonusPct += 25;
-      labels.push('Cần Thủ: +35% cá hiếm & +25% giá trị cá');
-    }
-    if (weeklyIds.has('night_market')) {
-      sellGoldMult = Math.max(sellGoldMult, 1.5);
-      friendHelpXpMult = Math.max(friendHelpXpMult, 1.5);
-      friendHelpCoinMult = Math.max(friendHelpCoinMult, 1.5);
-      labels.push('Chợ Phiên: x1.5 Vàng bán & giúp bạn');
-    }
-    if (weeklyIds.has('mill_festival')) {
-      millSpeedBonusPct += 30;
-      orderXpMult = Math.max(orderXpMult, 1.25);
-      labels.push('Nhà Máy: -30% thời gian · +25% XP đơn hàng');
-    }
-    if (weeklyIds.has('coop_fair')) {
-      labels.push('Hội Chợ HTX: Mở đơn hàng nhóm 3–5 người');
-    }
-    if (weeklyIds.has('home_showcase')) {
-      labels.push('Khoe Nhà/Vườn: Bình chọn nhận Vàng & XP');
+    // Strictly activate only 1 main weekly event buff per week to prevent stacking inflation
+    if (mainWeekly) {
+      switch (mainWeekly.id) {
+        case 'harvest_king':
+          labels.push(`Vua Thu Hoạch: ${getWeeklyHarvestTheme(now, offset).icon} +25% XP`);
+          break;
+        case 'harbor_angler':
+          fishRareBoostPct += 35;
+          fishWeightBonusPct += 25;
+          labels.push('Cần Thủ: +35% cá hiếm & +25% giá trị cá');
+          break;
+        case 'night_market':
+          sellGoldMult = Math.max(sellGoldMult, 1.5);
+          friendHelpXpMult = Math.max(friendHelpXpMult, 1.5);
+          friendHelpCoinMult = Math.max(friendHelpCoinMult, 1.5);
+          labels.push('Chợ Phiên: x1.5 Vàng bán & giúp bạn');
+          break;
+        case 'mill_festival':
+          millSpeedBonusPct += 30;
+          orderXpMult = Math.max(orderXpMult, 1.25);
+          labels.push('Nhà Máy: -30% thời gian · +25% XP đơn hàng');
+          break;
+        case 'coop_fair':
+          labels.push('Hội Chợ HTX: Mở đơn hàng nhóm 3–5 người');
+          break;
+        case 'home_showcase':
+          labels.push('Khoe Nhà/Vườn: Bình chọn nhận Vàng & XP');
+          break;
+      }
     }
 
     if (mini) {
@@ -7346,10 +7554,11 @@ export class GameStore {
     let changed = false;
     if (this.state.activeMiniEvent && now >= this.state.activeMiniEvent.endsAt) {
       this.state.activeMiniEvent = null;
-      this.state.nextMiniEventAt = now + (180 + Math.floor(Math.random() * 120)) * 1000;
       changed = true;
-    } else if (!this.state.activeMiniEvent && this.state.nextMiniEventAt && now >= this.state.nextMiniEventAt) {
-      this.triggerMiniEvent();
+    }
+    // Auto-spawning of surprise mini-events is temporarily disabled to keep the map uncluttered
+    if (this.state.nextMiniEventAt) {
+      this.state.nextMiniEventAt = null;
       changed = true;
     }
     return changed;

@@ -173,6 +173,14 @@ const DEFAULT_PINES: Array<{ id: string; label: string; x: number; y: number; sc
   { id: 'pine_9', label: 'Cây thông NE 5', x: 2268, y: 478, scale: 0.94 },
 ];
 
+const DEFAULT_BEACH_DECOR: Array<{ id: string; label: string; icon: string; x: number; y: number; fontSize: number }> = [
+  { id: 'shell_0', label: 'Vỏ sò 1', icon: '🐚', x: 670, y: 1365, fontSize: 18 },
+  { id: 'starfish_0', label: 'Sao biển 1', icon: '⭐', x: 940, y: 1388, fontSize: 20 },
+  { id: 'crab_0', label: 'Cua biển', icon: '🦀', x: 1440, y: 1368, fontSize: 16 },
+  { id: 'shell_1', label: 'Vỏ sò 2', icon: '🐚', x: 1745, y: 1365, fontSize: 18 },
+  { id: 'starfish_1', label: 'Sao biển 2', icon: '⭐', x: 1950, y: 1352, fontSize: 19 },
+];
+
 const FORAGE_DISPLAY_POS: Record<string, { x: number; y: number }> = {
   forest_mushroom_1: { x: 195, y: 212 },
   forest_berry_1: { x: 320, y: 520 },
@@ -196,6 +204,7 @@ export const SCENERY_DEFAULT_ITEMS: EditableDefaultItemMeta[] = [
   ...DEFAULT_PALMS.map(p => ({ id: p.id, label: p.label, icon: '🌴', category: 'Bến biển' as const, x: p.x, y: p.y, scaleX: 1, scaleY: 1, zIndex: 16, group: 'scenery' as const })),
   ...DEFAULT_SIGNPOSTS.map(s => ({ id: s.id, label: s.label, icon: '🪧', category: 'Trang trí' as const, x: s.x, y: s.y, scaleX: 1, scaleY: 1, zIndex: 17, group: 'scenery' as const })),
   ...DEFAULT_PINES.map(t => ({ id: t.id, label: t.label, icon: '🌲', category: 'Rừng & Cây' as const, x: t.x, y: t.y, scaleX: t.scale, scaleY: t.scale, zIndex: 18, group: 'scenery' as const })),
+  ...DEFAULT_BEACH_DECOR.map(d => ({ id: d.id, label: d.label, icon: d.icon, category: 'Bến biển' as const, x: d.x, y: d.y, scaleX: 1, scaleY: 1, zIndex: 13, group: 'scenery' as const })),
   ...FORAGE_SPOTS.map(spot => {
     const pos = FORAGE_DISPLAY_POS[spot.id] ?? { x: spot.x, y: spot.y };
     return {
@@ -243,7 +252,7 @@ const PineTree: React.FC<{ x: number; y: number; scale?: number; isWinter?: bool
   const sprite = resolveMapSprite('pineTree');
   if (sprite) {
     return (
-      <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+      <g transform={`translate(${x}, ${y}) scale(${scale})`}>
         <ellipse cx="0" cy="4" rx="28" ry="10" fill="rgba(0,0,0,0.22)" />
         <image
           href={sprite}
@@ -261,7 +270,7 @@ const PineTree: React.FC<{ x: number; y: number; scale?: number; isWinter?: bool
   }
 
   return (
-    <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+    <g transform={`translate(${x}, ${y}) scale(${scale})`}>
       <ellipse cx="3" cy="6" rx="28" ry="11" fill="rgba(0,0,0,0.22)" />
       <rect x="-7" y="-12" width="14" height="18" rx="3" fill="#6b3f1e" stroke="#3b200c" strokeWidth="2.4" />
       <polygon
@@ -301,7 +310,7 @@ const PalmTree: React.FC<{ x: number; y: number; flip?: boolean }> = ({ x, y, fl
   const sprite = resolveMapSprite('palmTree');
   if (sprite) {
     return (
-      <g transform={`translate(${x}, ${y}) scale(${flip ? -1 : 1}, 1)`} pointerEvents="none">
+      <g transform={`translate(${x}, ${y}) scale(${flip ? -1 : 1}, 1)`}>
         <ellipse cx="0" cy="4" rx="26" ry="9.5" fill="rgba(120,83,24,0.22)" />
         <image href={sprite} x={-58} y={-105} width={116} height={122} preserveAspectRatio="xMidYMid meet" />
       </g>
@@ -309,7 +318,7 @@ const PalmTree: React.FC<{ x: number; y: number; flip?: boolean }> = ({ x, y, fl
   }
 
   return (
-    <g transform={`translate(${x}, ${y}) scale(${flip ? -1 : 1}, 1)`} pointerEvents="none">
+    <g transform={`translate(${x}, ${y}) scale(${flip ? -1 : 1}, 1)`}>
       <ellipse cx="14" cy="6" rx="28" ry="10" fill="rgba(120,83,24,0.22)" />
       <path d="M-6 4 Q12 -40 20 -88" stroke="#4d2c11" strokeWidth="15" strokeLinecap="round" fill="none" />
       <path d="M-6 4 Q12 -40 20 -88" stroke="#b07d44" strokeWidth="10" strokeLinecap="round" fill="none" />
@@ -331,8 +340,8 @@ const PlazaLamp: React.FC<{ x: number; y: number; lit: boolean }> = ({ x, y, lit
   const sprite = resolveMapSprite('lantern');
   if (sprite) {
     return (
-      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-        {lit && <ellipse cx="0" cy="4" rx="54" ry="26" fill="url(#lanternGroundGlow)" opacity="0.82" />}
+      <g transform={`translate(${x}, ${y})`}>
+        {lit && <ellipse cx="0" cy="4" rx="54" ry="26" fill="url(#lanternGroundGlow)" opacity="0.82" pointerEvents="none" />}
         <ellipse cx="0" cy="3" rx="13" ry="4.8" fill="rgba(0,0,0,0.22)" />
         <image href={sprite} x={-38} y={-81} width={76} height={94} preserveAspectRatio="xMidYMid meet" />
       </g>
@@ -340,12 +349,12 @@ const PlazaLamp: React.FC<{ x: number; y: number; lit: boolean }> = ({ x, y, lit
   }
 
   return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-      {lit && <ellipse cx="0" cy="4" rx="54" ry="26" fill="url(#lanternGroundGlow)" opacity="0.82" />}
+    <g transform={`translate(${x}, ${y})`}>
+      {lit && <ellipse cx="0" cy="4" rx="54" ry="26" fill="url(#lanternGroundGlow)" opacity="0.82" pointerEvents="none" />}
       <ellipse cx="0" cy="4" rx="8" ry="3.5" fill="rgba(0,0,0,0.22)" />
       <rect x="-3" y="-52" width="6" height="54" rx="2" fill="#334155" stroke="#0f172a" strokeWidth="1.6" />
       <rect x="-7" y="-8" width="14" height="10" rx="2" fill="#475569" stroke="#0f172a" strokeWidth="1.5" />
-      {lit && <circle cx="0" cy="-58" r="28" fill="url(#lanternBulbGlow)" opacity="0.85" />}
+      {lit && <circle cx="0" cy="-58" r="28" fill="url(#lanternBulbGlow)" opacity="0.85" pointerEvents="none" />}
       <circle cx="0" cy="-58" r="9" fill={lit ? '#fef08a' : '#fef3c7'} stroke="#334155" strokeWidth="2" />
       <path d="M-9 -64 L0 -71 L9 -64" fill="#1e293b" />
     </g>
@@ -361,7 +370,7 @@ const Signpost: React.FC<{ x: number; y: number; label: string; dir: 'right' | '
   const sprite = resolveMapSprite('signpost');
   if (sprite) {
     return (
-      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+      <g transform={`translate(${x}, ${y})`}>
         <ellipse cx="0" cy="3" rx="14" ry="5" fill="rgba(0,0,0,0.22)" />
         <image href={sprite} x={-36} y={-60} width={72} height={70} preserveAspectRatio="xMidYMid meet" />
         <rect x="-46" y="-80" width="92" height="18" rx="9" fill="#fffbeb" stroke="#92400e" strokeWidth="1.8" opacity="0.96" />
@@ -373,7 +382,7 @@ const Signpost: React.FC<{ x: number; y: number; label: string; dir: 'right' | '
   }
 
   return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <g transform={`translate(${x}, ${y})`}>
       <ellipse cx="0" cy="4" rx="14" ry="5" fill="rgba(0,0,0,0.22)" />
       <rect x="-3.5" y="-42" width="7" height="46" rx="2" fill="#8b5428" stroke="#451a03" strokeWidth="2" />
       {dir === 'right' && (
@@ -498,19 +507,20 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
         >
           {opts?.bobbing ? <g className="animate-water-bob">{renderInner()}</g> : renderInner()}
           {editorActive && (
-            <g pointerEvents="none">
+            <g>
               <circle
                 cx="0"
                 cy={hY}
                 r={hR}
-                fill={isSelected ? 'rgba(251,191,36,0.16)' : 'rgba(255,255,255,0.001)'}
-                stroke={isSelected ? '#f59e0b' : 'rgba(245,158,11,0.45)'}
-                strokeWidth={isSelected ? 3 : 1.4}
+                pointerEvents="all"
+                fill={isSelected ? 'rgba(251,191,36,0.18)' : 'rgba(255,255,255,0.001)'}
+                stroke={isSelected ? '#f59e0b' : 'rgba(245,158,11,0.5)'}
+                strokeWidth={isSelected ? 3.5 : 1.5}
                 strokeDasharray={isSelected ? '7 4' : '4 4'}
               />
               {isSelected && (
-                <g transform={`translate(0, ${hY - hR - 10})`}>
-                  <rect x="-60" y="-11" width="120" height="20" rx="8" fill="#78350f" stroke="#fde68a" strokeWidth="1.6" />
+                <g transform={`translate(0, ${hY - hR - 10})`} pointerEvents="none">
+                  <rect x="-62" y="-11" width="124" height="20" rx="8" fill="#78350f" stroke="#fde68a" strokeWidth="1.6" />
                   <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fef3c7">
                     {label} ({Math.round(x)},{Math.round(y)})
                   </text>
@@ -1010,6 +1020,27 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
     );
   });
 
+  // Shoreline Seashells, Starfish & Crabs (individual editable props)
+  DEFAULT_BEACH_DECOR.forEach(d => {
+    pushEditable(
+      d.id,
+      d.label,
+      d.x,
+      d.y,
+      1,
+      1,
+      13,
+      () => (
+        <g pointerEvents={editorActive ? 'auto' : 'none'}>
+          <text x="0" y="0" textAnchor="middle" dominantBaseline="central" fontSize={d.fontSize}>
+            {d.icon}
+          </text>
+        </g>
+      ),
+      { highlightR: 20, highlightY: 0 }
+    );
+  });
+
   // Sort all scenery items ascending by zIndex so admin z-order works cleanly
   items.sort((a, b) => a.z - b.z);
 
@@ -1033,14 +1064,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
         <rect x={0} y={0} width={WORLD_W} height={WORLD_H} fill={isNight ? '#1b4029' : isWinter ? '#78b885' : '#58bd42'} />
       )}
 
-      {/* Seashells, Starfish & Crabs hugging the wet shoreline foam line */}
-      <g pointerEvents="none">
-        <text x="670" y="1365" fontSize="18">🐚</text>
-        <text x="940" y="1388" fontSize="20">⭐</text>
-        <text x="1440" y="1368" fontSize="16">🦀</text>
-        <text x="1745" y="1365" fontSize="18">🐚</text>
-        <text x="1950" y="1352" fontSize="19">⭐</text>
-      </g>
+      {/* World Background Image */}
 
       {/* Spring petals near outer pine wings */}
       {isSpring && (

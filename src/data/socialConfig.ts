@@ -6,6 +6,7 @@ export interface PlayerLookupResult {
   userId: string;
   name?: string;
   level?: number;
+  xp?: number;
   avatar?: string;
   avatarConfig?: AvatarConfig;
 }

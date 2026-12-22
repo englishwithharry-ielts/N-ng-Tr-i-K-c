@@ -28,6 +28,7 @@ import {
 } from './OpenWorldScenery';
 import { OpenWorldHud } from './OpenWorldHud';
 import { AdminMapCalibrator, AdminEditorMode } from './AdminMapCalibrator';
+import { FarmToolIcon, TOOL_CURSOR_HOTSPOTS } from './FarmToolIcons';
 import {
   MapLayoutConfig,
   CustomMapItem,
@@ -35,6 +36,10 @@ import {
   MAP_LAYOUT_DRAFT_KEY,
   cloneMapLayout,
   checkAdminFromSheet,
+  getClusterEntry,
+  getDefaultClusterEntry,
+  setClusterEntry,
+  isMapLayoutClusterKey,
   getMapLayoutFromSheet,
   readCachedAdminCheck,
   sanitizeMapLayout,
@@ -190,6 +195,7 @@ interface CozyFarmViewProps {
     friendParentAnimalId: string;
     friendParentVariantId?: string;
   }) => { ok: boolean; remainingToday?: number; reason?: string };
+  onTillPlot?: (plotId: number) => boolean;
   onPlant: (plotId: number, cropId: string) => boolean;
   onWater: (plotId: number) => boolean;
   onCarePlot: (plotId: number) => CareResult | null;
@@ -1353,7 +1359,7 @@ const CartoonBarn: React.FC<{
 const WishingWell: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
   const sprite = getMapSprite('well');
   return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <g transform={`translate(${x}, ${y})`}>
       <ellipse cx="0" cy="2" rx={sprite ? 26 : 28} ry={sprite ? 9 : 10} fill="rgba(0,0,0,0.2)" />
       {sprite ? (
         <MapSprite
@@ -1390,7 +1396,7 @@ const WishingWell: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x
 
 // Small Festive Christmas Tree with Blinking Lights (Winter theme)
 const MiniChristmasTree: React.FC<{ x: number; y: number; scale?: number }> = ({ x, y, scale = 0.88 }) => (
-  <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+  <g transform={`translate(${x}, ${y}) scale(${scale})`}>
     <ellipse cx="0" cy="4" rx="22" ry="8.5" fill="rgba(0,0,0,0.25)" />
     {/* Trunk */}
     <rect x="-5" y="-8" width="10" height="12" rx="1.5" fill="#78350f" stroke="#451a03" strokeWidth="2" />
@@ -1414,7 +1420,7 @@ const MiniChristmasTree: React.FC<{ x: number; y: number; scale?: number }> = ({
 
 // Swaying Red Tet Lantern (Spring/Tet theme)
 const RedLantern: React.FC<{ x: number; y: number; delay?: string }> = ({ x, y, delay = '0s' }) => (
-  <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+  <g transform={`translate(${x}, ${y})`}>
     {/* Small wooden hook bracket */}
     <line x1="0" y1="0" x2="0" y2="6" stroke="#451a03" strokeWidth="2.2" strokeLinecap="round" />
     <g className="animate-lantern-sway" style={{ animationDelay: delay }}>
@@ -1447,7 +1453,7 @@ const FlowerTuft: React.FC<{ x: number; y: number; color?: string }> = ({ x, y, 
 
 // Delicate Soft Grass Blades for meadow continuity
 const SoftGrassTuft: React.FC<{ x: number; y: number; scale?: number }> = ({ x, y, scale = 1 }) => (
-  <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+  <g transform={`translate(${x}, ${y}) scale(${scale})`}>
     <path
       d="M-6 0 Q-8 -7 -10 -10 M-2 0 Q-1 -9 0 -13 M3 0 Q5 -8 8 -11"
       fill="none"
@@ -1463,7 +1469,7 @@ const SoftGrassTuft: React.FC<{ x: number; y: number; scale?: number }> = ({ x, 
 const Scarecrow: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
   const sprite = getMapSprite('scarecrow');
   return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <g transform={`translate(${x}, ${y})`}>
       <ellipse cx="0" cy="2" rx="18" ry="6.5" fill="rgba(48,32,12,0.2)" />
       {sprite ? (
         <MapSprite
@@ -1507,7 +1513,7 @@ const Scarecrow: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, 
 const HayWheelbarrow: React.FC<{ x: number; y: number }> = ({ x, y }) => {
   const sprite = getMapSprite('hayCart');
   return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <g transform={`translate(${x}, ${y})`}>
       <ellipse cx="0" cy="4" rx={sprite ? 26 : 22} ry={sprite ? 8.5 : 7} fill="rgba(48,32,12,0.22)" />
       {sprite ? (
         <MapSprite spriteKey="hayCart" width={72} />
@@ -1537,7 +1543,7 @@ const HayWheelbarrow: React.FC<{ x: number; y: number }> = ({ x, y }) => {
 const GardenBench: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
   const sprite = getMapSprite('bench');
   return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <g transform={`translate(${x}, ${y})`}>
       <ellipse cx="0" cy="4" rx={sprite ? 28 : 26} ry="8" fill="rgba(48,32,12,0.2)" />
       {sprite ? (
         <MapSprite
@@ -1574,7 +1580,7 @@ const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset
   const lit = isNight || isSunset;
   const sprite = getMapSprite('lantern');
   return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    <g transform={`translate(${x}, ${y})`}>
       {/* Ground warm radial light pool at Night/Sunset */}
       {lit && (
         <ellipse
@@ -1584,6 +1590,7 @@ const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset
           ry={isNight ? 36 : 22}
           fill="url(#lanternGroundGlow)"
           opacity={isNight ? 0.85 : 0.42}
+          pointerEvents="none"
         />
       )}
       <ellipse cx="0" cy="2" rx="9" ry="3.6" fill="rgba(48,32,12,0.24)" />
@@ -1659,6 +1666,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   getRemainingBreeds,
   onHelpFriendBarn,
   onCoBreedFriend,
+  onTillPlot,
   onPlant,
   onWater: _onWater,
   onCarePlot,
@@ -1704,6 +1712,52 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   onShowToast,
 }) => {
   const isVisiting = Boolean(visitingFriend);
+  const AUTO_BUTTONS_UNLOCK_LEVEL = 40;
+  const autoToolsLocked = playerLevel < AUTO_BUTTONS_UNLOCK_LEVEL;
+  const notifyAutoToolsLocked = () => {
+    soundService.playClick();
+    onShowToast('Cần đạt Cấp 40 để mở khóa tính năng tự động này!', 'info');
+  };
+  const ZONE_UNLOCK_LEVELS = {
+    livestockPen: 10,
+    fishPond: 20,
+    petHouse: 20,
+    processingMill: 30,
+    restaurant: 40,
+  } as const;
+  const livestockLocked = !isVisiting && playerLevel < ZONE_UNLOCK_LEVELS.livestockPen;
+  const pondLocked = !isVisiting && playerLevel < ZONE_UNLOCK_LEVELS.fishPond;
+  const petHouseLocked = !isVisiting && playerLevel < ZONE_UNLOCK_LEVELS.petHouse;
+  const millLocked = !isVisiting && playerLevel < ZONE_UNLOCK_LEVELS.processingMill;
+  const restaurantLocked = !isVisiting && playerLevel < ZONE_UNLOCK_LEVELS.restaurant;
+  const notifyZoneLocked = (level: number, zoneName: string) => {
+    soundService.playClick();
+    onShowToast(`Cần đạt Cấp ${level} để mở khóa ${zoneName}!`, 'info');
+  };
+  const renderZoneLockBadge = (cx: number, cy: number, reqLevel: number) => (
+    <g transform={`translate(${cx}, ${cy})`} pointerEvents="none">
+      <rect
+        x="-44"
+        y="-13"
+        width="88"
+        height="26"
+        rx="13"
+        fill="#fffaf0"
+        stroke="#6c4732"
+        strokeWidth="2"
+      />
+      <text
+        x="0"
+        y="4"
+        textAnchor="middle"
+        fontSize="11.5"
+        fontWeight="900"
+        fill="#7c2d12"
+      >
+        {`🔒 Cấp ${reqLevel}`}
+      </text>
+    </g>
+  );
   const [isSheetAdmin, setIsSheetAdmin] = useState<boolean>(false);
   const [mapLayout, setMapLayout] = useState<MapLayoutConfig>(DEFAULT_MAP_LAYOUT);
   const mapLayoutRef = React.useRef<MapLayoutConfig>(DEFAULT_MAP_LAYOUT);
@@ -1733,6 +1787,15 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
 
   const isEditorInteractive = isSheetAdmin && !isVisiting && isEditorOpen;
 
+  const persistAdminDraft = React.useCallback((layoutToSave: MapLayoutConfig) => {
+    if (!isSheetAdmin) return;
+    try {
+      localStorage.setItem(MAP_LAYOUT_DRAFT_KEY, JSON.stringify(layoutToSave));
+    } catch {
+      // ignore storage errors
+    }
+  }, [isSheetAdmin]);
+
   const commitMapLayout = React.useCallback((next: MapLayoutConfig, recordHistory = true) => {
     const clean = sanitizeMapLayout(next);
     if (recordHistory) {
@@ -1742,7 +1805,8 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     }
     mapLayoutRef.current = clean;
     setMapLayout(clean);
-  }, []);
+    persistAdminDraft(clean);
+  }, [persistAdminDraft]);
 
   const handleUndoLayout = React.useCallback(() => {
     setHistoryPast(past => {
@@ -1823,6 +1887,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     { id: 'flower_3', label: 'Bụi hoa 4', icon: '🌼', category: 'Trang trí', x: FARM_OX - 395, y: FARM_OY + 510, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
     { id: 'flower_4', label: 'Bụi hoa 5', icon: '💐', category: 'Trang trí', x: FARM_OX + 65, y: FARM_OY + 555, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
     { id: 'flower_5', label: 'Bụi hoa 6', icon: '🌼', category: 'Trang trí', x: FARM_OX + 1412, y: FARM_OY + 410, scaleX: 1, scaleY: 1, zIndex: 15, group: 'farm' },
+    { id: 'xmasTree_0', label: 'Cây thông Noel', icon: '🎄', category: 'Trang trí', x: FARM_OX + 102, y: FARM_OY + 214, scaleX: 0.85, scaleY: 0.85, zIndex: 21, group: 'farm' },
   ], []);
 
   const allDefaultItems = React.useMemo<EditableDefaultItemMeta[]>(
@@ -1849,13 +1914,75 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isEditorInteractive, handleUndoLayout, handleRedoLayout]);
 
-  const isCoreKey = (id: string): id is 'fishPond' | 'petHouse' | 'farmGrid' | 'livestockPen' | 'processingMill' =>
-    id === 'fishPond' || id === 'petHouse' || id === 'farmGrid' || id === 'livestockPen' || id === 'processingMill';
-
   const handleEditorItemPointerDown = React.useCallback(
-    (id: string, defaultX: number, defaultY: number, e: React.PointerEvent<SVGGElement>) => {
+    (fallbackId: string, fallbackDefX: number, fallbackDefY: number, e: React.PointerEvent<SVGGElement>) => {
       if (!isEditorInteractive) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      // Priority selection: inspect all stacked [data-map-item-id] elements at the click point
+      // so small props (scarecrow, well, pine, flower, grass, custom sprites, etc.) ALWAYS win
+      // over large background clusters (farmGrid, livestockPen, fishPond, barn, shops...).
+      const LARGE_CLUSTER_IDS = new Set([
+        'farmGrid',
+        'livestockPen',
+        'fishPond',
+        'petHouse',
+        'processingMill',
+        'restaurant',
+        'barn',
+        'beachPier',
+        'englishSchool',
+        'seedShop',
+        'fashionShop',
+        'fountain',
+      ]);
+
+      let id = fallbackId;
+      let defaultX = fallbackDefX;
+      let defaultY = fallbackDefY;
+
+      if (typeof document.elementsFromPoint === 'function') {
+        const stacked = document.elementsFromPoint(e.clientX, e.clientY);
+        const candidates: Array<{ id: string; isLarge: boolean; area: number; order: number }> = [];
+        const seen = new Set<string>();
+        stacked.forEach((el, order) => {
+          const host = el.closest?.('[data-map-item-id]') as Element | null;
+          const cid = host?.getAttribute('data-map-item-id');
+          if (!cid || seen.has(cid)) return;
+          seen.add(cid);
+          const rect = host?.getBoundingClientRect();
+          const area = rect ? Math.max(1, rect.width * rect.height) : 999999;
+          candidates.push({ id: cid, isLarge: LARGE_CLUSTER_IDS.has(cid), area, order });
+        });
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => {
+            if (a.isLarge !== b.isLarge) return a.isLarge ? 1 : -1;
+            if (Math.abs(a.area - b.area) > 600) return a.area - b.area;
+            return a.order - b.order;
+          });
+          const bestId = candidates[0].id;
+          if (bestId !== fallbackId) {
+            id = bestId;
+            if (isMapLayoutClusterKey(bestId)) {
+              const defEntry = getDefaultClusterEntry(bestId);
+              defaultX = defEntry.x;
+              defaultY = defEntry.y;
+            } else {
+              const customMatch = mapLayoutRef.current.customItems.find(c => c.id === bestId);
+              if (customMatch) {
+                defaultX = customMatch.x;
+                defaultY = customMatch.y;
+              } else {
+                const defMeta = allDefaultItems.find(m => m.id === bestId);
+                if (defMeta) {
+                  defaultX = defMeta.x;
+                  defaultY = defMeta.y;
+                }
+              }
+            }
+          }
+        }
+      }
 
       // In delete mode: remove custom item immediately or soft-hide default/core item
       if (editorMode === 'delete') {
@@ -1878,9 +2005,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       const cur = mapLayoutRef.current;
       let startWorldX = defaultX;
       let startWorldY = defaultY;
-      if (isCoreKey(id)) {
-        startWorldX = cur[id].x;
-        startWorldY = cur[id].y;
+      if (isMapLayoutClusterKey(id)) {
+        const entry = getClusterEntry(cur, id);
+        startWorldX = entry.x;
+        startWorldY = entry.y;
       } else {
         const custom = cur.customItems.find(c => c.id === id);
         if (custom) {
@@ -1909,7 +2037,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       panStartRef.current = null;
       suppressClickRef.current = true;
     },
-    [isEditorInteractive, editorMode, handleDeleteCustomItem, handleToggleHiddenItem, onShowToast]
+    [isEditorInteractive, editorMode, allDefaultItems, handleDeleteCustomItem, handleToggleHiddenItem, onShowToast]
   );
 
   useEffect(() => {
@@ -2003,6 +2131,13 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
   const penScaleY = mapLayout.livestockPen.scaleY ?? mapLayout.livestockPen.scale;
   const penTransform = `translate(${penLocalX}, ${penLocalY}) scale(${penScaleX}, ${penScaleY}) translate(${-penLocalX}, ${-penLocalY})`;
 
+  const restaurantEntry = getClusterEntry(mapLayout, 'restaurant');
+  const restaurantLocalX = restaurantEntry.x - FARM_OX;
+  const restaurantLocalY = restaurantEntry.y - FARM_OY;
+  const restaurantScaleX = restaurantEntry.scaleX ?? restaurantEntry.scale;
+  const restaurantScaleY = restaurantEntry.scaleY ?? restaurantEntry.scale;
+  const restaurantTransform = `translate(${restaurantLocalX}, ${restaurantLocalY}) scale(${restaurantScaleX}, ${restaurantScaleY}) translate(${-restaurantLocalX}, ${-restaurantLocalY})`;
+
   const renderFarmEditable = (
     id: string,
     label: string,
@@ -2012,7 +2147,8 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     defScaleY: number,
     renderInner: () => React.ReactNode,
     highlightR = 34,
-    highlightY = -20
+    highlightY = -20,
+    interactiveInPlay = false
   ) => {
     if (hiddenSet.has(id)) return null;
     const ov = mapLayout.overrides[id];
@@ -2040,21 +2176,24 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
         }
         onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
       >
-        <g pointerEvents={isEditorInteractive ? 'auto' : undefined}>{renderInner()}</g>
+        <g pointerEvents={isEditorInteractive ? 'auto' : interactiveInPlay ? undefined : 'none'}>
+          {renderInner()}
+        </g>
         {isEditorInteractive && (
-          <g pointerEvents="none">
+          <g>
             <circle
               cx="0"
               cy={highlightY}
               r={highlightR}
-              fill={isSel ? 'rgba(251,191,36,0.16)' : 'rgba(255,255,255,0.001)'}
-              stroke={isSel ? '#f59e0b' : 'rgba(245,158,11,0.45)'}
-              strokeWidth={isSel ? 3 : 1.4}
+              pointerEvents="all"
+              fill={isSel ? 'rgba(251,191,36,0.18)' : 'rgba(255,255,255,0.001)'}
+              stroke={isSel ? '#f59e0b' : 'rgba(245,158,11,0.5)'}
+              strokeWidth={isSel ? 3.5 : 1.5}
               strokeDasharray={isSel ? '7 4' : '4 4'}
             />
             {isSel && (
-              <g transform={`translate(0, ${highlightY - highlightR - 10})`}>
-                <rect x="-58" y="-11" width="116" height="20" rx="8" fill="#78350f" stroke="#fde68a" strokeWidth="1.6" />
+              <g transform={`translate(0, ${highlightY - highlightR - 10})`} pointerEvents="none">
+                <rect x="-62" y="-11" width="124" height="20" rx="8" fill="#78350f" stroke="#fde68a" strokeWidth="1.6" />
                 <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fef3c7">
                   {label} ({Math.round(lx + FARM_OX)},{Math.round(ly + FARM_OY)})
                 </text>
@@ -2102,18 +2241,19 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                 <text x="0" y="0" textAnchor="middle" fontSize="34">{cat?.icon ?? '✨'}</text>
               )}
               {isEditorInteractive && (
-                <g pointerEvents="none">
+                <g>
                   <circle
                     cx="0"
                     cy={-w * 0.34}
                     r={Math.max(26, w * 0.38)}
-                    fill={isSel ? 'rgba(16,185,129,0.16)' : 'rgba(255,255,255,0.001)'}
-                    stroke={isSel ? '#059669' : 'rgba(16,185,129,0.55)'}
-                    strokeWidth={isSel ? 3 : 1.5}
+                    pointerEvents="all"
+                    fill={isSel ? 'rgba(16,185,129,0.18)' : 'rgba(255,255,255,0.001)'}
+                    stroke={isSel ? '#059669' : 'rgba(16,185,129,0.6)'}
+                    strokeWidth={isSel ? 3.5 : 1.5}
                     strokeDasharray={isSel ? '7 4' : '4 4'}
                   />
                   {isSel && (
-                    <g transform={`translate(0, ${-w * 0.72 - 14})`}>
+                    <g transform={`translate(0, ${-w * 0.72 - 14})`} pointerEvents="none">
                       <rect x="-56" y="-11" width="112" height="20" rx="8" fill="#064e3b" stroke="#6ee7b7" strokeWidth="1.6" />
                       <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#ecfdf5">
                         {cat?.label ?? item.spriteKey} ({Math.round(item.x)},{Math.round(item.y)})
@@ -2141,6 +2281,8 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
   const currentWeather = weather?.type ?? 'sunny';
   const [selectedPlotId, setSelectedPlotId] = useState<number | null>(null);
   const [activeTool, setActiveTool] = useState<'cursor' | 'shovel' | 'seed' | 'water' | 'care' | 'harvest'>('cursor');
+  const [toolCursor, setToolCursor] = useState<{ x: number; y: number; visible: boolean }>({ x: 0, y: 0, visible: false });
+  const [isToolClicking, setIsToolClicking] = useState<boolean>(false);
   const [showSeedModal, setShowSeedModal] = useState<boolean>(false);
   const [showPlantAllModal, setShowPlantAllModal] = useState<boolean>(false);
   const [showEnglishModal, setShowEnglishModal] = useState<boolean>(false);
@@ -2799,8 +2941,19 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       if (activeTool === 'shovel') {
         if (!plot.isUnlocked) {
           setUnlockTarget(plot);
+        } else if (!plot.cropId && !plot.tilled) {
+          const ok = onTillPlot ? onTillPlot(plot.id) : false;
+          if (ok) {
+            soundService.playPlant();
+            moveFarmerTo(anchor.x, anchor.y, 'care', '⛏️');
+            triggerPlotBounce(plot.id);
+            onShowToast('Đã xới đất! Chọn Túi hạt 🌱 để gieo hạt nhé.', 'success');
+            addFloatingText('⛏️ Đã xới đất!', x, y, '#fde68a');
+          }
+        } else if (!plot.cropId && plot.tilled) {
+          onShowToast('Ô đất đã được xới rồi! Hãy chọn Túi hạt 🌱 để gieo hạt.', 'info');
         } else {
-          onShowToast('Ô đất này đã mở khóa rồi! Hãy chọn dụng cụ phù hợp hoặc Mũi tên để xem thông tin.', 'info');
+          onShowToast('Ô đất đang có cây trồng!', 'info');
         }
         return;
       }
@@ -2812,6 +2965,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
 
       if (activeTool === 'seed') {
         if (!plot.cropId) {
+          if (!plot.tilled) {
+            onShowToast('Hãy dùng Cuốc xới đất trước khi gieo hạt!', 'info');
+            return;
+          }
           moveFarmerTo(anchor.x, anchor.y, 'plant');
           if (seedInventory.length === 0) {
             onShowToast('Bạn đã hết hạt giống! Hãy ghé Cửa hàng để mua thêm nhé.', 'info');
@@ -2906,6 +3063,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     }
 
     if (!plot.cropId) {
+      if (!plot.tilled) {
+        onShowToast('Hãy dùng Cuốc xới đất trước khi gieo hạt!', 'info');
+        return;
+      }
       moveFarmerTo(anchor.x, anchor.y, 'plant');
       if (seedInventory.length === 0) {
         setInfoPlotId(plot.id);
@@ -3016,11 +3177,17 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       y: WORLD_LANDMARKS.dogHouse.y + 10,
       promptY: WORLD_LANDMARKS.dogHouse.y - 72,
       radius: 95,
-      label: isVisiting ? 'Xem Thú Cưng' : 'Nhà Thú Cưng',
-      icon: '🐶',
+      label: isVisiting
+        ? 'Xem Thú Cưng'
+        : petHouseLocked
+        ? `Cấp ${ZONE_UNLOCK_LEVELS.petHouse}`
+        : 'Nhà Thú Cưng',
+      icon: petHouseLocked ? '🔒' : '🐶',
       onTrigger: () => {
         if (isVisiting && visitingFriend) {
           onShowToast(`🛡️ ${displayDog.name} đang canh gác nhà ${visitingFriend.name}!`, 'info');
+        } else if (petHouseLocked) {
+          notifyZoneLocked(ZONE_UNLOCK_LEVELS.petHouse, 'Nhà thú cưng');
         } else {
           onOpenDog();
         }
@@ -3032,12 +3199,14 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       y: WORLD_LANDMARKS.fishPond.y,
       promptY: WORLD_LANDMARKS.fishPond.y - 88,
       radius: 138,
-      label: 'Ao Cá',
-      icon: '🐟',
+      label: pondLocked ? `Cấp ${ZONE_UNLOCK_LEVELS.fishPond}` : 'Ao Cá',
+      icon: pondLocked ? '🔒' : '🐟',
       onTrigger: () => {
         if (isVisiting && visitingFriend) {
           soundService.playWater();
           setShowFriendPondModal(true);
+        } else if (pondLocked) {
+          notifyZoneLocked(ZONE_UNLOCK_LEVELS.fishPond, 'Ao cá');
         } else {
           onOpenPond();
         }
@@ -3049,12 +3218,14 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       y: WORLD_LANDMARKS.livestockPen.y + 82,
       promptY: WORLD_LANDMARKS.livestockPen.y - 102,
       radius: 148,
-      label: 'Chuồng Trại',
-      icon: '🐄',
+      label: livestockLocked ? `Cấp ${ZONE_UNLOCK_LEVELS.livestockPen}` : 'Chuồng Trại',
+      icon: livestockLocked ? '🔒' : '🐄',
       onTrigger: () => {
         if (isVisiting && visitingFriend) {
           soundService.playClick();
           setShowFriendBarnModal(true);
+        } else if (livestockLocked) {
+          notifyZoneLocked(ZONE_UNLOCK_LEVELS.livestockPen, 'Chuồng thú');
         } else {
           onOpenAnimals();
         }
@@ -3088,9 +3259,15 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             y: WORLD_LANDMARKS.processingMill.y + 38,
             promptY: WORLD_LANDMARKS.processingMill.y - 110,
             radius: 118,
-            label: 'Vào Nhà Máy',
-            icon: '🏭',
-            onTrigger: () => onOpenMill(),
+            label: millLocked ? `Cấp ${ZONE_UNLOCK_LEVELS.processingMill}` : 'Vào Nhà Máy',
+            icon: millLocked ? '🔒' : '🏭',
+            onTrigger: () => {
+              if (millLocked) {
+                notifyZoneLocked(ZONE_UNLOCK_LEVELS.processingMill, 'Xưởng chế biến');
+              } else {
+                onOpenMill();
+              }
+            },
           },
           {
             id: 'orderBoard',
@@ -3118,9 +3295,15 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             y: WORLD_LANDMARKS.beachPier.y - 20,
             promptY: WORLD_LANDMARKS.beachPier.y - 122,
             radius: 132,
-            label: 'Câu cá',
-            icon: '🎣',
-            onTrigger: () => onOpenPond(),
+            label: pondLocked ? `Cấp ${ZONE_UNLOCK_LEVELS.fishPond}` : 'Câu cá',
+            icon: pondLocked ? '🔒' : '🎣',
+            onTrigger: () => {
+              if (pondLocked) {
+                notifyZoneLocked(ZONE_UNLOCK_LEVELS.fishPond, 'Ao cá');
+              } else {
+                onOpenPond();
+              }
+            },
           },
           {
             id: 'englishSchool',
@@ -3194,11 +3377,55 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     };
   }, []);
 
+  // Track pointer position for custom floating tool cursor overlay when a tool is selected
+  useEffect(() => {
+    if (activeTool === 'cursor') {
+      setToolCursor(prev => (prev.visible ? { ...prev, visible: false } : prev));
+      setIsToolClicking(false);
+      return;
+    }
+    let clickTimer: number | null = null;
+    const handleMove = (e: MouseEvent) => {
+      setToolCursor({ x: e.clientX, y: e.clientY, visible: true });
+    };
+    const handleDown = () => {
+      setIsToolClicking(true);
+      if (clickTimer !== null) window.clearTimeout(clickTimer);
+      clickTimer = window.setTimeout(() => {
+        setIsToolClicking(false);
+        clickTimer = null;
+      }, 150);
+    };
+    const handleLeave = () => setToolCursor(prev => ({ ...prev, visible: false }));
+    window.addEventListener('mousemove', handleMove, { passive: true });
+    window.addEventListener('mousedown', handleDown, { passive: true });
+    document.addEventListener('mouseleave', handleLeave);
+    return () => {
+      if (clickTimer !== null) window.clearTimeout(clickTimer);
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('mouseleave', handleLeave);
+    };
+  }, [activeTool]);
+
+  const anyModalOpen =
+    showSeedModal ||
+    showPlantAllModal ||
+    showEnglishModal ||
+    showFriendPondModal ||
+    showFriendFishBreed ||
+    showFriendBarnModal ||
+    Boolean(unlockTarget) ||
+    infoPlotId !== null ||
+    showRestaurant ||
+    isEditorInteractive;
+  const showFloatingToolCursor = activeTool !== 'cursor' && isActive && !anyModalOpen;
+
   return (
     <div
       className={`relative w-full h-full overflow-hidden select-none transition-[background] duration-700 ${
         isShaking ? 'animate-screen-shake' : ''
-      } ${!isActive ? 'area-paused' : ''}`}
+      } ${!isActive ? 'area-paused' : ''} ${showFloatingToolCursor ? 'cursor-none [&_*]:!cursor-none' : ''}`}
       style={{
         background: isNight
           ? '#122c1d'
@@ -3335,33 +3562,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
         </div>
       )}
 
-      {/* Random Mini-Event: Butterfly & Rainbow overlay */}
-      {activeMiniEvent?.type === 'butterfly_rainbow' && Date.now() < activeMiniEvent.endsAt && (
-        <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
-          <div
-            className="absolute left-1/2 -translate-x-1/2 -top-24 w-[76vw] max-w-[680px] h-[340px] rounded-full opacity-45"
-            style={{
-              border: '22px solid transparent',
-              boxShadow:
-                'inset 0 0 0 6px #f43f5e, inset 0 0 0 12px #fb923c, inset 0 0 0 18px #facc15, inset 0 0 0 24px #4ade80, inset 0 0 0 30px #38bdf8, inset 0 0 0 36px #a78bfa',
-            }}
-          />
-          {['🦋', '✨', '🦋', '🌼', '🦋', '✨'].map((sym, i) => (
-            <span
-              key={`bfly-${i}`}
-              className="absolute text-xl animate-bounce"
-              style={{
-                left: `${12 + i * 15}%`,
-                top: `${18 + (i % 3) * 14}%`,
-                animationDuration: `${2.2 + (i % 3) * 0.6}s`,
-                animationDelay: `${i * 0.25}s`,
-              }}
-            >
-              {sym}
-            </span>
-          ))}
-        </div>
-      )}
+      {/* Surprise Mini-Event: Butterfly & Rainbow overlay temporarily disabled for a cleaner map */}
 
       {/* Friend Farm Visit Banner */}
       {isVisiting && visitingFriend && (
@@ -3459,6 +3660,12 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
           return ev === 'weeds' || ev === 'pests';
         }).length;
         const lockedPlotsCount = !isVisiting ? displayPlots.filter(p => !p.isUnlocked).length : 0;
+        const untilledPlotsCount = !isVisiting
+          ? displayPlots.filter(p => p.isUnlocked && !p.cropId && !p.tilled).length
+          : 0;
+        const tilledEmptyPlotsCount = !isVisiting
+          ? displayPlots.filter(p => p.isUnlocked && !p.cropId && Boolean(p.tilled)).length
+          : 0;
         const harvestableCount = isVisiting
           ? displayPlots.filter(p => p.isUnlocked && p.cropId && p.growthStage === 3 && !p.stolenByMe).length
           : readyPlotsCount;
@@ -3484,8 +3691,8 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             id: 'shovel',
             icon: '⛏️',
             label: 'Cuốc',
-            title: 'Cuốc: Mở khóa ô đất bị khóa',
-            count: lockedPlotsCount,
+            title: 'Cuốc: Xới đất trống hoặc mở khóa ô đất bị khóa',
+            count: untilledPlotsCount + lockedPlotsCount,
             badgeClass: 'bg-stone-600 text-white',
             activeClass: 'bg-gradient-to-b from-orange-200 to-amber-300 border-amber-900 ring-2 ring-orange-400/70',
           },
@@ -3493,8 +3700,8 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             id: 'seed',
             icon: '🌱',
             label: 'Hạt',
-            title: 'Túi hạt: Chọn hạt giống & gieo lên ô đất trống',
-            count: !isVisiting ? emptyPlotsCount : 0,
+            title: 'Túi hạt: Gieo hạt lên ô đất đã xới',
+            count: tilledEmptyPlotsCount,
             badgeClass: 'bg-emerald-600 text-white',
             activeClass: 'bg-gradient-to-b from-emerald-200 to-lime-300 border-emerald-900 ring-2 ring-emerald-400/70',
           },
@@ -3555,7 +3762,9 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                         : 'bg-[#fffdf8] hover:bg-amber-100/90 border-amber-700/45 shadow-[0_2px_0_rgba(120,53,15,0.2)] active:translate-y-0.5'
                     }`}
                   >
-                    <span className="text-[15px] sm:text-[17px] leading-none">{tool.icon}</span>
+                    <span className="flex items-center justify-center w-[22px] h-[22px] sm:w-[24px] sm:h-[24px] leading-none">
+                      <FarmToolIcon tool={tool.id} size={22} />
+                    </span>
                     <span className={`text-[8.5px] sm:text-[9.5px] font-black leading-tight mt-0.5 ${isSelected ? 'text-amber-950' : 'text-amber-900/85'}`}>
                       {tool.label}
                     </span>
@@ -3578,12 +3787,20 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       <div className="hud-quickbar absolute top-12 left-2 sm:top-13 sm:left-3 z-30 grid grid-cols-2 gap-1.5 justify-items-start">
         {!isVisiting && (
           <>
-            {/* Harvest All Button */}
+            {/* Harvest All Button (Locked until Lv.40) */}
             <button
               type="button"
-              title="Thu hoạch tất cả cây chín"
+              title={
+                autoToolsLocked
+                  ? `Cần đạt Cấp ${AUTO_BUTTONS_UNLOCK_LEVEL} để mở khóa Thu hoạch tất cả`
+                  : 'Thu hoạch tất cả cây chín'
+              }
               onClick={(e) => {
                 e.stopPropagation();
+                if (autoToolsLocked) {
+                  notifyAutoToolsLocked();
+                  return;
+                }
                 soundService.playClick();
                 if (readyPlotsCount === 0) {
                   onShowToast('Chưa có cây nào chín để thu hoạch!', 'info');
@@ -3600,29 +3817,49 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                 }
               }}
               className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 ${
-                readyPlotsCount > 0
+                autoToolsLocked
+                  ? 'bg-stone-200/90 border-stone-500 text-stone-500 opacity-65 shadow-[0_2px_0_#57534e]'
+                  : readyPlotsCount > 0
                   ? 'bg-gradient-to-b from-amber-300 to-amber-500 border-amber-900 text-amber-950 shadow-[0_2px_0_#451a03] hover:brightness-110'
                   : 'bg-amber-100/90 backdrop-blur-sm border-amber-800/60 text-amber-700/75 shadow-[0_2px_0_#78350f]'
               }`}
             >
               <Wheat className="w-4 h-4" strokeWidth={2.5} />
-              {readyPlotsCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
-                  {readyPlotsCount}
+              {autoToolsLocked ? (
+                <span className="absolute -top-1 -right-1 w-[15px] h-[15px] rounded-full bg-amber-950 text-amber-100 text-[8px] border border-white flex items-center justify-center shadow">
+                  🔒
                 </span>
+              ) : (
+                readyPlotsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
+                    {readyPlotsCount}
+                  </span>
+                )
               )}
             </button>
 
-            {/* Plant All Quick Button */}
+            {/* Plant All Quick Button (Locked until Lv.40) */}
             {onPlantAll && (
               <button
                 type="button"
-                title="Gieo tất cả ô đất trống"
+                title={
+                  autoToolsLocked
+                    ? `Cần đạt Cấp ${AUTO_BUTTONS_UNLOCK_LEVEL} để mở khóa Trồng cây tất cả`
+                    : 'Gieo tất cả ô đất đã xới'
+                }
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (autoToolsLocked) {
+                    notifyAutoToolsLocked();
+                    return;
+                  }
                   soundService.playClick();
                   if (emptyPlotsCount === 0) {
                     onShowToast('Không có ô đất trống nào để gieo!', 'info');
+                    return;
+                  }
+                  if (plots.filter(p => p.isUnlocked && !p.cropId && p.tilled).length === 0) {
+                    onShowToast('Hãy dùng Cuốc xới đất trước khi gieo hạt!', 'info');
                     return;
                   }
                   if (seedInventory.length === 0) {
@@ -3631,27 +3868,43 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   }
                   setShowPlantAllModal(true);
                 }}
-                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
-                  emptyPlotsCount > 0 && seedInventory.length > 0
-                    ? 'bg-gradient-to-b from-lime-300 to-emerald-500 border-emerald-950 text-white shadow-[0_2px_0_#064e3b]'
-                    : 'bg-emerald-100/90 backdrop-blur-sm border-amber-800/60 text-emerald-700/75 shadow-[0_2px_0_#78350f]'
+                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 ${
+                  autoToolsLocked
+                    ? 'bg-stone-200/90 border-stone-500 text-stone-500 opacity-65 shadow-[0_2px_0_#57534e]'
+                    : emptyPlotsCount > 0 && seedInventory.length > 0
+                    ? 'bg-gradient-to-b from-lime-300 to-emerald-500 border-emerald-950 text-white shadow-[0_2px_0_#064e3b] hover:brightness-110'
+                    : 'bg-emerald-100/90 backdrop-blur-sm border-amber-800/60 text-emerald-700/75 shadow-[0_2px_0_#78350f] hover:brightness-110'
                 }`}
               >
                 <Sprout className="w-4 h-4" strokeWidth={2.5} />
-                {emptyPlotsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-emerald-600 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
-                    {emptyPlotsCount}
+                {autoToolsLocked ? (
+                  <span className="absolute -top-1 -right-1 w-[15px] h-[15px] rounded-full bg-amber-950 text-amber-100 text-[8px] border border-white flex items-center justify-center shadow">
+                    🔒
                   </span>
+                ) : (
+                  emptyPlotsCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-emerald-600 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
+                      {emptyPlotsCount}
+                    </span>
+                  )
                 )}
               </button>
             )}
 
-            {/* Care All Button (Free with 15s cooldown) */}
+            {/* Care All Button (Locked until Lv.40, Free with 15s cooldown) */}
             <button
               type="button"
-              title="Chăm sóc tất cả (tưới, nhổ cỏ, bắt sâu)"
+              title={
+                autoToolsLocked
+                  ? `Cần đạt Cấp ${AUTO_BUTTONS_UNLOCK_LEVEL} để mở khóa Chăm sóc tất cả`
+                  : 'Chăm sóc tất cả (tưới, nhổ cỏ, bắt sâu)'
+              }
               onClick={(e) => {
                 e.stopPropagation();
+                if (autoToolsLocked) {
+                  notifyAutoToolsLocked();
+                  return;
+                }
                 soundService.playClick();
                 if (careCooldownSec > 0) {
                   onShowToast(`Đợi ${careCooldownSec}s để dùng lại Chăm sóc tất cả!`, 'info');
@@ -3670,22 +3923,30 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                 }
               }}
               className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 ${
-                careCooldownSec > 0
+                autoToolsLocked
+                  ? 'bg-stone-200/90 border-stone-500 text-stone-500 opacity-65 shadow-[0_2px_0_#57534e]'
+                  : careCooldownSec > 0
                   ? 'bg-slate-200 border-slate-500 text-slate-600 shadow-[0_2px_0_#475569] cursor-not-allowed'
                   : carePlotsCount > 0
                   ? 'bg-gradient-to-b from-sky-300 to-sky-500 border-amber-900 text-white shadow-[0_2px_0_#451a03] hover:brightness-110'
                   : 'bg-sky-100/90 backdrop-blur-sm border-amber-800/60 text-sky-700/75 shadow-[0_2px_0_#78350f]'
               }`}
             >
-              {careCooldownSec > 0 ? (
+              {!autoToolsLocked && careCooldownSec > 0 ? (
                 <span className="text-[9px] font-black">{careCooldownSec}s</span>
               ) : (
                 <Droplets className="w-4 h-4" strokeWidth={2.5} />
               )}
-              {careCooldownSec === 0 && carePlotsCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-emerald-500 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
-                  {carePlotsCount}
+              {autoToolsLocked ? (
+                <span className="absolute -top-1 -right-1 w-[15px] h-[15px] rounded-full bg-amber-950 text-amber-100 text-[8px] border border-white flex items-center justify-center shadow">
+                  🔒
                 </span>
+              ) : (
+                careCooldownSec === 0 && carePlotsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-emerald-500 text-white text-[8px] font-black border border-white flex items-center justify-center shadow">
+                    {carePlotsCount}
+                  </span>
+                )
               )}
             </button>
 
@@ -3776,13 +4037,13 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   onOpenEvents();
                 }}
                 className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 flex items-center justify-center transition active:translate-y-0.5 hover:brightness-110 ${
-                  isWeekend || activeMiniEvent
+                  isWeekend
                     ? 'bg-gradient-to-b from-amber-300 via-orange-400 to-rose-500 border-amber-950 text-white shadow-[0_2px_0_#7c2d12] animate-pulse'
                     : 'bg-gradient-to-b from-amber-50 to-orange-100 border-amber-800/70 text-orange-800 shadow-[0_2px_0_#78350f]'
                 }`}
               >
                 <CalendarHeart className="w-4 h-4" strokeWidth={2.5} />
-                {(isWeekend || activeMiniEvent) && (
+                {isWeekend && (
                   <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-yellow-300 border border-rose-900" />
                 )}
               </button>
@@ -4043,9 +4304,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             if (itemDrag.moved) {
               const nx = Math.max(0, Math.min(2400, Math.round(itemDrag.startWorldX + dx)));
               const ny = Math.max(0, Math.min(1600, Math.round(itemDrag.startWorldY + dy)));
-              const next = cloneMapLayout(mapLayoutRef.current);
-              if (isCoreKey(itemDrag.id)) {
-                next[itemDrag.id] = { ...next[itemDrag.id], x: nx, y: ny };
+              let next = cloneMapLayout(mapLayoutRef.current);
+              if (isMapLayoutClusterKey(itemDrag.id)) {
+                const prevEntry = getClusterEntry(next, itemDrag.id);
+                next = setClusterEntry(next, itemDrag.id, { ...prevEntry, x: nx, y: ny });
               } else {
                 const cIdx = next.customItems.findIndex(c => c.id === itemDrag.id);
                 if (cIdx >= 0) {
@@ -4117,6 +4379,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             if (itemDrag.moved) {
               setHistoryPast(past => [...past.slice(-39), itemDrag.beforeSnapshot]);
               setHistoryFuture([]);
+              persistAdminDraft(mapLayoutRef.current);
             }
             itemDragRef.current = null;
             if (clearClickTimerRef.current !== null) {
@@ -4352,6 +4615,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
               moveFarmerWorldTo(WORLD_LANDMARKS.contestBoard.x, WORLD_LANDMARKS.contestBoard.y + 28, 'wave', '🏆', () => onOpenLeaderboard?.());
             }}
             onClickBeachPier={() => {
+              if (pondLocked) {
+                notifyZoneLocked(ZONE_UNLOCK_LEVELS.fishPond, 'Ao cá');
+                return;
+              }
               soundService.playClick();
               moveFarmerWorldTo(WORLD_LANDMARKS.beachPier.x, WORLD_LANDMARKS.beachPier.y + 10, 'wave', '🎣', () => onOpenPond());
             }}
@@ -4368,6 +4635,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
           {/* Processing Mill & Daily Order Board placed inside East Village Plaza */}
           {!hiddenSet.has('processingMill') && (
             <g
+              data-map-item-id="processingMill"
               transform={millTransform}
               className={isEditorInteractive ? 'cursor-move' : undefined}
               onPointerDown={
@@ -4380,34 +4648,40 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
               }
               onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
             >
-              <ProcessingMill
-                job={isVisiting ? null : processingJob}
-                factoryLevel={factoryLevel}
-                factoryQueue={isVisiting ? [] : factoryQueue}
-                x={millPos.x}
-                y={millPos.y}
-                readOnly={isVisiting}
-                isNight={isNight}
-                isWinter={isWinter}
-                onClick={
-                  isEditorInteractive
-                    ? () => {}
-                    : () => {
-                        if (isVisiting && visitingFriend) {
-                          onShowToast(`Xưởng chế biến của ${visitingFriend.name}.`, 'info');
-                        } else {
-                          soundService.playClick();
-                          moveFarmerWorldTo(
-                            millPos.x,
-                            millPos.y + 52,
-                            'wave',
-                            '🏭',
-                            onOpenMill
-                          );
+              <g opacity={millLocked && !isEditorInteractive ? 0.58 : 1}>
+                <ProcessingMill
+                  job={isVisiting ? null : processingJob}
+                  factoryLevel={factoryLevel}
+                  factoryQueue={isVisiting ? [] : factoryQueue}
+                  x={millPos.x}
+                  y={millPos.y}
+                  readOnly={isVisiting}
+                  isNight={isNight}
+                  isWinter={isWinter}
+                  onClick={
+                    isEditorInteractive
+                      ? () => {}
+                      : () => {
+                          if (isVisiting && visitingFriend) {
+                            onShowToast(`Xưởng chế biến của ${visitingFriend.name}.`, 'info');
+                          } else if (millLocked) {
+                            notifyZoneLocked(ZONE_UNLOCK_LEVELS.processingMill, 'Xưởng chế biến');
+                          } else {
+                            soundService.playClick();
+                            moveFarmerWorldTo(
+                              millPos.x,
+                              millPos.y + 52,
+                              'wave',
+                              '🏭',
+                              onOpenMill
+                            );
+                          }
                         }
-                      }
-                }
-              />
+                  }
+                />
+              </g>
+              {millLocked && !isEditorInteractive &&
+                renderZoneLockBadge(millPos.x, millPos.y - 44, ZONE_UNLOCK_LEVELS.processingMill)}
               {isEditorInteractive && (
                 <circle
                   cx={millPos.x}
@@ -4431,6 +4705,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             const isSel = isEditorInteractive && selectedMapId === 'orderBoard';
             return (
               <g
+                data-map-item-id="orderBoard"
                 transform={`translate(${obX}, ${obY}) scale(${obSx}, ${obSy}) translate(${-obX}, ${-obY})`}
                 className={isEditorInteractive ? 'cursor-move' : undefined}
                 onPointerDown={
@@ -4563,6 +4838,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
 
           {/* Soft Meadow Crop Yard Pad (tucked tightly inside fence, synced with farmGrid calibration) */}
           <g
+            data-map-item-id="farmGrid"
             transform={farmGridTransform}
             className={isEditorInteractive ? 'cursor-move' : undefined}
             onPointerDown={
@@ -4622,8 +4898,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                     }
               }
             />
-          ), 82, -32)}
-          {isWinter && <MiniChristmasTree x={102} y={214} scale={0.85} />}
+          ), 82, -32, true)}
+          {isWinter && renderFarmEditable('xmasTree_0', 'Cây thông Noel', 102, 214, 0.85, 0.85, () => (
+            <MiniChristmasTree x={0} y={0} scale={1} />
+          ), 32, -26)}
 
           {/* Wishing Well */}
           {renderFarmEditable('well_0', 'Giếng nước', 45, 255, 1, 1, () => (
@@ -4733,6 +5011,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
           {/* Guard Dog House overlooking the south-east Farm entry (calibrated via Admin mapLayout) */}
           {!hiddenSet.has('petHouse') && (
             <g
+              data-map-item-id="petHouse"
               transform={petTransform}
               className={isEditorInteractive ? 'cursor-move' : undefined}
               onPointerDown={
@@ -4745,27 +5024,33 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
               }
               onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
             >
-              <GuardDogHouse
-                guardDog={displayDog}
-                x={petLocalX}
-                y={petLocalY}
-                isFriend={isVisiting}
-                isNight={isNight}
-                isWinter={isWinter}
-                onClick={
-                  isEditorInteractive
-                    ? () => {}
-                    : () => {
-                        if (isVisiting && visitingFriend) {
-                          const chance = Math.round((visitingFriend.guardDogChance ?? 0.35) * 100);
-                          moveFarmerTo(petLocalX - 32, petLocalY + 14, 'wave', '♥');
-                          onShowToast(`🛡️ ${displayDog.name} đang canh gác nhà ${visitingFriend.name} (${chance}% cản trộm)!`, 'info');
-                        } else {
-                          moveFarmerTo(petLocalX - 32, petLocalY + 14, 'wave', '♥', onOpenDog, 360);
+              <g opacity={petHouseLocked && !isEditorInteractive ? 0.58 : 1}>
+                <GuardDogHouse
+                  guardDog={displayDog}
+                  x={petLocalX}
+                  y={petLocalY}
+                  isFriend={isVisiting}
+                  isNight={isNight}
+                  isWinter={isWinter}
+                  onClick={
+                    isEditorInteractive
+                      ? () => {}
+                      : () => {
+                          if (isVisiting && visitingFriend) {
+                            const chance = Math.round((visitingFriend.guardDogChance ?? 0.35) * 100);
+                            moveFarmerTo(petLocalX - 32, petLocalY + 14, 'wave', '♥');
+                            onShowToast(`🛡️ ${displayDog.name} đang canh gác nhà ${visitingFriend.name} (${chance}% cản trộm)!`, 'info');
+                          } else if (petHouseLocked) {
+                            notifyZoneLocked(ZONE_UNLOCK_LEVELS.petHouse, 'Nhà thú cưng');
+                          } else {
+                            moveFarmerTo(petLocalX - 32, petLocalY + 14, 'wave', '♥', onOpenDog, 360);
+                          }
                         }
-                      }
-                }
-              />
+                  }
+                />
+              </g>
+              {petHouseLocked && !isEditorInteractive &&
+                renderZoneLockBadge(petLocalX, petLocalY - 46, ZONE_UNLOCK_LEVELS.petHouse)}
               {isEditorInteractive && (
                 <circle
                   cx={petLocalX}
@@ -4784,6 +5069,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
           {/* Natural Organic Fish Pond nestled right inside the sunken West pond basin of world-map.png */}
           {!hiddenSet.has('fishPond') && (
             <g
+              data-map-item-id="fishPond"
               transform={pondTransform}
               className={isEditorInteractive ? 'cursor-move' : undefined}
               onPointerDown={
@@ -4796,25 +5082,29 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
               }
               onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
             >
-              <FishPond
-                fish={displayFish}
-                ownerLevel={displayOwnerLevel}
-                pondCapacity={isVisiting ? Math.max(6, displayFish.length) : pondCapacity}
-                centerX={pondLocalX}
-                centerY={pondLocalY}
-                readOnly={isVisiting}
-                onOpenPond={
-                  isEditorInteractive
-                    ? () => {}
-                    : () => {
-                        if (isVisiting && visitingFriend) {
-                          moveFarmerTo(pondLocalX + 128, pondLocalY + 4, 'wave', '🐟', () => setShowFriendPondModal(true), 260);
-                        } else {
-                          moveFarmerTo(pondLocalX + 128, pondLocalY + 4, 'wave', '🐟', onOpenPond, 380);
+              <g opacity={pondLocked && !isEditorInteractive ? 0.68 : 1}>
+                <FishPond
+                  fish={displayFish}
+                  ownerLevel={displayOwnerLevel}
+                  pondCapacity={isVisiting ? Math.max(6, displayFish.length) : pondCapacity}
+                  centerX={pondLocalX}
+                  centerY={pondLocalY}
+                  readOnly={isVisiting}
+                  onOpenPond={
+                    isEditorInteractive
+                      ? () => {}
+                      : () => {
+                          if (isVisiting && visitingFriend) {
+                            moveFarmerTo(pondLocalX + 128, pondLocalY + 4, 'wave', '🐟', () => setShowFriendPondModal(true), 260);
+                          } else if (pondLocked) {
+                            notifyZoneLocked(ZONE_UNLOCK_LEVELS.fishPond, 'Ao cá');
+                          } else {
+                            moveFarmerTo(pondLocalX + 128, pondLocalY + 4, 'wave', '🐟', onOpenPond, 380);
+                          }
                         }
-                      }
-                }
-              />
+                  }
+                />
+              </g>
 
               {/* Soft CSS-animated fireflies around the Fish Pond at night */}
               {isNight && (
@@ -4851,33 +5141,87 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
               )}
             </g>
           )}
-{!isVisiting && (
-  <g>
-    <RestaurantProp
-      centerX={MAP_LAYOUT_CONFIG.restaurant.x}
-      centerY={MAP_LAYOUT_CONFIG.restaurant.y}
-      level={1}
-      pendingCoins={restaurantPendingCoins}
-      onOpenRestaurant={
-        isEditorInteractive
-          ? () => {}
-          : () => {
-              moveFarmerTo(
-                MAP_LAYOUT_CONFIG.restaurant.x - 10,
-                MAP_LAYOUT_CONFIG.restaurant.y + 70,
-                'wave',
-                '🍽️',
-                () => setShowRestaurant(true),
-                320
-              );
-            }
-      }
-    />
-  </g>
-)}
+          {!isVisiting && !hiddenSet.has('restaurant') && (
+            <g
+              data-map-item-id="restaurant"
+              transform={restaurantTransform}
+              className={isEditorInteractive ? 'cursor-move' : undefined}
+              onPointerDown={
+                isEditorInteractive
+                  ? (e) => {
+                      e.stopPropagation();
+                      handleEditorItemPointerDown(
+                        'restaurant',
+                        DEFAULT_MAP_LAYOUT.restaurant.x,
+                        DEFAULT_MAP_LAYOUT.restaurant.y,
+                        e
+                      );
+                    }
+                  : undefined
+              }
+              onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
+            >
+              <g opacity={restaurantLocked && !isEditorInteractive ? 0.58 : 1}>
+                <RestaurantProp
+                  centerX={restaurantLocalX}
+                  centerY={restaurantLocalY}
+                  level={1}
+                  pendingCoins={restaurantLocked ? 0 : restaurantPendingCoins}
+                  onOpenRestaurant={
+                    isEditorInteractive
+                      ? () => {}
+                      : () => {
+                          if (restaurantLocked) {
+                            notifyZoneLocked(ZONE_UNLOCK_LEVELS.restaurant, 'Nhà Hàng Vui Vẻ');
+                            return;
+                          }
+                          moveFarmerTo(
+                            restaurantLocalX - 10,
+                            restaurantLocalY + 70,
+                            'wave',
+                            '🍽️',
+                            () => setShowRestaurant(true),
+                            320
+                          );
+                        }
+                  }
+                />
+              </g>
+              {restaurantLocked && !isEditorInteractive &&
+                renderZoneLockBadge(
+                  restaurantLocalX,
+                  restaurantLocalY - 46,
+                  ZONE_UNLOCK_LEVELS.restaurant
+                )}
+              {isEditorInteractive && (
+                <g pointerEvents="none">
+                  <rect
+                    x={restaurantLocalX - 96}
+                    y={restaurantLocalY - 128}
+                    width={192}
+                    height={212}
+                    rx={20}
+                    fill={selectedMapId === 'restaurant' ? 'rgba(251,191,36,0.14)' : 'none'}
+                    stroke={selectedMapId === 'restaurant' ? '#f59e0b' : 'rgba(245,158,11,0.5)'}
+                    strokeWidth={selectedMapId === 'restaurant' ? 3.5 : 1.6}
+                    strokeDasharray="8 5"
+                  />
+                  {selectedMapId === 'restaurant' && (
+                    <g transform={`translate(${restaurantLocalX}, ${restaurantLocalY - 140})`}>
+                      <rect x="-64" y="-12" width="128" height="22" rx="9" fill="#78350f" stroke="#fde68a" strokeWidth="1.6" />
+                      <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="900" fill="#fef3c7">
+                        🍽️ Nhà Hàng ({Math.round(restaurantEntry.x)},{Math.round(restaurantEntry.y)})
+                      </text>
+                    </g>
+                  )}
+                </g>
+              )}
+            </g>
+          )}
           {/* Expanded Isometric Livestock Pen squarely inside the open East pasture clearing */}
           {!hiddenSet.has('livestockPen') && (
             <g
+              data-map-item-id="livestockPen"
               transform={penTransform}
               className={isEditorInteractive ? 'cursor-move' : undefined}
               onPointerDown={
@@ -4890,23 +5234,29 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
               }
               onClick={isEditorInteractive ? (e) => e.stopPropagation() : undefined}
             >
-              <LivestockPen
-                animals={displayAnimals}
-                centerX={penLocalX}
-                centerY={penLocalY}
-                onOpenAnimals={
-                  isEditorInteractive
-                    ? () => {}
-                    : () => {
-                        if (isVisiting && visitingFriend) {
-                          moveFarmerTo(penLocalX, penLocalY + 102, 'wave', '🐾');
-                          onShowToast(`Chuồng trại của ${visitingFriend.name} (${visitingFriend.animals.length} vật nuôi).`, 'info');
-                        } else {
-                          moveFarmerTo(penLocalX, penLocalY + 102, 'wave', '🐾', onOpenAnimals, 400);
+              <g opacity={livestockLocked && !isEditorInteractive ? 0.58 : 1}>
+                <LivestockPen
+                  animals={displayAnimals}
+                  centerX={penLocalX}
+                  centerY={penLocalY}
+                  onOpenAnimals={
+                    isEditorInteractive
+                      ? () => {}
+                      : () => {
+                          if (isVisiting && visitingFriend) {
+                            moveFarmerTo(penLocalX, penLocalY + 102, 'wave', '🐾');
+                            onShowToast(`Chuồng trại của ${visitingFriend.name} (${visitingFriend.animals.length} vật nuôi).`, 'info');
+                          } else if (livestockLocked) {
+                            notifyZoneLocked(ZONE_UNLOCK_LEVELS.livestockPen, 'Chuồng thú');
+                          } else {
+                            moveFarmerTo(penLocalX, penLocalY + 102, 'wave', '🐾', onOpenAnimals, 400);
+                          }
                         }
-                      }
-                }
-              />
+                  }
+                />
+              </g>
+              {livestockLocked && !isEditorInteractive &&
+                renderZoneLockBadge(penLocalX, penLocalY - 40, ZONE_UNLOCK_LEVELS.livestockPen)}
               {isEditorInteractive && (
                 <ellipse
                   cx={penLocalX}
@@ -5032,14 +5382,18 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   filter="url(#hoverGoldGlow)"
                 />
 
-                {/* Active Tool Target Highlight (Water / Care / Harvest) */}
+                {/* Active Tool Target Highlight (Shovel / Water / Care / Harvest) */}
                 {(() => {
+                  const isUntilled = !isVisiting && plot.isUnlocked && !plot.cropId && !plot.tilled;
+                  const matchShovel = activeTool === 'shovel' && (isUntilled || (!isVisiting && !plot.isUnlocked));
                   const matchWater = activeTool === 'water' && plot.isUnlocked && Boolean(plot.cropId) && !isReady && isDry;
                   const matchCare = activeTool === 'care' && plot.isUnlocked && Boolean(plot.cropId) && !isReady && (hasWeeds || hasPests);
                   const matchHarvest = activeTool === 'harvest' && plot.isUnlocked && Boolean(plot.cropId) && isReady && (!isVisiting || !plot.stolenByMe);
-                  if (!matchWater && !matchCare && !matchHarvest) return null;
-                  const hlColor = matchWater ? '#38bdf8' : matchCare ? '#4ade80' : '#facc15';
-                  const hlFill = matchWater
+                  if (!matchShovel && !matchWater && !matchCare && !matchHarvest) return null;
+                  const hlColor = matchShovel ? '#f59e0b' : matchWater ? '#38bdf8' : matchCare ? '#4ade80' : '#facc15';
+                  const hlFill = matchShovel
+                    ? 'rgba(245,158,11,0.2)'
+                    : matchWater
                     ? 'rgba(56,189,248,0.22)'
                     : matchCare
                     ? 'rgba(74,222,128,0.22)'
@@ -5387,12 +5741,30 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   </g>
                 )}
 
-                {/* Empty Unlocked Soil subtle planting cue on hover (own farm only) */}
+                {/* Empty Unlocked Soil: distinguish un-tilled soil (needs Hoe) vs tilled soil (ready for seeds) */}
                 {!isVisiting && plot.isUnlocked && !plot.cropId && (
-                  <g transform={`translate(${x}, ${y})`} className="iso-plot-empty-cue">
-                    <circle cx="0" cy="0" r="8.5" fill="rgba(255,248,220,0.35)" stroke="#fef3c7" strokeWidth="1.6" strokeDasharray="3 2" />
-                    <path d="M-3.8 0 H3.8 M0 -3.8 V3.8" stroke="#fef3c7" strokeWidth="2" strokeLinecap="round" />
-                  </g>
+                  plot.tilled ? (
+                    <g transform={`translate(${x}, ${y})`} className="iso-plot-empty-cue">
+                      <circle cx="0" cy="0" r="8.5" fill="rgba(255,248,220,0.35)" stroke="#fef3c7" strokeWidth="1.6" strokeDasharray="3 2" />
+                      <path d="M-3.8 0 H3.8 M0 -3.8 V3.8" stroke="#fef3c7" strokeWidth="2" strokeLinecap="round" />
+                    </g>
+                  ) : (
+                    <g pointerEvents="none">
+                      <polygon
+                        points={diamondPoints(x, y, TW - 3, TH - 2)}
+                        fill="rgba(214, 193, 142, 0.38)"
+                        stroke="rgba(245, 232, 195, 0.72)"
+                        strokeWidth="1.5"
+                        strokeDasharray="4 3"
+                      />
+                      <g transform={`translate(${x}, ${y})`}>
+                        <circle cx="0" cy="0" r="9" fill="rgba(69,26,3,0.45)" stroke="#fde68a" strokeWidth="1.3" />
+                        <text x="0" y="3.5" textAnchor="middle" fontSize="9.5">
+                          ⛏️
+                        </text>
+                      </g>
+                    </g>
+                  )
                 )}
               </g>
             );
@@ -5687,7 +6059,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   const reqSoilLv = cropConfig?.requiredSoilLevel ?? 1;
                   const reqSoilCfg = getSoilTierByLevel(reqSoilLv);
                   const eligibleEmptyCount = plots.filter(
-                    p => p.isUnlocked && !p.cropId && getSoilTierLevel(p.soilTier) >= reqSoilLv
+                    p => p.isUnlocked && !p.cropId && Boolean(p.tilled) && getSoilTierLevel(p.soilTier) >= reqSoilLv
                   ).length;
                   const willPlant = Math.min(seed.quantity, eligibleEmptyCount);
                   const isSoilBlocked = emptyPlotsCount > 0 && eligibleEmptyCount === 0;
@@ -6309,6 +6681,23 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     onClose={() => setShowRestaurant(false)}
   />
 )}
+      {showFloatingToolCursor && toolCursor.visible && (() => {
+        const hotspot = TOOL_CURSOR_HOTSPOTS[activeTool];
+        return (
+          <div
+            className="fixed pointer-events-none z-[1200] select-none transition-transform duration-150 ease-out will-change-transform"
+            style={{
+              left: toolCursor.x - hotspot.offsetX,
+              top: toolCursor.y - hotspot.offsetY,
+              transformOrigin: hotspot.origin,
+              transform: isToolClicking ? 'rotate(-20deg) scale(0.94)' : 'rotate(0deg) scale(1)',
+              filter: 'drop-shadow(0 3px 4px rgba(108,71,50,0.38))',
+            }}
+          >
+            <FarmToolIcon tool={activeTool} size={38} />
+          </div>
+        );
+      })()}
     </div>
   );
 };
