@@ -1,11 +1,11 @@
 export const WORLD_W = 2400;
 export const WORLD_H = 1600;
 
-// Offset placing the existing 1160x480 farm core cleanly in the center of the open world
-export const FARM_OX = 620;
-export const FARM_OY = 560;
+// Trung tâm khu nông trại (chỉ giữ Nhà chính, 20 ô đất 5 cấp, Nhà thú cưng, Giếng nước)
+export const FARM_OX = 680;
+export const FARM_OY = 510;
 
-export type OpenWorldZoneId = 'farm' | 'plaza' | 'beach' | 'forest';
+export type OpenWorldZoneId = 'farm' | 'plaza' | 'beach' | 'forest' | 'pond' | 'barn';
 
 export interface WorldZoneConfig {
   id: OpenWorldZoneId;
@@ -26,17 +26,30 @@ export interface WorldZoneConfig {
 
 export const WORLD_ZONES: WorldZoneConfig[] = [
   {
-    id: 'forest',
-    name: 'Rừng Thông & Góc Học Tập',
-    shortName: 'Rừng Thông',
-    icon: '🌲',
-    color: '#0f766e',
-    dotColor: '#14b8a6',
+    id: 'plaza',
+    name: 'Quảng Trường & Lớp Học',
+    shortName: 'Quảng trường',
+    icon: '🏘️',
+    color: '#b45309',
+    dotColor: '#fbbf24',
     spawnX: 1200,
     spawnY: 360,
     mapX: 1200,
-    mapY: 265,
-    bounds: { x1: 520, y1: 0, x2: 1840, y2: 515 },
+    mapY: 250,
+    bounds: { x1: 420, y1: 0, x2: 1980, y2: 470 },
+  },
+  {
+    id: 'pond',
+    name: 'Khu Ao Cá',
+    shortName: 'Ao cá',
+    icon: '🐟',
+    color: '#0369a1',
+    dotColor: '#38bdf8',
+    spawnX: 460,
+    spawnY: 820,
+    mapX: 380,
+    mapY: 820,
+    bounds: { x1: 0, y1: 470, x2: 650, y2: 1180 },
   },
   {
     id: 'farm',
@@ -45,37 +58,50 @@ export const WORLD_ZONES: WorldZoneConfig[] = [
     icon: '🌾',
     color: '#15803d',
     dotColor: '#4ade80',
-    spawnX: 1094,
-    spawnY: 964,
+    spawnX: 1180,
+    spawnY: 940,
     mapX: 1200,
     mapY: 820,
-    bounds: { x1: 520, y1: 515, x2: 1795, y2: 1120 },
+    bounds: { x1: 650, y1: 470, x2: 1750, y2: 1180 },
   },
   {
-    id: 'plaza',
-    name: 'Quảng Trường Làng',
-    shortName: 'Quảng trường',
-    icon: '🏘️',
-    color: '#b45309',
-    dotColor: '#fbbf24',
-    spawnX: 2040,
-    spawnY: 860,
-    mapX: 2075,
-    mapY: 810,
-    bounds: { x1: 1795, y1: 350, x2: 2400, y2: 1240 },
+    id: 'barn',
+    name: 'Khu Chuồng Trại',
+    shortName: 'Chuồng thú',
+    icon: '🐄',
+    color: '#a16207',
+    dotColor: '#facc15',
+    spawnX: 1900,
+    spawnY: 820,
+    mapX: 2020,
+    mapY: 820,
+    bounds: { x1: 1750, y1: 470, x2: 2400, y2: 1180 },
   },
   {
     id: 'beach',
-    name: 'Bến Biển',
+    name: 'Bến Biển & Cầu Tàu',
     shortName: 'Bến biển',
     icon: '🏖️',
     color: '#0284c7',
     dotColor: '#38bdf8',
     spawnX: 1200,
-    spawnY: 1320,
+    spawnY: 1310,
     mapX: 1200,
-    mapY: 1365,
-    bounds: { x1: 520, y1: 1120, x2: 1840, y2: 1600 },
+    mapY: 1380,
+    bounds: { x1: 0, y1: 1180, x2: 2400, y2: 1600 },
+  },
+  {
+    id: 'forest',
+    name: 'Rừng Thông Nhỏ',
+    shortName: 'Rừng thông',
+    icon: '🌲',
+    color: '#0f766e',
+    dotColor: '#14b8a6',
+    spawnX: 300,
+    spawnY: 280,
+    mapX: 260,
+    mapY: 250,
+    bounds: { x1: 0, y1: 0, x2: 420, y2: 470 },
   },
 ];
 
@@ -85,7 +111,7 @@ export function detectCurrentZone(x: number, y: number): WorldZoneConfig {
       return z;
     }
   }
-  return WORLD_ZONES[1]; // default farm
+  return WORLD_ZONES[2]; // default farm
 }
 
 export type ForageKind = 'mushroom' | 'berry' | 'herb';
@@ -110,11 +136,11 @@ export const FORAGE_SPOTS: ForageSpotConfig[] = [
   {
     id: 'forest_mushroom_1',
     kind: 'mushroom',
-    name: 'Nấm đỏ rừng thông',
+    name: 'Nấm đỏ ven rừng',
     icon: '🍄',
     promptLabel: 'Hái nấm',
-    x: 910,
-    y: 265,
+    x: 220,
+    y: 260,
     rewardCoins: 45,
     rewardXp: 18,
   },
@@ -124,8 +150,8 @@ export const FORAGE_SPOTS: ForageSpotConfig[] = [
     name: 'Quả mọng dại',
     icon: '🫐',
     promptLabel: 'Hái dâu',
-    x: 1035,
-    y: 195,
+    x: 340,
+    y: 355,
     rewardCoins: 40,
     rewardXp: 20,
     rewardCropId: 'strawberry',
@@ -136,11 +162,11 @@ export const FORAGE_SPOTS: ForageSpotConfig[] = [
   {
     id: 'forest_herb_1',
     kind: 'herb',
-    name: 'Cỏ thơm buổi sáng',
+    name: 'Cỏ thơm bờ ao',
     icon: '🌿',
     promptLabel: 'Nhặt thảo mộc',
-    x: 1125,
-    y: 318,
+    x: 560,
+    y: 620,
     rewardCoins: 35,
     rewardXp: 22,
   },
@@ -150,19 +176,19 @@ export const FORAGE_SPOTS: ForageSpotConfig[] = [
     name: 'Nấm mỡ vàng',
     icon: '🍄',
     promptLabel: 'Hái nấm',
-    x: 1515,
-    y: 345,
+    x: 2140,
+    y: 290,
     rewardCoins: 55,
     rewardXp: 22,
   },
   {
     id: 'forest_berry_2',
     kind: 'berry',
-    name: 'Bụi mâm xôi rừng',
+    name: 'Bụi mâm xôi dại',
     icon: '🍓',
     promptLabel: 'Hái dâu',
-    x: 1595,
-    y: 225,
+    x: 2040,
+    y: 380,
     rewardCoins: 50,
     rewardXp: 25,
     rewardCropId: 'strawberry',
@@ -177,18 +203,19 @@ export const WORLD_LANDMARKS = {
   // Farm (Center)
   playerHouse: { x: FARM_OX + 188, y: FARM_OY + 164 },
   dogHouse: { x: FARM_OX + 566, y: FARM_OY + 398 },
-  fishPond: { x: FARM_OX + 152, y: FARM_OY + 392 },
-  livestockPen: { x: FARM_OX + 936, y: FARM_OY + 318 },
-  // Village Plaza (East)
-  seedShop: { x: 1935, y: 695 },
-  fashionShop: { x: 1935, y: 945 },
-  processingMill: { x: 2205, y: 680 },
-  orderBoard: { x: 2105, y: 940 },
-  contestBoard: { x: 2235, y: 945 },
-  fountain: { x: 2070, y: 810 },
-  // Beach (South)
-  beachPier: { x: 1200, y: 1385 },
-  beachSign: { x: 1120, y: 1210 },
-  // Pine Forest (North)
-  englishSchool: { x: 1390, y: 210 },
+  // Pond (West)
+  fishPond: { x: 380, y: 830 },
+  // Livestock Barn (East)
+  livestockPen: { x: 2010, y: 810 },
+  processingMill: { x: 2140, y: 585 },
+  // Village Plaza (North)
+  fountain: { x: 1200, y: 245 },
+  seedShop: { x: 860, y: 250 },
+  fashionShop: { x: 1540, y: 250 },
+  orderBoard: { x: 1020, y: 375 },
+  contestBoard: { x: 1380, y: 375 },
+  englishSchool: { x: 1735, y: 240 },
+  // Beach (South - spans full width 0..2400)
+  beachPier: { x: 1200, y: 1390 },
+  beachSign: { x: 1120, y: 1215 },
 } as const;
