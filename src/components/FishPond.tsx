@@ -29,35 +29,37 @@ const POND_FISH_SLOTS: Array<{
   { x: 4, y: -28, scale: 0.84, dir: -1, delay: '-4.2s', dur: '6.1s' },
 ];
 
-const FISH_SPRITES = import.meta.glob('../assets/fish/*.png', {
+// ĐÚNG THƯ MỤC GIỐNG FishPondModal.tsx: ../assets/pond/*.png
+const POND_SPRITES = import.meta.glob('../assets/pond/*.png', {
   eager: true,
   import: 'default',
 }) as Record<string, string>;
 
-const FISH_SPRITE_FILES: Record<string, string> = {
-  carp: 'ca-chep-vang.png',
-  tilapia: 'ca-ro-phi.png',
-  guppy: 'ca-bay-mau.png',
-  snakehead: 'ca-loc.png',
-  catfish: 'ca-tre.png',
-  giant_prawn: 'tom-cang-xanh.png',
-  koi: 'ca-koi.png',
-  field_crab: 'cua-dong.png',
-  squid: 'muc-ong.png',
-  scallop: 'so-diep.png',
-  salmon: 'ca-hoi.png',
-  tuna: 'ca-ngu.png',
-  crayfish: 'tom-hum-dat.png',
-  mini_octopus: 'bach-tuoc-mini.png',
-  king_crab: 'cua-hoang-de.png',
-  dragon_carp: 'ca-rong-kim-long.png',
-  golden_turtle: 'rua-vang-may-man.png',
-  deep_pearl: 'ngoc-trai-bien-sau.png',
-  mini_whale: 'ca-voi-mini-canh.png',
-  golden_koi: 'ca-koi.png',
-  veil_goldfish: 'ca-chep-vang.png',
-  clownfish: 'ca-he.png',
-  starfish_seahorse: 'ca-ngua-anh-sao.png',
+const FISH_ID_TO_FILE: Record<string, string> = {
+  carp: 'ca-chep-vang',
+  veil_goldfish: 'ca-chep-vang',
+  tilapia: 'ca-ro-phi',
+  guppy: 'ca-bay-mau',
+  snakehead: 'ca-loc',
+  catfish: 'ca-tre',
+  giant_prawn: 'tom-cang-xanh',
+  field_crab: 'cua-dong',
+  squid: 'muc-ong',
+  scallop: 'so-diep',
+  salmon: 'ca-hoi',
+  tuna: 'ca-ngu',
+  crayfish: 'tom-hum-dat',
+  mini_octopus: 'bach-tuoc-mini',
+  king_crab: 'cua-hoang-de',
+  dragon_carp: 'ca-rong-kim-long',
+  golden_turtle: 'rua-vang-may-man',
+  deep_pearl: 'ngoc-trai-bien-sau',
+  mini_whale: 'ca-voi-mini-canh',
+  koi: 'ca-koi',
+  golden_koi: 'ca-koi',
+  clownfish: 'ca-he',
+  starlight_seahorse: 'ca-ngua-anh-sao',
+  starfish_seahorse: 'ca-ngua-anh-sao',
 };
 
 const FISH_SCALE: Record<string, number> = {
@@ -85,16 +87,13 @@ const FISH_SCALE: Record<string, number> = {
   mini_whale: 1.24,
 };
 
-function resolveLocalFishSprite(fishId: string): string | undefined {
-  const file = FISH_SPRITE_FILES[fishId];
-  if (file && FISH_SPRITES[`../assets/fish/${file}`]) {
-    return FISH_SPRITES[`../assets/fish/${file}`];
+function resolveLocalFishSprite(fishId: string, fallbackUrl?: string): string | undefined {
+  const fileName = FISH_ID_TO_FILE[fishId];
+  if (fileName) {
+    const matched = POND_SPRITES[`../assets/pond/${fileName}.png`];
+    if (matched) return matched;
   }
-  const normalized = (fishId || '').toLowerCase().replace(/_/g, '-');
-  const found = Object.entries(FISH_SPRITES).find(([p]) =>
-    p.toLowerCase().includes(normalized)
-  );
-  return found ? found[1] : undefined;
+  return fallbackUrl;
 }
 
 export const FishPond: React.FC<FishPondProps> = ({
@@ -206,7 +205,7 @@ export const FishPond: React.FC<FishPondProps> = ({
           strokeLinejoin="round"
         />
 
-        {/* Water caustics & ripples (chỉ clip mặt nước, không clip cá) */}
+        {/* Water caustics & ripples */}
         <g clipPath="url(#pondWaterClip)">
           <ellipse cx="-42" cy="-22" rx="46" ry="13" fill="rgba(255,255,255,0.22)" />
           <ellipse cx="44" cy="24" rx="38" ry="10" fill="rgba(153,246,228,0.22)" />
@@ -233,7 +232,7 @@ export const FishPond: React.FC<FishPondProps> = ({
           />
         </g>
 
-        {/* Veined Lotus Pads & Pink Lotus Blossoms (đặt dưới lớp cá giống nền chuồng thú) */}
+        {/* Veined Lotus Pads & Pink Lotus Blossoms */}
         <g transform="translate(-58, 16)">
           <path d="M0 0 L10 -5 A14 8 0 1 0 12 3 Z" fill="#22c55e" stroke="#1b7a3e" strokeWidth="1.2" strokeLinejoin="round" />
           <path d="M0 0 L-7 -2 M0 0 L-5 5" stroke="#86efac" strokeWidth="0.8" opacity="0.7" />
@@ -252,71 +251,69 @@ export const FishPond: React.FC<FishPondProps> = ({
           <ellipse cx="0" cy="0" rx="9" ry="5" fill="#4ade80" stroke="#1f8a48" strokeWidth="1" />
         </g>
 
-        {/* Lớp cá hiển thị nổi rõ kiểu chuồng thú (không bị clipPath cắt mất sprite & bong bóng) */}
-       {isUnlocked &&
-  fish.slice(0, 6).map((f, idx) => {
-    const cfg = FISH_CONFIG.find((c) => c.id === f.fishId);
-    const slot = POND_FISH_SLOTS[idx % POND_FISH_SLOTS.length];
-    const spriteUrl = cfg?.imageUrl || resolveLocalFishSprite(f.fishId);
-    const s = (FISH_SCALE[f.fishId] ?? 1) * slot.scale;
+        {/* Lớp cá hiển thị PNG giống hệt bên trong FishPondModal */}
+        {isUnlocked &&
+          fish.slice(0, 6).map((f, idx) => {
+            const cfg = FISH_CONFIG.find((c) => c.id === f.fishId);
+            const slot = POND_FISH_SLOTS[idx % POND_FISH_SLOTS.length];
+            const spriteUrl = resolveLocalFishSprite(f.fishId, cfg?.imageUrl);
+            const s = (FISH_SCALE[f.fishId] ?? 1) * slot.scale;
 
-    return (
-      // Thẻ ngoài cố định vị trí từng con cá trong lòng hồ
-      <g key={f.id} transform={`translate(${slot.x}, ${slot.y})`}>
-        {/* Thẻ trong mới chạy animation bơi để không ghi đè translate ở trên */}
-        <g
-          className="animate-fish-swim"
-          style={{
-            animationDelay: slot.delay,
-            animationDuration: slot.dur,
-            transformBox: 'fill-box',
-            transformOrigin: 'center',
-          }}
-        >
-          {/* Bóng mềm dưới nước */}
-          <ellipse
-            cx="0"
-            cy={11 * s}
-            rx={15 * s}
-            ry={4.5 * s}
-            fill="rgba(15, 23, 42, 0.22)"
-          />
+            return (
+              <g key={f.id} transform={`translate(${slot.x}, ${slot.y})`}>
+                <g
+                  className="animate-fish-swim"
+                  style={{
+                    animationDelay: slot.delay,
+                    animationDuration: slot.dur,
+                    transformBox: 'fill-box',
+                    transformOrigin: 'center',
+                  }}
+                >
+                  {/* Bóng mềm dưới nước */}
+                  <ellipse
+                    cx="0"
+                    cy={11 * s}
+                    rx={15 * s}
+                    ry={4.5 * s}
+                    fill="rgba(15, 23, 42, 0.22)"
+                  />
 
-          {/* Sprite cá rõ nét, ưu tiên đúng cfg.imageUrl đang hiện đẹp trong modal hồ cá */}
-          <g transform={`scale(${slot.dir * s}, ${s})`}>
-            {spriteUrl ? (
-              <image
-                href={spriteUrl}
-                x={-28}
-                y={-24}
-                width={56}
-                height={48}
-                preserveAspectRatio="xMidYMid meet"
-              />
-            ) : (
-              <ellipse
-                cx="0"
-                cy="0"
-                rx="12"
-                ry="7"
-                fill={cfg?.bodyColor ?? '#38bdf8'}
-                stroke="#ffffff"
-                strokeWidth="1.2"
-              />
-            )}
-          </g>
+                  {/* Sprite cá PNG rõ nét, lật theo hướng bơi */}
+                  <g transform={`scale(${slot.dir * s}, ${s})`}>
+                    {spriteUrl ? (
+                      <image
+                        href={spriteUrl}
+                        x={-28}
+                        y={-24}
+                        width={56}
+                        height={48}
+                        preserveAspectRatio="xMidYMid meet"
+                      />
+                    ) : (
+                      <ellipse
+                        cx="0"
+                        cy="0"
+                        rx="12"
+                        ry="7"
+                        fill={cfg?.bodyColor ?? '#38bdf8'}
+                        stroke="#ffffff"
+                        strokeWidth="1.2"
+                      />
+                    )}
+                  </g>
 
-          {/* Bong bóng trạng thái khi sẵn sàng thu hoạch */}
-          {f.readyToCollect && (
-            <g transform={`translate(0, ${-26 * s})`}>
-              <circle cx="0" cy="0" r="9" fill="#ffffff" stroke="#f59e0b" strokeWidth="2" />
-              <circle cx="0" cy="0" r="4" fill="#fbbf24" />
-            </g>
-          )}
-        </g>
-      </g>
-    );
-  })}
+                  {/* Bong bóng trạng thái khi sẵn sàng thu hoạch */}
+                  {f.readyToCollect && (
+                    <g transform={`translate(0, ${-26 * s})`}>
+                      <circle cx="0" cy="0" r="9" fill="#ffffff" stroke="#f59e0b" strokeWidth="2" />
+                      <circle cx="0" cy="0" r="4" fill="#fbbf24" />
+                    </g>
+                  )}
+                </g>
+              </g>
+            );
+          })}
 
         {/* Compact Wooden Fishing Dock seated snugly on the east bank edge */}
         <g transform="translate(116, -6)">
