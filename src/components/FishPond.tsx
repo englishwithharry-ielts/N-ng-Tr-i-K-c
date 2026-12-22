@@ -253,63 +253,70 @@ export const FishPond: React.FC<FishPondProps> = ({
         </g>
 
         {/* Lớp cá hiển thị nổi rõ kiểu chuồng thú (không bị clipPath cắt mất sprite & bong bóng) */}
-        {isUnlocked &&
-          fish.slice(0, 6).map((f, idx) => {
-            const cfg = FISH_CONFIG.find((c) => c.id === f.fishId);
-            const slot = POND_FISH_SLOTS[idx % POND_FISH_SLOTS.length];
-            const spriteUrl = resolveLocalFishSprite(f.fishId) ?? cfg?.imageUrl;
-            const s = (FISH_SCALE[f.fishId] ?? 1) * slot.scale;
+       {isUnlocked &&
+  fish.slice(0, 6).map((f, idx) => {
+    const cfg = FISH_CONFIG.find((c) => c.id === f.fishId);
+    const slot = POND_FISH_SLOTS[idx % POND_FISH_SLOTS.length];
+    const spriteUrl = cfg?.imageUrl || resolveLocalFishSprite(f.fishId);
+    const s = (FISH_SCALE[f.fishId] ?? 1) * slot.scale;
 
-            return (
-              <g
-                key={f.id}
-                transform={`translate(${slot.x}, ${slot.y})`}
-                className="animate-fish-swim"
-                style={{ animationDelay: slot.delay, animationDuration: slot.dur }}
-              >
-                {/* Bóng mềm dưới mặt nước giống chuồng thú */}
-                <ellipse
-                  cx="0"
-                  cy={11 * s}
-                  rx={15 * s}
-                  ry={4.5 * s}
-                  fill="rgba(15, 23, 42, 0.22)"
-                />
+    return (
+      // Thẻ ngoài cố định vị trí từng con cá trong lòng hồ
+      <g key={f.id} transform={`translate(${slot.x}, ${slot.y})`}>
+        {/* Thẻ trong mới chạy animation bơi để không ghi đè translate ở trên */}
+        <g
+          className="animate-fish-swim"
+          style={{
+            animationDelay: slot.delay,
+            animationDuration: slot.dur,
+            transformBox: 'fill-box',
+            transformOrigin: 'center',
+          }}
+        >
+          {/* Bóng mềm dưới nước */}
+          <ellipse
+            cx="0"
+            cy={11 * s}
+            rx={15 * s}
+            ry={4.5 * s}
+            fill="rgba(15, 23, 42, 0.22)"
+          />
 
-                {/* Sprite cá rõ nét, lật theo hướng bơi */}
-                <g transform={`scale(${slot.dir * s}, ${s})`}>
-                  {spriteUrl ? (
-                    <image
-                      href={spriteUrl}
-                      x={-28}
-                      y={-24}
-                      width={56}
-                      height={48}
-                      preserveAspectRatio="xMidYMid meet"
-                    />
-                  ) : (
-                    <ellipse
-                      cx="0"
-                      cy="0"
-                      rx="12"
-                      ry="7"
-                      fill={cfg?.bodyColor ?? '#38bdf8'}
-                      stroke="#ffffff"
-                      strokeWidth="1.2"
-                    />
-                  )}
-                </g>
+          {/* Sprite cá rõ nét, ưu tiên đúng cfg.imageUrl đang hiện đẹp trong modal hồ cá */}
+          <g transform={`scale(${slot.dir * s}, ${s})`}>
+            {spriteUrl ? (
+              <image
+                href={spriteUrl}
+                x={-28}
+                y={-24}
+                width={56}
+                height={48}
+                preserveAspectRatio="xMidYMid meet"
+              />
+            ) : (
+              <ellipse
+                cx="0"
+                cy="0"
+                rx="12"
+                ry="7"
+                fill={cfg?.bodyColor ?? '#38bdf8'}
+                stroke="#ffffff"
+                strokeWidth="1.2"
+              />
+            )}
+          </g>
 
-                {/* Bong bóng trạng thái kiểu chuồng thú */}
-                {f.readyToCollect && (
-                  <g transform={`translate(0, ${-26 * s})`}>
-                    <circle cx="0" cy="0" r="9" fill="#ffffff" stroke="#f59e0b" strokeWidth="2" />
-                    <circle cx="0" cy="0" r="4" fill="#fbbf24" />
-                  </g>
-                )}
-              </g>
-            );
-          })}
+          {/* Bong bóng trạng thái khi sẵn sàng thu hoạch */}
+          {f.readyToCollect && (
+            <g transform={`translate(0, ${-26 * s})`}>
+              <circle cx="0" cy="0" r="9" fill="#ffffff" stroke="#f59e0b" strokeWidth="2" />
+              <circle cx="0" cy="0" r="4" fill="#fbbf24" />
+            </g>
+          )}
+        </g>
+      </g>
+    );
+  })}
 
         {/* Compact Wooden Fishing Dock seated snugly on the east bank edge */}
         <g transform="translate(116, -6)">
