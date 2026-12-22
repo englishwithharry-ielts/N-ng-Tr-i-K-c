@@ -303,6 +303,9 @@ export default function App() {
             playerLevel={state.profile.level}
             playerCoins={state.profile.coins}
             playerGems={state.profile.gems}
+            onCollectRestaurantCoins={(amount) => {
+  setCoins((prev) => prev + amount);
+}}
             visitingFriend={visitingFriend}
             onLeaveFriend={() => {
               setVisitingFriendUid(null);
