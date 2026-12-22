@@ -67,7 +67,7 @@ interface FishPondModalProps {
     mode?: 'sell' | 'store'
   ) => { fishName: string; icon: string; coins: number; xp: number; gems?: number; stored?: boolean } | null;
   onFeedPond: () => { ok: boolean; reason?: string; boostedCount: number; xpGained?: number; xpRemainingToday?: number };
-  onCleanPond?: () => { ok: boolean; cleaned: number; xpBonus: number };
+  onCleanPond?: () => { ok: boolean; cleaned: number; xpBonus: number; reason?: string };
   onUpgradePond?: () => { ok: boolean; newCapacity?: number; reason?: string };
   onBuyPondDecor?: (decorId: PondDecorId) => { ok: boolean; reason?: string; name?: string };
   onTogglePondDecor?: (decorId: PondDecorId) => boolean;
@@ -997,11 +997,14 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
   };
 
   const handleCleanPond = () => {
-    soundService.playWater();
-    spawnSparkles();
     if (onCleanPond) {
       const res = onCleanPond();
+      if (!res.ok && res.reason === 'no_energy') {
+        return;
+      }
       if (res.ok && res.cleaned >= 5) {
+        soundService.playWater();
+        spawnSparkles();
         const xpTxt = res.xpBonus > 0 ? ` (+${res.xpBonus} XP)` : '';
         onShowToast(`Đã dọn sạch ${res.cleaned}% rêu! Mặt hồ trong xanh trở lại${xpTxt} ✨`, 'success');
       } else {

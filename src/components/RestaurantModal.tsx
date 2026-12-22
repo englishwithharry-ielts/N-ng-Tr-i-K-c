@@ -13,6 +13,7 @@ import {
 export interface RestaurantModalProps {
   playerCoins: number;
   pendingCoins: number;
+  onConsumeEnergy?: (amount: number) => boolean;
   onCollectCoins: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
@@ -183,6 +184,7 @@ const GUEST_PALETTE = [
 export const RestaurantModal: React.FC<RestaurantModalProps> = ({
   playerCoins,
   pendingCoins,
+  onConsumeEnergy,
   onCollectCoins,
   onShowToast,
   onClose,
@@ -289,8 +291,11 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
   };
 
   const handleSelectDish = (dish: MenuDish) => {
+    if (onConsumeEnergy && !onConsumeEnergy(2)) {
+      return;
+    }
     setSelectedDishId(dish.id);
-    onShowToast(`Đã chọn món chính: ${dish.emoji} ${dish.name} (+${dish.price} xu/phần)`, 'info');
+    onShowToast(`Đã chọn nấu món chính: ${dish.emoji} ${dish.name} (+${dish.price} xu/phần · -2 ⚡)`, 'info');
   };
 
   const handleQuickCleanTable = (tableId: number) => {

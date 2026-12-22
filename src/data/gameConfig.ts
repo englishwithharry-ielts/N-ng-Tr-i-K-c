@@ -1915,7 +1915,7 @@ export function getXpForNextLevel(level: number): number {
   return Math.round(150 * Math.pow(1.32, Math.max(1, level) - 1));
 }
 
-export const ENERGY_REGEN_MS = 5 * 60 * 1000;
+export const ENERGY_REGEN_MS = 4 * 60 * 1000;
 export const MAX_DAILY_SNACK_ENERGY = 2;
 export const SNACK_ENERGY_BONUS = 20;
 export const SNACK_ENERGY_UNLOCK_LEVEL = 10;

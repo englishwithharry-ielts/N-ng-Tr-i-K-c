@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { GAME_DATA_VERSION, ensureGameDataVersion } from './data/dataVersion';
 import { GameState, gameStore } from './services/gameStore';
 import { ActiveTab, SoilPlot } from './types/game';
 import { CROPS_CONFIG, COLLECTION_MILESTONES } from './data/gameConfig';
@@ -40,6 +41,9 @@ import { EnergyModal } from './components/EnergyModal';
 import { isWeekendTime } from './data/eventsConfig';
 import confetti from 'canvas-confetti';
 import { Sparkles, Clock } from 'lucide-react';
+
+export { GAME_DATA_VERSION };
+ensureGameDataVersion();
 
 export default function App() {
   const [authReady, setAuthReady] = useState<boolean>(false);
@@ -92,7 +96,12 @@ export default function App() {
   const loginStudent = async (userId: string, displayName: string, enterImmediately = false) => {
     setIsLoadingCloud(true);
     if (enterImmediately) {
-      gameStore.setUser(userId, displayName, { isGuest: false, cloudData: null });
+      gameStore.setUser(userId, displayName, {
+        isGuest: false,
+        cloudData: null,
+        cloudChecked: false,
+        skipCloudSync: true,
+      });
       setNeedsLogin(false);
       setAuthReady(true);
     }
@@ -103,6 +112,7 @@ export default function App() {
       gameStore.setUser(userId, resolvedName, {
         isGuest: false,
         cloudData,
+        cloudChecked: true,
       });
       setNeedsLogin(false);
       setAuthReady(true);
@@ -113,10 +123,15 @@ export default function App() {
         showToast(`Chào mừng ${resolvedName} đến với Nông Trại Ký Ức!`, 'info');
       }
     } catch {
-      gameStore.setUser(userId, displayName || userId, { isGuest: false, cloudData: null });
+      gameStore.setUser(userId, displayName || userId, {
+        isGuest: false,
+        cloudData: null,
+        cloudChecked: false,
+        skipCloudSync: true,
+      });
       setNeedsLogin(false);
       setAuthReady(true);
-      showToast('Không kết nối được Google Sheets, đang dùng bản lưu dự phòng.', 'error');
+      showToast('Không kết nối được Google Sheets, đang dùng chế độ tạm (chưa đồng bộ đè lên Sheet).', 'error');
     } finally {
       setIsLoadingCloud(false);
     }
@@ -124,11 +139,18 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = gameStore.subscribe(newState => {
-      setState({ ...newState });
+      setState(prev => ({
+        ...prev,
+        ...newState,
+        profile: { ...newState.profile },
+      }));
     });
     const unsubscribeUnlock = gameStore.onCollectionUnlock(info => {
       triggerConfetti();
       showToast(`✨ Đã mở khóa Sổ Tay mới: ${info.icon} ${info.name}!`, 'success');
+    });
+    const unsubscribeOutOfEnergy = gameStore.onOutOfEnergy(() => {
+      showToast('Hết năng lượng rồi!', 'error');
     });
 
     const { userId, name } = getUrlStudentParams();
@@ -176,6 +198,7 @@ export default function App() {
     return () => {
       unsubscribe();
       unsubscribeUnlock();
+      unsubscribeOutOfEnergy();
       window.clearInterval(timer);
       window.clearInterval(mailPoll);
       window.removeEventListener('pointerdown', unlockAudio);
@@ -337,6 +360,8 @@ export default function App() {
               }
               return res;
             }}
+            onConsumeEnergy={amount => gameStore.consumeEnergy(amount)}
+            playerEnergy={state.profile.energy}
             onUnlockPlot={plotId => gameStore.unlockPlot(plotId)}
             onUpgradeSoil={(plotId, payWith) => gameStore.upgradePlotSoil(plotId, payWith)}
             onHarvestAll={() => {
@@ -458,7 +483,7 @@ export default function App() {
                       if (success) {
                         soundService.playPlant();
                         showToast(`Đã trồng ${seed.name}!`, 'success');
-                      } else {
+                      } else if ((gameStore.getEnergyState().energy) >= 1) {
                         showToast('Không thể trồng hạt giống này!', 'error');
                       }
                       setPlantingPlot(null);

@@ -1,3 +1,4 @@
+import { ensureGameDataVersion } from '../data/dataVersion';
 import { UserProfile, SoilPlot, FarmAnimal, BarnZoneId, BreedingJob, BarnMess, AnimalVariantRarity, InventoryItem, Friend, MarketListing, Mission, DailyQuestAction, DailyQuestsState, Achievement, ExclusiveRewardsState, CareEventType, PondFish, PondDecorState, PondDecorId, PondThemeId, FishBreedJob, PondTreasureBubble, PondIntruderState, FishingStats, FishingCatchResult, FishingShadowKind, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, PetProgressEntry, PetGrowthStage, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemStatus, MailItemPayload, FarmLogEntry, ActiveTab, StepStarRating, TeamMemberEntry, ActiveMiniEvent, EventHistoryEntry, ActiveEventBuffs, MiniEventType, WeekendOrderGoal, WeekendTeamLeaderboardEntry, ShowcaseEntry, WeeklyEventConfig, FarmDecorationsState, WeatherState, WeatherType, SurpriseVisitorState } from '../types/game';
 import { DEFAULT_FARM_DECORATIONS } from '../data/decorationsConfig';
 import { createDailyQuestsState, DAILY_CHEST_REWARD } from './dailyQuestGenerator';
@@ -299,6 +300,8 @@ const DEFAULT_PROFILE: UserProfile = {
   xp: 0,
   coins: 1000,
   gems: 50,
+  energy: 60,
+  maxEnergy: 60,
   isAdmin: true,
   createdAt: Date.now(),
 };
@@ -316,6 +319,7 @@ export class GameStore {
   private lastEventRollAt: number = Date.now();
   private activeUserId: string | null = null;
   private isGuest: boolean = true;
+  private blockCloudSyncUntilVerified: boolean = false;
   private cloudSaveTimer: number | null = null;
   private hasPendingCloudSave: boolean = false;
   private lastLocalPersistAt: number = 0;
@@ -323,6 +327,7 @@ export class GameStore {
   private sessionStartPerfMs: number = typeof performance !== 'undefined' ? performance.now() : 0;
   private maxSeenTimestamp: number = Date.now();
   private collectionUnlockListeners: Array<(info: { category: string; id: string; name: string; icon: string }) => void> = [];
+  private outOfEnergyListeners: Array<() => void> = [];
 
   public onCollectionUnlock(
     listener: (info: { category: string; id: string; name: string; icon: string }) => void
@@ -333,7 +338,25 @@ export class GameStore {
     };
   }
 
+  public onOutOfEnergy(listener: () => void): () => void {
+    this.outOfEnergyListeners.push(listener);
+    return () => {
+      this.outOfEnergyListeners = this.outOfEnergyListeners.filter(l => l !== listener);
+    };
+  }
+
+  private notifyOutOfEnergy(): void {
+    this.outOfEnergyListeners.forEach(listener => {
+      try {
+        listener();
+      } catch (e) {
+        console.error('outOfEnergy listener error:', e);
+      }
+    });
+  }
+
   constructor() {
+    ensureGameDataVersion();
     this.state = this.loadLocalState(LEGACY_STORAGE_KEY);
     this.migratePlots();
     this.migratePondAndFriends();
@@ -369,14 +392,21 @@ export class GameStore {
   }
 
   /**
-   * Switches active student account, hydrates from Google Sheets response when found
-   * (falling back to local backup `farm_save_${userId}`), runs migrations, and notifies UI.
+   * Switches active student account, hydrates from Google Sheets response when found,
+   * or starts completely fresh when the Sheet is verified empty (never pushing stale
+   * localStorage data back up to overwrite an empty/reset Sheet).
    */
   public setUser(
     userId: string,
     name: string,
-    options?: { isGuest?: boolean; cloudData?: CloudLoadResponse | null }
+    options?: {
+      isGuest?: boolean;
+      cloudData?: CloudLoadResponse | null;
+      cloudChecked?: boolean;
+      skipCloudSync?: boolean;
+    }
   ) {
+    ensureGameDataVersion();
     if (this.cloudSaveTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.cloudSaveTimer);
       this.cloudSaveTimer = null;
@@ -386,58 +416,90 @@ export class GameStore {
     const cleanId = userId.trim();
     const cleanName = (name || cleanId).trim();
     const isGuest = Boolean(options?.isGuest);
+    const cloud = options?.cloudData;
+    const cloudChecked = Boolean(options?.cloudChecked);
+    const skipCloudSync = Boolean(options?.skipCloudSync);
     this.activeUserId = cleanId;
     this.isGuest = isGuest;
 
     const userKey = `farm_save_${cleanId}`;
-    let localBackup: GameState | null = null;
-    if (typeof window !== 'undefined') {
-      try {
-        const rawUserSave = localStorage.getItem(userKey);
-        if (rawUserSave) {
-          localBackup = this.loadLocalState(userKey);
-        } else if (isGuest && localStorage.getItem(LEGACY_STORAGE_KEY)) {
-          localBackup = this.loadLocalState(LEGACY_STORAGE_KEY);
-        }
-      } catch (e) {
-        console.error('Error reading backup save:', e);
-      }
-    }
-
-    const base = localBackup ?? this.getDefaultState();
-    const cloud = options?.cloudData;
+    const freshDefault = this.getDefaultState();
 
     if (cloud?.found) {
+      // Account exists on Google Sheets: hydrate strictly from Sheet (do NOT merge stale localBackup).
+      this.blockCloudSyncUntilVerified = false;
       const cloudGs =
         cloud.gameState && typeof cloud.gameState === 'object'
           ? (cloud.gameState as Partial<SerializedGameState>)
           : null;
 
       this.state = {
-        ...base,
+        ...freshDefault,
         ...(cloudGs ?? {}),
         profile: {
           ...DEFAULT_PROFILE,
-          ...(base.profile ?? {}),
           ...(cloudGs?.profile ?? {}),
           uid: cleanId,
           name: cleanName || cloud.name || cloudGs?.profile?.name || cleanId,
-          level: cloud.level ?? cloudGs?.profile?.level ?? base.profile.level,
-          xp: cloud.xp ?? cloudGs?.profile?.xp ?? base.profile.xp,
-          coins: cloud.gold ?? cloudGs?.profile?.coins ?? base.profile.coins,
-          gems: cloud.gems ?? cloudGs?.profile?.gems ?? base.profile.gems,
+          level: cloud.level ?? cloudGs?.profile?.level ?? freshDefault.profile.level,
+          xp: cloud.xp ?? cloudGs?.profile?.xp ?? freshDefault.profile.xp,
+          coins: cloud.gold ?? cloudGs?.profile?.coins ?? freshDefault.profile.coins,
+          gems: cloud.gems ?? cloudGs?.profile?.gems ?? freshDefault.profile.gems,
           isAdmin: isGuest ? true : Boolean(cloudGs?.profile?.isAdmin ?? false),
         },
-        lastSaved: cloudGs?.lastSaved ?? base.lastSaved ?? Date.now(),
+        lastSaved: cloudGs?.lastSaved ?? freshDefault.lastSaved ?? Date.now(),
         lastSyncTime: Math.max(
           (cloudGs as { lastSyncTime?: number } | null)?.lastSyncTime ?? 0,
           cloudGs?.lastSaved ?? 0,
-          base.lastSyncTime ?? 0,
-          base.lastSaved ?? 0
+          freshDefault.lastSyncTime ?? 0,
+          freshDefault.lastSaved ?? 0
         ),
       };
-      this.maxSeenTimestamp = Math.max(this.maxSeenTimestamp, this.state.lastSyncTime ?? 0, this.state.lastSaved ?? 0);
+      this.maxSeenTimestamp = Math.max(
+        this.maxSeenTimestamp,
+        this.state.lastSyncTime ?? 0,
+        this.state.lastSaved ?? 0
+      );
+    } else if (cloudChecked && !cloud?.found) {
+      // Google Sheets explicitly confirmed EMPTY/reset for this user:
+      // wipe any local residual key and start completely fresh — NEVER push old local data!
+      this.blockCloudSyncUntilVerified = false;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem(userKey);
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch {
+          // ignore storage errors
+        }
+      }
+      this.state = {
+        ...freshDefault,
+        profile: {
+          ...DEFAULT_PROFILE,
+          ...freshDefault.profile,
+          uid: cleanId,
+          name: cleanName || freshDefault.profile.name,
+          isAdmin: isGuest ? true : false,
+        },
+      };
     } else {
+      // Either loading placeholder (`enterImmediately`) or offline / Sheet unreachable.
+      // Never auto-push local state back to Google Sheets until Sheet state is verified.
+      this.blockCloudSyncUntilVerified = !isGuest;
+      let localBackup: GameState | null = null;
+      if (!skipCloudSync && typeof window !== 'undefined') {
+        try {
+          const rawUserSave = localStorage.getItem(userKey);
+          if (rawUserSave) {
+            localBackup = this.loadLocalState(userKey);
+          } else if (isGuest && localStorage.getItem(LEGACY_STORAGE_KEY)) {
+            localBackup = this.loadLocalState(LEGACY_STORAGE_KEY);
+          }
+        } catch (e) {
+          console.error('Error reading backup save:', e);
+        }
+      }
+      const base = localBackup ?? freshDefault;
       this.state = {
         ...base,
         profile: {
@@ -456,8 +518,14 @@ export class GameStore {
     this.maybeSpawnSurpriseVisitor(Date.now(), true);
     this.processOfflineGrowth();
     this.lastTickAt = Date.now();
-    this.save(false);
-    if (!isGuest && cleanId) {
+    // Only persist locally when we aren't just showing a temporary loading placeholder
+    if (!(skipCloudSync && !cloudChecked && !cloud?.found)) {
+      this.save(false);
+    } else {
+      this.notify();
+    }
+    // Only auto-sync back up when the account is already confirmed on Google Sheets
+    if (!isGuest && cleanId && cloud?.found && !this.blockCloudSyncUntilVerified) {
       this.scheduleCloudSave();
     }
   }
@@ -471,7 +539,12 @@ export class GameStore {
   }
 
   private scheduleCloudSave() {
-    if (typeof window === 'undefined' || this.isGuest || !this.activeUserId) {
+    if (
+      typeof window === 'undefined' ||
+      this.isGuest ||
+      !this.activeUserId ||
+      this.blockCloudSyncUntilVerified
+    ) {
       return;
     }
     this.hasPendingCloudSave = true;
@@ -489,6 +562,7 @@ export class GameStore {
       typeof window === 'undefined' ||
       this.isGuest ||
       !this.activeUserId ||
+      this.blockCloudSyncUntilVerified ||
       (!this.hasPendingCloudSave && !force)
     ) {
       return;
@@ -2269,6 +2343,7 @@ export class GameStore {
   public tillPlot(plotId: number): boolean {
     const plot = this.state.plots.find(p => p.id === plotId);
     if (!plot || !plot.isUnlocked || plot.cropId || plot.tilled) return false;
+    if (!this.consumeEnergy(1, false)) return false;
     plot.tilled = true;
     this.save();
     return true;
@@ -2289,6 +2364,10 @@ export class GameStore {
 
     const requiredSoilLevel = cropConfig.requiredSoilLevel ?? 1;
     if (getSoilTierLevel(plot.soilTier) < requiredSoilLevel) {
+      return false;
+    }
+
+    if (!this.consumeEnergy(1, false)) {
       return false;
     }
 
@@ -2331,6 +2410,7 @@ export class GameStore {
     let emptyPlotsSeen = 0;
     let untilledCount = 0;
     let blockedBySoilCount = 0;
+    let blockedByEnergy = false;
     const now = Date.now();
     for (const plot of this.state.plots) {
       if (!plot.isUnlocked || plot.cropId) continue;
@@ -2344,6 +2424,10 @@ export class GameStore {
         continue;
       }
       if (seedItem.quantity <= 0) break;
+      if (!this.consumeEnergy(1, false)) {
+        blockedByEnergy = true;
+        break;
+      }
 
       seedItem.quantity -= 1;
       plot.cropId = cropId;
@@ -2365,6 +2449,12 @@ export class GameStore {
       this.updateDailyQuestProgress('plant_crop', plantedCount, cropId);
       this.updateAchievementProgress('a4', plantedCount);
       this.save();
+    } else if (blockedByEnergy) {
+      return {
+        plantedCount: 0,
+        cropName: cropConfig.name,
+        reason: 'Hết năng lượng rồi!',
+      };
     } else if (emptyPlotsSeen > 0 && untilledCount === emptyPlotsSeen) {
       return {
         plantedCount: 0,
@@ -2387,6 +2477,7 @@ export class GameStore {
     const plot = this.state.plots.find(p => p.id === plotId);
     if (!plot || !plot.cropId || plot.growthStage === 3) return false;
     if (plot.watered && plot.careEvent !== 'dry') return false;
+    if (!this.consumeEnergy(1, false)) return false;
 
     plot.watered = true;
     if (plot.careEvent === 'dry') {
@@ -2411,6 +2502,7 @@ export class GameStore {
 
     const event: CareEventType | null = plot.careEvent ?? (!plot.watered ? 'dry' : null);
     if (!event) return null;
+    if (!this.consumeEnergy(1, false)) return null;
 
     let xp = 8;
     let label = 'Đã tưới nước!';
@@ -2445,6 +2537,7 @@ export class GameStore {
 
     const cropConfig = CROPS_CONFIG.find(c => c.id === plot.cropId);
     if (!cropConfig) return null;
+    if (!this.consumeEnergy(1, false)) return null;
 
     const tierCfg = SOIL_TIERS_CONFIG[plot.soilTier ?? 'normal'];
     const baseCount = Math.floor(Math.random() * 2) + 2; // 2-3 yield
@@ -2561,10 +2654,11 @@ export class GameStore {
     let totalXp = 0;
     let totalCoins = 0;
 
-    this.state.plots.forEach(plot => {
-      if (!plot.isUnlocked || !plot.cropId || plot.growthStage !== 3) return;
+    for (const plot of this.state.plots) {
+      if (!plot.isUnlocked || !plot.cropId || plot.growthStage !== 3) continue;
       const cropConfig = CROPS_CONFIG.find(c => c.id === plot.cropId);
-      if (!cropConfig) return;
+      if (!cropConfig) continue;
+      if (!this.consumeEnergy(1, false)) break;
 
       const tierCfg = SOIL_TIERS_CONFIG[plot.soilTier ?? 'normal'];
       const count = Math.floor(Math.random() * 2) + 2 + tierCfg.yieldBonus;
@@ -2614,7 +2708,7 @@ export class GameStore {
       totalYield += count;
       totalXp += xpReward;
       totalCoins += cropConfig.sellPrice * count;
-    });
+    }
 
     if (plotsCount > 0) {
       this.save();
@@ -2627,10 +2721,11 @@ export class GameStore {
     let totalXp = 0;
     const plotIds: number[] = [];
 
-    this.state.plots.forEach(plot => {
-      if (!plot.isUnlocked || !plot.cropId || plot.growthStage >= 3) return;
+    for (const plot of this.state.plots) {
+      if (!plot.isUnlocked || !plot.cropId || plot.growthStage >= 3) continue;
       const event: CareEventType | null = plot.careEvent ?? (!plot.watered ? 'dry' : null);
-      if (!event) return;
+      if (!event) continue;
+      if (!this.consumeEnergy(1, false)) break;
 
       let xp = 8;
       if (event === 'dry') {
@@ -2648,7 +2743,7 @@ export class GameStore {
       plotsCount += 1;
       totalXp += xp;
       plotIds.push(plot.id);
-    });
+    }
 
     if (plotsCount > 0) {
       this.updateAchievementProgress('a7', plotsCount);
@@ -2704,6 +2799,7 @@ export class GameStore {
     if (!this.state.feedInventory) this.state.feedInventory = { ...DEFAULT_FEED_INVENTORY };
     const available = this.state.feedInventory[feedId] ?? 0;
     if (available <= 0) return false;
+    if (!this.consumeEnergy(2, false)) return false;
 
     this.state.feedInventory[feedId] = available - 1;
     const zoneId = getBarnZoneForAnimal(config.id);
@@ -2873,11 +2969,17 @@ export class GameStore {
     };
   }
 
-  public cleanPondAlgae(): { ok: boolean; cleaned: number; xpBonus: number } {
+  public cleanPondAlgae(): { ok: boolean; cleaned: number; xpBonus: number; reason?: string } {
     if (this.state.profile.level < POND_UNLOCK_LEVEL) {
       return { ok: false, cleaned: 0, xpBonus: 0 };
     }
     const cleaned = Math.round(this.state.pondAlgae ?? 0);
+    if (cleaned < 5) {
+      return { ok: false, cleaned, xpBonus: 0 };
+    }
+    if (!this.consumeEnergy(2, false)) {
+      return { ok: false, cleaned: 0, xpBonus: 0, reason: 'no_energy' };
+    }
     this.state.pondAlgae = 0;
     const xpBonus = cleaned >= 15 ? 5 : 0;
     if (xpBonus > 0) {
@@ -3880,25 +3982,41 @@ export class GameStore {
       profile.maxEnergy = maxE;
       changed = true;
     }
+
+    const storedTs =
+      typeof profile.lastEnergyRegenAt === 'number' && Number.isFinite(profile.lastEnergyRegenAt)
+        ? profile.lastEnergyRegenAt
+        : typeof profile.lastEnergyTickAt === 'number' && Number.isFinite(profile.lastEnergyTickAt)
+        ? profile.lastEnergyTickAt
+        : undefined;
+
     if (typeof profile.energy !== 'number' || !Number.isFinite(profile.energy)) {
       profile.energy = maxE;
       profile.lastEnergyTickAt = now;
+      profile.lastEnergyRegenAt = now;
       changed = true;
     } else if (profile.energy < maxE) {
-      const lastTick = typeof profile.lastEnergyTickAt === 'number' ? profile.lastEnergyTickAt : now;
+      const lastTick = storedTs ?? now;
       const elapsed = Math.max(0, now - lastTick);
       const gained = Math.floor(elapsed / ENERGY_REGEN_MS);
       if (gained > 0) {
         profile.energy = Math.min(maxE, profile.energy + gained);
-        profile.lastEnergyTickAt = profile.energy >= maxE ? now : lastTick + gained * ENERGY_REGEN_MS;
+        const nextTs = profile.energy >= maxE ? now : lastTick + gained * ENERGY_REGEN_MS;
+        profile.lastEnergyTickAt = nextTs;
+        profile.lastEnergyRegenAt = nextTs;
         changed = true;
-      } else if (typeof profile.lastEnergyTickAt !== 'number') {
+      } else if (storedTs === undefined) {
         profile.lastEnergyTickAt = now;
+        profile.lastEnergyRegenAt = now;
         changed = true;
+      } else if (profile.lastEnergyTickAt !== storedTs || profile.lastEnergyRegenAt !== storedTs) {
+        profile.lastEnergyTickAt = storedTs;
+        profile.lastEnergyRegenAt = storedTs;
       }
     } else if (profile.energy > maxE) {
       profile.energy = maxE;
       profile.lastEnergyTickAt = now;
+      profile.lastEnergyRegenAt = now;
       changed = true;
     }
 
@@ -3914,13 +4032,44 @@ export class GameStore {
     return changed;
   }
 
+  /**
+   * Shared energy deduction guard used by all farm/barn/pond/restaurant actions.
+   * Returns `false` and triggers the "Hết năng lượng rồi!" toast when insufficient.
+   */
+  public consumeEnergy(amount: number, commit = true): boolean {
+    const cost = Math.max(0, Math.floor(amount));
+    if (cost <= 0) return true;
+    const now = Date.now();
+    this.syncPlayerEnergy(now);
+    const profile = this.state.profile;
+    const maxE = profile.maxEnergy ?? getMaxEnergyForLevel(profile.level ?? 1);
+    const current = Math.min(maxE, Math.max(0, profile.energy ?? maxE));
+
+    if (current < cost) {
+      this.notifyOutOfEnergy();
+      return false;
+    }
+
+    const wasFull = current >= maxE;
+    profile.energy = Math.max(0, current - cost);
+    profile.maxEnergy = maxE;
+    if (wasFull || typeof profile.lastEnergyRegenAt !== 'number') {
+      profile.lastEnergyTickAt = now;
+      profile.lastEnergyRegenAt = now;
+    }
+    if (commit) {
+      this.save();
+    }
+    return true;
+  }
+
   public getEnergyState() {
     const now = Date.now();
     this.syncPlayerEnergy(now);
     const profile = this.state.profile;
     const maxEnergy = profile.maxEnergy ?? getMaxEnergyForLevel(profile.level ?? 1);
     const energy = Math.min(maxEnergy, Math.max(0, profile.energy ?? maxEnergy));
-    const lastTick = profile.lastEnergyTickAt ?? now;
+    const lastTick = profile.lastEnergyRegenAt ?? profile.lastEnergyTickAt ?? now;
     const nextRegenSec = energy >= maxEnergy
       ? 0
       : Math.max(0, Math.ceil((ENERGY_REGEN_MS - Math.max(0, now - lastTick)) / 1000));
@@ -3951,6 +4100,7 @@ export class GameStore {
     profile.gems -= ENERGY_REFILL_GEMS;
     profile.energy = maxE;
     profile.lastEnergyTickAt = now;
+    profile.lastEnergyRegenAt = now;
     this.save();
     return { ok: true, energy: maxE, maxEnergy: maxE };
   }
@@ -3997,6 +4147,7 @@ export class GameStore {
     profile.snackEnergyUsedToday = used + 1;
     if (nextEnergy >= maxE) {
       profile.lastEnergyTickAt = now;
+      profile.lastEnergyRegenAt = now;
     }
     this.save();
     return {
@@ -4022,10 +4173,12 @@ export class GameStore {
     }
     // Always refill energy to the new even maxEnergy on Level Up
     if (this.state.profile.level > prevLevel) {
+      const now = Date.now();
       const newMaxEnergy = getMaxEnergyForLevel(this.state.profile.level);
       this.state.profile.maxEnergy = newMaxEnergy;
       this.state.profile.energy = newMaxEnergy;
-      this.state.profile.lastEnergyTickAt = Date.now();
+      this.state.profile.lastEnergyTickAt = now;
+      this.state.profile.lastEnergyRegenAt = now;
       this.hasPendingCloudSave = true;
       void this.flushCloudSave(false);
     } else {

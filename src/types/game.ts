@@ -301,6 +301,7 @@ export interface UserProfile {
   energy?: number;
   maxEnergy?: number;
   lastEnergyTickAt?: number;
+  lastEnergyRegenAt?: number;
   snackEnergyUsedToday?: number;
   snackEnergyDateStr?: string;
   isAdmin: boolean;

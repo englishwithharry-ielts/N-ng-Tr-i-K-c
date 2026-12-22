@@ -200,6 +200,8 @@ interface CozyFarmViewProps {
   onWater: (plotId: number) => boolean;
   onCarePlot: (plotId: number) => CareResult | null;
   onHarvest: (plotId: number) => { cropName: string; count: number; xp: number; coins: number } | null;
+  onConsumeEnergy?: (amount: number) => boolean;
+  playerEnergy?: number;
   onUnlockPlot: (plotId: number) => boolean;
   onUpgradeSoil: (plotId: number, payWith: 'coins' | 'gems') => { ok: boolean; newTier?: SoilTier; reason?: string };
   onHarvestAll: () => { plotsCount: number; totalYield: number; totalXp: number; totalCoins: number };
@@ -1671,6 +1673,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   onWater: _onWater,
   onCarePlot,
   onHarvest,
+  onConsumeEnergy,
+  playerEnergy,
   onUnlockPlot,
   onUpgradeSoil,
   onHarvestAll,
@@ -5974,7 +5978,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                           moveFarmerTo(anchor.x, anchor.y, 'plant', '🌱');
                           onShowToast(`Đã trồng ${seed.name}!`, 'success');
                           addFloatingText('🌱 Đã gieo', rect.left + rect.width / 2, rect.top, '#bbf7d0');
-                        } else {
+                        } else if ((playerEnergy ?? 1) >= 1) {
                           onShowToast(
                             `Cần nâng ô đất lên ${reqSoilCfg.name} (Cấp ${reqSoilLv}) để trồng cây này!`,
                             'error'
@@ -6670,6 +6674,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
   <RestaurantModal
     playerCoins={playerCoins}
     pendingCoins={restaurantPendingCoins}
+    onConsumeEnergy={onConsumeEnergy}
     onCollectCoins={() => {
   if (restaurantPendingCoins <= 0) return;
   const collected = restaurantPendingCoins;

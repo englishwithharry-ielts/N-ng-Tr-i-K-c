@@ -853,20 +853,55 @@ function buildInitialExtraClusters(): Record<string, MapLayoutEntry> {
   return extra;
 }
 
-/** Default world coordinates (2400×1600) matching openWorldConfig.ts + CozyFarmView.tsx */
+function buildInitialOverrides(): Record<string, MapItemOverride> {
+  const out: Record<string, MapItemOverride> = {};
+  const raw = (MAP_LAYOUT_CONFIG as { overrides?: Record<string, MapItemOverride> }).overrides;
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw)) {
+      if (v && typeof v === 'object') {
+        out[k] = { ...v };
+      }
+    }
+  }
+  return out;
+}
+
+function buildInitialCustomItems(): CustomMapItem[] {
+  const raw = (MAP_LAYOUT_CONFIG as { customItems?: readonly CustomMapItem[] }).customItems;
+  if (!Array.isArray(raw)) return [];
+  return raw.map(item => ({ ...item }));
+}
+
+function buildInitialHiddenIds(): string[] {
+  const raw = (MAP_LAYOUT_CONFIG as { hiddenIds?: readonly string[] }).hiddenIds;
+  return Array.isArray(raw) ? [...raw] : [];
+}
+
+/** Default world coordinates (2400×1600) sourced directly from MAP_LAYOUT_CONFIG in openWorldConfig.ts */
 export const DEFAULT_MAP_LAYOUT: MapLayoutConfig = {
-  fishPond: { x: 550, y: 932, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20 },
-  petHouse: { x: 1246, y: 908, scale: 1, scaleX: 1, scaleY: 1, zIndex: 22 },
-  farmGrid: { x: 1110, y: 695, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25 },
-  livestockPen: { x: 2000, y: 820, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20 },
-  processingMill: { x: 2140, y: 585, scale: 1, scaleX: 1, scaleY: 1, zIndex: 18 },
+  fishPond: CONFIG_CLUSTER_DEFAULTS.fishPond
+    ? { ...CONFIG_CLUSTER_DEFAULTS.fishPond }
+    : { x: 534, y: 938, scale: 1.8, scaleX: 1.8, scaleY: 1.8, zIndex: 20 },
+  petHouse: CONFIG_CLUSTER_DEFAULTS.petHouse
+    ? { ...CONFIG_CLUSTER_DEFAULTS.petHouse }
+    : { x: 1016, y: 1055, scale: 1.32, scaleX: 1.32, scaleY: 1.32, zIndex: 22 },
+  farmGrid: CONFIG_CLUSTER_DEFAULTS.farmGrid
+    ? { ...CONFIG_CLUSTER_DEFAULTS.farmGrid }
+    : { x: 1110, y: 695, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25 },
+  livestockPen: CONFIG_CLUSTER_DEFAULTS.livestockPen
+    ? { ...CONFIG_CLUSTER_DEFAULTS.livestockPen }
+    : { x: 1952, y: 845, scale: 1.45, scaleX: 1.45, scaleY: 1.45, zIndex: 20 },
+  processingMill: CONFIG_CLUSTER_DEFAULTS.processingMill
+    ? { ...CONFIG_CLUSTER_DEFAULTS.processingMill }
+    : { x: 1360, y: 1160, scale: 1.98, scaleX: 1.98, scaleY: 1.98, zIndex: 18 },
   restaurant: CONFIG_CLUSTER_DEFAULTS.restaurant
     ? { ...CONFIG_CLUSTER_DEFAULTS.restaurant }
-    : { x: 1200, y: 120, scale: 1.25, scaleX: 1.25, scaleY: 1.25, zIndex: 19 },
-  showFence: true,
-  overrides: {},
-  customItems: [],
-  hiddenIds: [],
+    : { x: 1502, y: 531, scale: 1.25, scaleX: 1.25, scaleY: 1.25, zIndex: 19 },
+  showFence:
+    typeof MAP_LAYOUT_CONFIG.showFence === 'boolean' ? MAP_LAYOUT_CONFIG.showFence : true,
+  overrides: buildInitialOverrides(),
+  customItems: buildInitialCustomItems(),
+  hiddenIds: buildInitialHiddenIds(),
   extraClusters: buildInitialExtraClusters(),
 };
 
@@ -1002,6 +1037,10 @@ export function sanitizeMapLayout(raw: unknown): MapLayoutConfig {
       const cleaned = sanitizeOverride(v);
       if (cleaned) overrides[cleanKey] = cleaned;
     }
+  } else if (rec.overrides === undefined) {
+    for (const [k, v] of Object.entries(DEFAULT_MAP_LAYOUT.overrides)) {
+      overrides[k] = { ...v };
+    }
   }
 
   const customItems: CustomMapItem[] = [];
@@ -1014,6 +1053,8 @@ export function sanitizeMapLayout(raw: unknown): MapLayoutConfig {
         customItems.push(item);
       }
     }
+  } else if (rec.customItems === undefined) {
+    DEFAULT_MAP_LAYOUT.customItems.forEach(item => customItems.push({ ...item }));
   }
 
   const hiddenIds: string[] = [];
@@ -1028,6 +1069,8 @@ export function sanitizeMapLayout(raw: unknown): MapLayoutConfig {
         }
       }
     }
+  } else if (rec.hiddenIds === undefined) {
+    DEFAULT_MAP_LAYOUT.hiddenIds.forEach(id => hiddenIds.push(id));
   }
 
   const extraClusters: Record<string, MapLayoutEntry> = {};
