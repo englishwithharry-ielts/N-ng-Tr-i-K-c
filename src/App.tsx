@@ -294,6 +294,7 @@ export default function App() {
             plots={state.plots}
             animals={state.animals}
             fishPond={state.fishPond}
+            pondCapacity={state.pondCapacity ?? 6}
             guardDog={state.guardDog}
             processingJob={state.processingJob}
             factoryLevel={state.factoryLevel ?? 1}

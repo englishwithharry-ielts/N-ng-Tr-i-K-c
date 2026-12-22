@@ -6,19 +6,20 @@ import { soundService } from '../services/sound';
 interface FishPondProps {
   fish: PondFish[];
   ownerLevel: number;
+  pondCapacity?: number;
   centerX?: number;
   centerY?: number;
   readOnly?: boolean;
   onOpenPond: () => void;
 }
 
-const SWIM_SLOTS: Array<{ x: number; y: number; scale: number; delay: string; dur: string }> = [
-  { x: -16, y: -5, scale: 0.92, delay: '0s', dur: '5.4s' },
-  { x: 14, y: 6, scale: 0.85, delay: '-1.8s', dur: '6.2s' },
-  { x: -2, y: 12, scale: 0.8, delay: '-3.1s', dur: '4.9s' },
-  { x: 18, y: -8, scale: 0.78, delay: '-0.9s', dur: '6.6s' },
-  { x: -20, y: 6, scale: 0.82, delay: '-2.4s', dur: '5.8s' },
-  { x: 2, y: -12, scale: 0.76, delay: '-4.0s', dur: '6.0s' },
+const SWIM_SLOTS: Array<{ x: number; y: number; scale: number; dir: 1 | -1; delay: string; dur: string }> = [
+  { x: -54, y: -12, scale: 1.04, dir: 1, delay: '0s', dur: '5.4s' },
+  { x: 34, y: -16, scale: 0.98, dir: -1, delay: '-1.8s', dur: '6.2s' },
+  { x: -12, y: 26, scale: 0.96, dir: 1, delay: '-3.1s', dur: '4.9s' },
+  { x: 52, y: 18, scale: 0.94, dir: -1, delay: '-0.9s', dur: '6.6s' },
+  { x: -72, y: 16, scale: 0.92, dir: 1, delay: '-2.4s', dur: '5.8s' },
+  { x: 4, y: -32, scale: 0.92, dir: -1, delay: '-4.0s', dur: '6.0s' },
 ];
 const FISH_SPRITES = import.meta.glob('../assets/fish/*.png', {
   eager: true,
@@ -90,19 +91,40 @@ function resolveLocalFishSprite(fishId: string): string | undefined {
 export const FishPond: React.FC<FishPondProps> = ({
   fish,
   ownerLevel,
+  pondCapacity = 6,
   centerX = 152,
   centerY = 392,
   readOnly = false,
   onOpenPond,
 }) => {
   const isUnlocked = ownerLevel >= POND_UNLOCK_LEVEL;
+  const displayCap = Math.max(pondCapacity, fish.length);
+  const labelText = `Ao Cá (${fish.length}/${displayCap})`;
+  const labelWidth = labelText.length >= 13 ? 82 : 74;
   const readyCount = fish.filter(f => f.readyToCollect).length;
-  const PW = 88;
-  const PH = 44;
+  // Isometric 2.5D rounded-diamond pond tailored to fit inside the sunken basin on world-map.png
+  const PW = 152;
+  const PH = 76;
 
-  const rimPts = `0,${-PH - 6} ${PW + 10},0 0,${PH + 6} ${-PW - 10},0`;
-  const bankPts = `0,${-PH} ${PW},0 0,${PH} ${-PW},0`;
-  const waterPts = `0,${-PH + 6} ${PW - 9},2 0,${PH - 4} ${-PW + 9},2`;
+  const roundedIsoDiamond = (hw: number, hh: number, cr: number) => {
+    const cx = cr;
+    const cy = cr * (hh / hw);
+    return [
+      `M ${-cx},${-hh + cy}`,
+      `Q 0,${-hh} ${cx},${-hh + cy}`,
+      `L ${hw - cx},${-cy}`,
+      `Q ${hw},0 ${hw - cx},${cy}`,
+      `L ${cx},${hh - cy}`,
+      `Q 0,${hh} ${-cx},${hh - cy}`,
+      `L ${-hw + cx},${cy}`,
+      `Q ${-hw},0 ${-hw + cx},${-cy}`,
+      'Z',
+    ].join(' ');
+  };
+
+  const rimPath = roundedIsoDiamond(PW, PH, 28);
+  const bankPath = roundedIsoDiamond(PW - 7, PH - 4, 24);
+  const waterPath = roundedIsoDiamond(PW - 14, PH - 8, 22);
 
   return (
     <g
@@ -117,28 +139,25 @@ export const FishPond: React.FC<FishPondProps> = ({
       }}
     >
       <g className="iso-pond-inner">
-        {/* Stable invisible hit area so hovering/clicking never flickers */}
-        <polygon
-          points={`0,${-PH - 10} ${PW + 16},0 0,${PH + 10} ${-PW - 16},0`}
-          fill="transparent"
-        />
+        {/* Stable invisible hit area covering pond + wooden dock */}
+        <ellipse cx="6" cy="2" rx={PW + 16} ry={PH + 12} fill="transparent" />
         <defs>
-          <radialGradient id="pondWaterGrad" cx="46%" cy="42%" r="60%">
+          <radialGradient id="pondWaterGrad" cx="46%" cy="42%" r="62%">
             <stop offset="0%" stopColor={isUnlocked ? '#67e8f9' : '#bae6fd'} />
             <stop offset="45%" stopColor={isUnlocked ? '#14b8a6' : '#7dd3fc'} />
             <stop offset="82%" stopColor={isUnlocked ? '#0d9488' : '#38bdf8'} />
             <stop offset="100%" stopColor={isUnlocked ? '#0f766e' : '#0284c7'} />
           </radialGradient>
           <linearGradient id="pondRimGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#cbd5e1" />
-            <stop offset="100%" stopColor="#94a3b8" />
+            <stop offset="0%" stopColor="#8f724d" />
+            <stop offset="100%" stopColor="#6f5536" />
           </linearGradient>
           <linearGradient id="pondBankGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#c4a478" />
-            <stop offset="100%" stopColor="#9c7a4f" />
+            <stop offset="0%" stopColor="#b89668" />
+            <stop offset="100%" stopColor="#8a6c44" />
           </linearGradient>
           <clipPath id="pondWaterClip">
-            <polygon points={waterPts} />
+            <path d={waterPath} />
           </clipPath>
           <radialGradient id="fpTurtleShell" cx="38%" cy="32%" r="68%">
             <stop offset="0%" stopColor="#fef08a" />
@@ -215,73 +234,67 @@ export const FishPond: React.FC<FishPondProps> = ({
           </linearGradient>
         </defs>
 
-        {/* Soft ground shadow under pond rim */}
-        <polygon
-          points={`0,${-PH - 2} ${PW + 14},6 0,${PH + 11} ${-PW - 14},6`}
-          fill="rgba(30,52,58,0.2)"
-        />
-
-        {/* Hover glow */}
-        <polygon
+        {/* Hover glow hugging isometric basin */}
+        <path
           className="iso-pond-hover-glow"
-          points={`0,${-PH - 9} ${PW + 14},0 0,${PH + 9} ${-PW - 14},0`}
-          fill="rgba(125,211,252,0.2)"
+          d={rimPath}
+          fill="rgba(125,211,252,0.18)"
           stroke="#bae6fd"
-          strokeWidth="3.2"
+          strokeWidth="4"
           strokeLinejoin="round"
         />
 
-        {/* Outer soft stone rim */}
-        <polygon
-          points={rimPts}
+        {/* Subtle recessed earth rim matching the sunken pond walls on world-map.png */}
+        <path
+          d={rimPath}
           fill="url(#pondRimGrad)"
-          stroke="#64748b"
+          stroke="#5c462b"
           strokeWidth="1.8"
           strokeLinejoin="round"
         />
 
-        {/* Warm sandy bank edge */}
-        <polygon
-          points={bankPts}
+        {/* Warm sandy inner bank edge */}
+        <path
+          d={bankPath}
           fill="url(#pondBankGrad)"
-          stroke="#7c5f3a"
-          strokeWidth="1.5"
+          stroke="#6e5332"
+          strokeWidth="1.4"
           strokeLinejoin="round"
         />
 
-        {/* Deep jade-turquoise water surface */}
-        <polygon
-          points={waterPts}
+        {/* Deep jade-turquoise isometric water surface */}
+        <path
+          d={waterPath}
           fill="url(#pondWaterGrad)"
-          stroke="#115e59"
-          strokeWidth="1.3"
+          stroke="#0f766e"
+          strokeWidth="1.6"
           strokeLinejoin="round"
         />
 
         {/* Animated water caustics, ripples & graceful swimming fish */}
         <g clipPath="url(#pondWaterClip)">
-          <ellipse cx="-26" cy="-12" rx="30" ry="8.5" fill="rgba(255,255,255,0.24)" />
-          <ellipse cx="26" cy="14" rx="24" ry="6" fill="rgba(153,246,228,0.22)" />
+          <ellipse cx="-42" cy="-22" rx="46" ry="13" fill="rgba(255,255,255,0.22)" />
+          <ellipse cx="44" cy="24" rx="38" ry="10" fill="rgba(153,246,228,0.22)" />
 
           {/* Ripples */}
           <ellipse
-            cx="-12"
-            cy="-2"
-            rx="18"
-            ry="8"
+            cx="-24"
+            cy="-6"
+            rx="24"
+            ry="10"
             fill="none"
-            stroke="rgba(255,255,255,0.62)"
-            strokeWidth="1.4"
+            stroke="rgba(255,255,255,0.6)"
+            strokeWidth="1.5"
             className="animate-water-ripple"
           />
           <ellipse
-            cx="18"
-            cy="10"
-            rx="16"
-            ry="7"
+            cx="32"
+            cy="14"
+            rx="22"
+            ry="9"
             fill="none"
-            stroke="rgba(255,255,255,0.52)"
-            strokeWidth="1.3"
+            stroke="rgba(255,255,255,0.5)"
+            strokeWidth="1.4"
             className="animate-water-ripple"
             style={{ animationDelay: '-1.6s' }}
           />
@@ -309,14 +322,14 @@ export const FishPond: React.FC<FishPondProps> = ({
                   style={{ animationDelay: slot.delay, animationDuration: slot.dur }}
                 >
                   {spriteUrl ? (
-                    <g>
-                      <ellipse cx="0" cy="4.8" rx="9.5" ry="3.2" fill="rgba(10,58,62,0.28)" />
+                    <g transform={`scale(${slot.dir}, 1)`}>
+                      <ellipse cx="0" cy="8" rx={17 * s} ry={5.2 * s} fill="rgba(10,58,62,0.28)" />
                       <image
                         href={spriteUrl}
-                        x={-16 * s}
-                        y={-13 * s}
-                        width={32 * s}
-                        height={24 * s}
+                        x={-29 * s}
+                        y={-24 * s}
+                        width={58 * s}
+                        height={44 * s}
                         preserveAspectRatio="xMidYMid meet"
                       />
                     </g>
@@ -460,9 +473,9 @@ export const FishPond: React.FC<FishPondProps> = ({
                     </>
                   )}
                   {f.readyToCollect && (
-                    <g className="animate-ready-shimmer" transform="translate(0, -9.5)">
-                      <circle cx="0" cy="0" r="3.4" fill="#fef08a" stroke="#ca8a04" strokeWidth="0.9" />
-                      <path d="M0,-2.1 L0.6,-0.6 L2.1,0 L0.6,0.6 L0,2.1 L-0.6,0.6 L-2.1,0 L-0.6,-0.6 Z" fill="#fff" />
+                    <g className="animate-ready-shimmer" transform="translate(0, -21)">
+                      <circle cx="0" cy="0" r="3.8" fill="#fef08a" stroke="#ca8a04" strokeWidth="0.9" />
+                      <path d="M0,-2.3 L0.7,-0.7 L2.3,0 L0.7,0.7 L0,2.3 L-0.7,0.7 L-2.3,0 L-0.7,-0.7 Z" fill="#fff" />
                     </g>
                   )}
                 </g>
@@ -471,38 +484,62 @@ export const FishPond: React.FC<FishPondProps> = ({
           })}
         </g>
 
-        {/* Smooth mossy corner boulders */}
+        {/* Compact Wooden Fishing Dock seated snugly on the east bank edge (clear of water center & label) */}
+        <g transform="translate(116, -6)">
+          <rect x="0" y="5" width="46" height="24" rx="3.5" fill="rgba(15,48,54,0.22)" />
+          <rect x="6" y="18" width="6" height="14" rx="2" fill="#5c3515" stroke="#2e1808" strokeWidth="1.2" />
+          <rect x="34" y="18" width="6" height="14" rx="2" fill="#5c3515" stroke="#2e1808" strokeWidth="1.2" />
+          <rect x="0" y="0" width="46" height="23" rx="3" fill="#c48a47" stroke="#5c3515" strokeWidth="1.8" />
+          {[9, 18, 27, 36].map((px) => (
+            <line key={px} x1={px} y1="1.5" x2={px} y2="21.5" stroke="#854d1e" strokeWidth="1.4" opacity="0.85" />
+          ))}
+          <rect x="1" y="-5" width="6" height="10" rx="1.8" fill="#8f5b2d" stroke="#451a03" strokeWidth="1.2" />
+          <rect x="1" y="17" width="6" height="10" rx="1.8" fill="#8f5b2d" stroke="#451a03" strokeWidth="1.2" />
+          <rect x="39" y="-4" width="5.5" height="9" rx="1.6" fill="#8f5b2d" stroke="#451a03" strokeWidth="1.1" />
+          <rect x="39" y="17" width="5.5" height="9" rx="1.6" fill="#8f5b2d" stroke="#451a03" strokeWidth="1.1" />
+          <rect x="13" y="6" width="8" height="8" rx="2" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.1" />
+        </g>
+
+        {/* Smooth mossy shoreline pebbles tucked neatly along the earthen rim */}
         <g>
-          <ellipse cx="-68" cy="-14" rx="11" ry="7" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.3" />
-          <ellipse cx="-71" cy="-16.5" rx="4.5" ry="2.2" fill="#f8fafc" opacity="0.85" />
-          <ellipse cx="-63" cy="-12" rx="4" ry="2.2" fill="#65a30d" opacity="0.55" />
-          <ellipse cx="-56" cy="-20" rx="7" ry="5" fill="#94a3b8" stroke="#64748b" strokeWidth="1.2" />
-
-          <ellipse cx="66" cy="-12" rx="10" ry="6.5" fill="#94a3b8" stroke="#64748b" strokeWidth="1.3" />
-          <ellipse cx="75" cy="-5" rx="7" ry="5" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.2" />
-          <ellipse cx="52" cy="24" rx="9" ry="5.5" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.2" />
+          <ellipse cx="-102" cy="-30" rx="12" ry="7.5" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.3" />
+          <ellipse cx="-88" cy="-40" rx="8.5" ry="5.5" fill="#94a3b8" stroke="#64748b" strokeWidth="1.1" />
+          <ellipse cx="92" cy="-38" rx="10" ry="6.2" fill="#94a3b8" stroke="#64748b" strokeWidth="1.2" />
+          <ellipse cx="66" cy="52" rx="10" ry="6" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.2" />
+          <ellipse cx="-58" cy="54" rx="9.5" ry="5.8" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.1" />
         </g>
 
-        {/* Veined Lotus Pads & Multi-Petal Pink Lotus Blossom */}
-        <g transform="translate(-34, 8)">
-          <path d="M0 0 L8 -4 A11 6.5 0 1 0 10 2 Z" fill="#22c55e" stroke="#1b7a3e" strokeWidth="1.1" strokeLinejoin="round" />
-          <path d="M0 0 L-6 -2 M0 0 L-4 4" stroke="#86efac" strokeWidth="0.7" opacity="0.7" />
+        {/* Veined Lotus Pads & Multi-Petal Pink Lotus Blossoms */}
+        <g transform="translate(-58, 16)">
+          <path d="M0 0 L10 -5 A14 8 0 1 0 12 3 Z" fill="#22c55e" stroke="#1b7a3e" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M0 0 L-7 -2 M0 0 L-5 5" stroke="#86efac" strokeWidth="0.8" opacity="0.7" />
         </g>
-        <g transform="translate(32, -8)">
-          <path d="M0 0 L-7 3 A12 7 0 1 0 -9 -2 Z" fill="#4ade80" stroke="#1f8a48" strokeWidth="1.1" strokeLinejoin="round" />
-          <path d="M-2 -2 C-5 -9 -1 -12 3 -7 C1 -13 7 -13 6 -7 C10 -12 13 -8 8 -2 Z" fill="#f9a8d4" stroke="#be4b82" strokeWidth="0.9" strokeLinejoin="round" />
-          <path d="M1 -2 C0 -7 4 -10 5 -2 Z" fill="#fbcfe8" />
-          <circle cx="4" cy="-3.2" r="2" fill="#fde047" />
+        <g transform="translate(52, -22)">
+          <path d="M0 0 L-8 4 A14 8 0 1 0 -10 -3 Z" fill="#4ade80" stroke="#1f8a48" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M-2 -2 C-5 -10 -1 -13 3 -8 C1 -14 8 -14 7 -8 C11 -13 14 -9 9 -2 Z" fill="#f9a8d4" stroke="#be4b82" strokeWidth="1" strokeLinejoin="round" />
+          <path d="M1 -2 C0 -8 5 -11 6 -2 Z" fill="#fbcfe8" />
+          <circle cx="4" cy="-3.5" r="2.2" fill="#fde047" />
         </g>
-        <g transform="translate(-10, 20)">
-          <ellipse cx="0" cy="0" rx="7" ry="4" fill="#22c55e" stroke="#1b7a3e" strokeWidth="1" />
+        <g transform="translate(-18, 36)">
+          <ellipse cx="0" cy="0" rx="10" ry="5.5" fill="#22c55e" stroke="#1b7a3e" strokeWidth="1.1" />
+          <circle cx="2" cy="-2" r="2.5" fill="#fbcfe8" stroke="#be4b82" strokeWidth="0.8" />
+        </g>
+        <g transform="translate(46, 30)">
+          <ellipse cx="0" cy="0" rx="9" ry="5" fill="#4ade80" stroke="#1f8a48" strokeWidth="1" />
         </g>
 
-        {/* Reeds & cattail */}
-        <g transform="translate(-76, 4)" stroke="#2d7a4a" strokeWidth="1.7" strokeLinecap="round">
+        {/* Reeds & cattails framing left & back banks */}
+        <g transform="translate(-122, 16)" stroke="#2d7a4a" strokeWidth="2" strokeLinecap="round">
+          <path d="M0 0 Q-4 -18 -7 -28" fill="none" />
+          <path d="M6 2 Q5 -16 9 -25" fill="none" />
+          <path d="M12 4 Q14 -12 16 -20" fill="none" />
+          <ellipse cx="-7" cy="-28" rx="2.6" ry="5.6" fill="#925e2e" stroke="#6b421f" strokeWidth="1" />
+          <ellipse cx="9" cy="-25" rx="2.2" ry="4.8" fill="#925e2e" stroke="#6b421f" strokeWidth="0.9" />
+        </g>
+        <g transform="translate(-52, -56)" stroke="#2d7a4a" strokeWidth="1.8" strokeLinecap="round">
           <path d="M0 0 Q-3 -14 -5 -22" fill="none" />
-          <path d="M5 2 Q4 -12 8 -19" fill="none" />
-          <ellipse cx="-5" cy="-22" rx="2.3" ry="5" fill="#925e2e" stroke="#6b421f" strokeWidth="0.9" />
+          <path d="M6 1 Q7 -12 10 -19" fill="none" />
+          <ellipse cx="-5" cy="-22" rx="2.3" ry="4.8" fill="#925e2e" stroke="#6b421f" strokeWidth="0.9" />
         </g>
 
         {/* Locked Sign */}
@@ -519,22 +556,22 @@ export const FishPond: React.FC<FishPondProps> = ({
 
         {/* Unlocked Label & Ready Badge */}
         {isUnlocked && (
-          <g transform="translate(0, -48)" pointerEvents="none">
+          <g transform="translate(0, -88)" pointerEvents="none">
             <rect
-              x="-36"
+              x={-labelWidth / 2}
               y="-10"
-              width="72"
+              width={labelWidth}
               height="18"
               rx="9"
-              fill="rgba(15,118,110,0.9)"
+              fill="rgba(15,118,110,0.94)"
               stroke="#99f6e4"
               strokeWidth="1.6"
             />
             <text x="0" y="2.5" textAnchor="middle" fontSize="9" fontWeight="900" fill="#f0fdfa">
-              Ao Cá ({fish.length}/6)
+              {labelText}
             </text>
             {!readOnly && readyCount > 0 && (
-              <g transform="translate(33, -7)">
+              <g transform={`translate(${labelWidth / 2 - 2}, -7)`}>
                 <circle cx="0" cy="0" r="8.5" fill="#e11d48" stroke="#ffffff" strokeWidth="1.6" />
                 <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fff">
                   {readyCount}

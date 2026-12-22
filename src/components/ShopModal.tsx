@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { CROPS_CONFIG, ANIMALS_CONFIG, FISH_CONFIG, POND_UNLOCK_LEVEL, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, RARITY_BADGES, FEEDS_CONFIG, groupItemsByTier } from '../data/gameConfig';
+import { CROPS_CONFIG, ANIMALS_CONFIG, FISH_CONFIG, POND_UNLOCK_LEVEL, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, RARITY_BADGES, FEEDS_CONFIG, groupItemsByTier, getSoilTierByLevel } from '../data/gameConfig';
+import { getCropSprite } from '../utils/sprites';
 import {
   AvatarConfig,
   EquippedOutfitState,
@@ -371,6 +372,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           const totalCost = crop.seedPrice * buyQty;
                           const isLocked = playerLevel < crop.requiredLevel;
                           const badge = RARITY_BADGES[crop.rarity ?? 'common'];
+                          const reqSoilLv = crop.requiredSoilLevel ?? 1;
+                          const reqSoil = getSoilTierByLevel(reqSoilLv);
+                          const cropSprite = getCropSprite(crop.id) || crop.imageUrl || crop.imgUrl;
 
                           return (
                             <div
@@ -382,14 +386,29 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                               }`}
                             >
                               <div className="flex items-start gap-3">
-                                <span className="text-3xl bg-amber-50 w-13 h-13 p-2 rounded-2xl border-2 border-amber-800/25 shadow-inner flex items-center justify-center shrink-0">
-                                  {crop.icon}
+                                <span className="text-3xl bg-amber-50 w-13 h-13 p-1 rounded-2xl border-2 border-amber-800/25 shadow-inner flex items-center justify-center shrink-0 overflow-hidden">
+                                  {cropSprite ? (
+                                    <img
+                                      src={cropSprite}
+                                      alt={crop.name}
+                                      className="w-full h-full object-contain scale-105"
+                                    />
+                                  ) : (
+                                    crop.icon
+                                  )}
                                 </span>
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <h4 className="font-black text-amber-950 text-sm">{crop.name}</h4>
                                     <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${badge.className}`}>
                                       {badge.label}
+                                    </span>
+                                    <span
+                                      className="text-[9px] font-black px-1.5 py-0.5 rounded-md text-white inline-flex items-center gap-1 shadow-sm"
+                                      style={{ backgroundColor: reqSoil.badgeColor }}
+                                      title={`Yêu cầu ${reqSoil.name} (Cấp ${reqSoilLv})`}
+                                    >
+                                      Đất Cấp {reqSoilLv}+
                                     </span>
                                   </div>
                                   <p className="text-[11px] text-slate-600 line-clamp-1 mt-0.5">{crop.description}</p>

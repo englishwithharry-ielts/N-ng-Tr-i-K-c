@@ -62,7 +62,7 @@ export const OrderBoardProp: React.FC<OrderBoardPropProps> = ({
         />
 
         {/* Soft ground shadow */}
-        <ellipse cx="2" cy="5" rx="28" ry="10" fill="rgba(48,32,12,0.22)" />
+        <ellipse cx="0" cy="4" rx="24" ry="7.5" fill="rgba(48,32,12,0.16)" />
 
         {/* Two wooden legs */}
         <rect x="-20" y="-22" width="7" height="27" rx="2" fill="url(#obWoodPost)" stroke="#683e1d" strokeWidth="1.4" />

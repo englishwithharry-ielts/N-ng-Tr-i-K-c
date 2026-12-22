@@ -37,7 +37,7 @@ const MAP_SPRITE_FILES = {
 
 export type MapSpriteKey = keyof typeof MAP_SPRITE_FILES | 'roundTree' | 'warehouse' | 'hayCart';
 
-const LEGACY_SPRITE_KEY_MAP: Record<string, keyof typeof MAP_SPRITE_FILES> = {
+export const LEGACY_SPRITE_KEY_MAP: Record<string, keyof typeof MAP_SPRITE_FILES> = {
   roundTree: 'treeRound',
   warehouse: 'barn',
   hayCart: 'wheelbarrow',
@@ -54,22 +54,25 @@ export function getMapSprite(key: MapSpriteKey): string | undefined {
 
 export const MapSprite: React.FC<{
   spriteKey: MapSpriteKey;
-  x: number;
-  y: number;
+  x?: number;
+  y?: number;
   width: number;
-  height: number;
+  height?: number;
   opacity?: number;
   filter?: string;
 }> = ({ spriteKey, x, y, width, height, opacity, filter }) => {
   const src = getMapSprite(spriteKey);
   if (!src) return null;
+  const h = height ?? width * 0.844;
+  const rx = x ?? -width / 2;
+  const ry = y ?? -h * 0.86;
   return (
     <image
       href={src}
-      x={x}
-      y={y}
+      x={rx}
+      y={ry}
       width={width}
-      height={height}
+      height={h}
       opacity={opacity}
       style={filter ? { filter } : undefined}
       preserveAspectRatio="xMidYMid meet"
@@ -103,11 +106,11 @@ const PineTree: React.FC<{ x: number; y: number; scale?: number; isWinter?: bool
   if (sprite) {
     return (
       <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
-        <ellipse cx="2" cy="6" rx="30" ry="11" fill="rgba(0,0,0,0.22)" />
+        <ellipse cx="0" cy="4" rx="28" ry="10" fill="rgba(0,0,0,0.22)" />
         <image
           href={sprite}
           x={-48}
-          y={-106}
+          y={-96}
           width={96}
           height={112}
           preserveAspectRatio="xMidYMid meet"
@@ -161,8 +164,8 @@ const PalmTree: React.FC<{ x: number; y: number; flip?: boolean }> = ({ x, y, fl
   if (sprite) {
     return (
       <g transform={`translate(${x}, ${y}) scale(${flip ? -1 : 1}, 1)`} pointerEvents="none">
-        <ellipse cx="14" cy="6" rx="28" ry="10" fill="rgba(120,83,24,0.22)" />
-        <image href={sprite} x={-52} y={-112} width={116} height={122} preserveAspectRatio="xMidYMid meet" />
+        <ellipse cx="0" cy="4" rx="26" ry="9.5" fill="rgba(120,83,24,0.22)" />
+        <image href={sprite} x={-58} y={-105} width={116} height={122} preserveAspectRatio="xMidYMid meet" />
       </g>
     );
   }
@@ -192,7 +195,8 @@ const PlazaLamp: React.FC<{ x: number; y: number; lit: boolean }> = ({ x, y, lit
     return (
       <g transform={`translate(${x}, ${y})`} pointerEvents="none">
         {lit && <ellipse cx="0" cy="4" rx="54" ry="26" fill="url(#lanternGroundGlow)" opacity="0.82" />}
-        <image href={sprite} x={-38} y={-88} width={76} height={94} preserveAspectRatio="xMidYMid meet" />
+        <ellipse cx="0" cy="3" rx="13" ry="4.8" fill="rgba(0,0,0,0.22)" />
+        <image href={sprite} x={-38} y={-81} width={76} height={94} preserveAspectRatio="xMidYMid meet" />
       </g>
     );
   }
@@ -220,8 +224,10 @@ const Signpost: React.FC<{ x: number; y: number; label: string; dir: 'right' | '
   if (sprite) {
     return (
       <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-        <image href={sprite} x={-36} y={-64} width={72} height={70} preserveAspectRatio="xMidYMid meet" />
-        <text x="0" y="-68" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#451a03">
+        <ellipse cx="0" cy="3" rx="14" ry="5" fill="rgba(0,0,0,0.22)" />
+        <image href={sprite} x={-36} y={-60} width={72} height={70} preserveAspectRatio="xMidYMid meet" />
+        <rect x="-46" y="-80" width="92" height="18" rx="9" fill="#fffbeb" stroke="#92400e" strokeWidth="1.8" opacity="0.96" />
+        <text x="0" y="-67.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#451a03">
           {label}
         </text>
       </g>
@@ -301,7 +307,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
       <g>
         {/* Central Fountain */}
         <g transform={`translate(${WORLD_LANDMARKS.fountain.x}, ${WORLD_LANDMARKS.fountain.y})`} pointerEvents="none">
-          <ellipse cx="0" cy="14" rx="64" ry="30" fill="rgba(0,0,0,0.18)" />
+          <ellipse cx="0" cy="10" rx="54" ry="20" fill="rgba(0,0,0,0.16)" />
           {fountainSprite ? (
             <image
               href={fountainSprite}
@@ -322,11 +328,13 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
           )}
         </g>
 
-        {/* Plaza Lamp Posts */}
-        <PlazaLamp x={980} y={260} lit={lit} />
-        <PlazaLamp x={1420} y={260} lit={lit} />
-        <PlazaLamp x={1060} y={405} lit={lit} />
-        <PlazaLamp x={1340} y={405} lit={lit} />
+        {/* Plaza Lamp Posts placed symmetrically along the stone arch wall & south entrance pillars */}
+        <PlazaLamp x={702} y={206} lit={lit} />
+        <PlazaLamp x={962} y={288} lit={lit} />
+        <PlazaLamp x={1098} y={332} lit={lit} />
+        <PlazaLamp x={1302} y={332} lit={lit} />
+        <PlazaLamp x={1438} y={288} lit={lit} />
+        <PlazaLamp x={1698} y={206} lit={lit} />
 
         {/* Shop 1: Cửa Hàng Hạt Giống */}
         <g
@@ -339,7 +347,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
           role="button"
           aria-label="Cửa Hàng Hạt Giống"
         >
-          <ellipse cx="0" cy="30" rx="76" ry="22" fill="rgba(0,0,0,0.2)" />
+          <ellipse cx="0" cy="18" rx="60" ry="15" fill="rgba(0,0,0,0.15)" />
           {seedShopSprite ? (
             <image
               href={seedShopSprite}
@@ -372,7 +380,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
           role="button"
           aria-label="Tiệm Thời Trang"
         >
-          <ellipse cx="0" cy="30" rx="74" ry="20" fill="rgba(0,0,0,0.2)" />
+          <ellipse cx="0" cy="18" rx="58" ry="14" fill="rgba(0,0,0,0.15)" />
           {fashionShopSprite ? (
             <image
               href={fashionShopSprite}
@@ -405,7 +413,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
           role="button"
           aria-label="Bảng Cuộc Thi & Xếp Hạng"
         >
-          <ellipse cx="0" cy="24" rx="44" ry="13" fill="rgba(0,0,0,0.22)" />
+          <ellipse cx="0" cy="12" rx="34" ry="9" fill="rgba(0,0,0,0.16)" />
           {contestBoardSprite ? (
             <image
               href={contestBoardSprite}
@@ -438,7 +446,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
           role="button"
           aria-label="Lớp Học Tiếng Anh"
         >
-          <ellipse cx="4" cy="36" rx="108" ry="30" fill="rgba(0,0,0,0.24)" />
+          <ellipse cx="0" cy="22" rx="84" ry="21" fill="rgba(0,0,0,0.16)" />
           {englishSchoolSprite ? (
             <image
               href={englishSchoolSprite}
@@ -460,25 +468,33 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
           </g>
         </g>
 
-        {/* Log Bench near West Forest */}
-        <g transform="translate(465, 390)" pointerEvents="none">
+        {/* Log Bench tucked beside the NW Pine duo facing the farm meadow */}
+        <g transform="translate(345, 468)" pointerEvents="none">
           <ellipse cx="0" cy="4" rx="28" ry="8" fill="rgba(0,0,0,0.22)" />
           {logBenchSprite ? (
-            <image href={logBenchSprite} x={-38} y={-36} width={76} height={46} preserveAspectRatio="xMidYMid meet" />
+            <image href={logBenchSprite} x={-38} y={-39} width={76} height={46} preserveAspectRatio="xMidYMid meet" />
           ) : (
             <rect x="-26" y="-12" width="52" height="14" rx="7" fill="#8b5a2b" stroke="#451a03" strokeWidth="2.2" />
           )}
         </g>
 
-        {/* Daily Collectible Wild Berries, Mushrooms & Herbs */}
+        {/* Daily Collectible Wild Berries, Mushrooms & Herbs (aligned on outer grass corners, never on roads/pond) */}
         {!isVisiting &&
           FORAGE_SPOTS.map(spot => {
+            const displayPos: Record<string, { x: number; y: number }> = {
+              forest_mushroom_1: { x: 195, y: 212 },
+              forest_berry_1: { x: 320, y: 520 },
+              forest_herb_1: { x: 255, y: 865 },
+              forest_mushroom_2: { x: 2120, y: 212 },
+              forest_berry_2: { x: 2135, y: 515 },
+            };
+            const pos = displayPos[spot.id] ?? { x: spot.x, y: spot.y };
             const claimed = claimedForageIds.includes(spot.id);
             const forageSprite = resolveMapSprite(spot.kind);
             return (
               <g
                 key={spot.id}
-                transform={`translate(${spot.x}, ${spot.y})`}
+                transform={`translate(${pos.x}, ${pos.y})`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onClickForage(spot);
@@ -487,20 +503,20 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
                 role="button"
                 aria-label={spot.name}
               >
-                <ellipse cx="0" cy="10" rx="22" ry="9" fill="rgba(0,0,0,0.22)" />
+                <ellipse cx="0" cy="4" rx="20" ry="7.5" fill="rgba(0,0,0,0.22)" />
                 {!claimed ? (
                   forageSprite ? (
                     <>
-                      <image href={forageSprite} x={-26} y={-36} width={52} height={52} preserveAspectRatio="xMidYMid meet" />
-                      <circle cx="14" cy="-16" r="3.5" fill="#fef08a" className="animate-pulse" />
+                      <image href={forageSprite} x={-26} y={-44} width={52} height={52} preserveAspectRatio="xMidYMid meet" />
+                      <circle cx="14" cy="-22" r="3.5" fill="#fef08a" className="animate-pulse" />
                     </>
                   ) : (
                     <circle cx="0" cy="-6" r="10" fill="#22c55e" stroke="#14532d" strokeWidth="1.8" />
                   )
                 ) : (
                   <>
-                    <ellipse cx="0" cy="6" rx="19" ry="9" fill="#3b733b" stroke="#14532d" strokeWidth="1.8" />
-                    <text x="0" y="9" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#d9f99d">
+                    <ellipse cx="0" cy="3" rx="19" ry="7.5" fill="#3b733b" stroke="#14532d" strokeWidth="1.8" />
+                    <text x="0" y="6" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#d9f99d">
                       Mai nhé
                     </text>
                   </>
@@ -509,7 +525,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
             );
           })}
 
-        <g transform="translate(1200, 102)" pointerEvents="none">
+        <g transform="translate(1200, 92)" pointerEvents="none">
           <rect x="-104" y="-14" width="208" height="28" rx="14" fill="#fffbeb" stroke="#b45309" strokeWidth="2.8" />
           <text x="0" y="4" textAnchor="middle" fontSize="12" fontWeight="900" fill="#92400e">
             🏘️ Quảng Trường Làng
@@ -519,39 +535,43 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
 
       {/* ==================== SOUTH: BẾN BIỂN & CẦU TÀU (PHỦ NGANG 0..2400) ==================== */}
       <g>
-        {/* Beach Umbrellas */}
-        <g transform="translate(860, 1275)" pointerEvents="none">
-          <ellipse cx="4" cy="10" rx="28" ry="10" fill="rgba(120,83,24,0.22)" />
-          {beachUmbrellaSprite && (
-            <image href={beachUmbrellaSprite} x={-48} y={-64} width={96} height={84} preserveAspectRatio="xMidYMid meet" />
-          )}
-        </g>
-        <g transform="translate(1540, 1275)" pointerEvents="none">
-          <ellipse cx="4" cy="10" rx="28" ry="10" fill="rgba(120,83,24,0.22)" />
-          {beachUmbrellaSprite && (
-            <image href={beachUmbrellaSprite} x={-48} y={-64} width={96} height={84} preserveAspectRatio="xMidYMid meet" />
-          )}
-        </g>
+        {/* Symmetric Beach Umbrellas framing the main pier cleanly (2 left, 2 right) */}
+        {[
+          { x: 765, y: 1322 },
+          { x: 1030, y: 1298 },
+          { x: 1370, y: 1298 },
+          { x: 1635, y: 1322 },
+        ].map((umb, idx) => (
+          <g key={idx} transform={`translate(${umb.x}, ${umb.y})`} pointerEvents="none">
+            <ellipse cx="0" cy="4" rx="28" ry="9.5" fill="rgba(120,83,24,0.22)" />
+            {beachUmbrellaSprite && (
+              <image href={beachUmbrellaSprite} x={-48} y={-72} width={96} height={84} preserveAspectRatio="xMidYMid meet" />
+            )}
+          </g>
+        ))}
 
-        <text x="1420" y="1300" fontSize="20" pointerEvents="none">⭐</text>
-        <text x="1030" y="1312" fontSize="18" pointerEvents="none">🐚</text>
-        <text x="1350" y="1268" fontSize="16" pointerEvents="none">🦀</text>
+        {/* Seashells, Starfish & Crabs hugging the wet shoreline foam line */}
+        <text x="670" y="1365" fontSize="18" pointerEvents="none">🐚</text>
+        <text x="940" y="1388" fontSize="20" pointerEvents="none">⭐</text>
+        <text x="1440" y="1368" fontSize="16" pointerEvents="none">🦀</text>
+        <text x="1745" y="1365" fontSize="18" pointerEvents="none">🐚</text>
+        <text x="1950" y="1352" fontSize="19" pointerEvents="none">⭐</text>
 
-        {/* Wooden Boat gently bobbing near the pier */}
-        <g transform="translate(1420, 1455)" className="animate-water-bob" pointerEvents="none">
-          <ellipse cx="0" cy="16" rx="44" ry="11" fill="rgba(12,74,110,0.32)" />
+        {/* Wooden Boat anchored in open turquoise water well clear of all piers & watermark */}
+        <g transform="translate(1675, 1478)" className="animate-water-bob" pointerEvents="none">
+          <ellipse cx="0" cy="6" rx="44" ry="11" fill="rgba(12,74,110,0.3)" />
           {boatSprite && (
-            <image href={boatSprite} x={-56} y={-58} width={112} height={84} preserveAspectRatio="xMidYMid meet" />
+            <image href={boatSprite} x={-56} y={-72} width={112} height={84} preserveAspectRatio="xMidYMid meet" />
           )}
         </g>
 
-        {/* Palm Trees framing the full-width beach */}
-        <PalmTree x={220} y={1255} />
-        <PalmTree x={560} y={1240} flip />
-        <PalmTree x={780} y={1265} />
-        <PalmTree x={1620} y={1255} flip />
-        <PalmTree x={1880} y={1245} />
-        <PalmTree x={2180} y={1265} flip />
+        {/* Rhythmic Palm Trees (3 left, 3 right of central pier, clear of all 3 docks & edges) */}
+        <PalmTree x={165} y={1245} />
+        <PalmTree x={535} y={1290} flip />
+        <PalmTree x={885} y={1305} />
+        <PalmTree x={1515} y={1305} flip />
+        <PalmTree x={1865} y={1290} />
+        <PalmTree x={2235} y={1245} flip />
 
         {/* Interactive Wooden Pier leading out into the sea */}
         <g
@@ -598,37 +618,37 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
         </g>
       </g>
 
-      {/* ==================== SIGNPOSTS AT FARM CROSSROADS ==================== */}
-      <Signpost x={1200} y={485} label="↑ Quảng Trường" dir="up" />
-      <Signpost x={625} y={825} label="← Ao Cá" dir="left" />
-      <Signpost x={1755} y={825} label="Chuồng Thú →" dir="right" />
-      <Signpost x={1185} y={1145} label="↓ Bến Biển" dir="down" />
+      {/* ==================== SIGNPOSTS AT GRASS CORNERS (clear of dirt roads & stepping stones) ==================== */}
+      <Signpost x={665} y={525} label="← Ao Cá" dir="left" />
+      <Signpost x={1608} y={745} label="Chuồng Thú →" dir="right" />
+      <Signpost x={1118} y={1088} label="↓ Bến Biển" dir="down" />
 
-      {/* ==================== PERIMETER PINE TREES (GOM CỤM 2–3 CÂY) ==================== */}
+      {/* ==================== OUTER WING PINE GROVES (2–3 trees clustered on both wings only) ==================== */}
       <g pointerEvents="none">
         {[
-          [160, 190, 1.15],
-          [265, 145, 1.0],
-          [375, 220, 1.08],
-          [190, 390, 1.05],
-          [330, 415, 0.96],
-          [2020, 155, 1.1],
-          [2145, 200, 1.05],
-          [2260, 290, 1.12],
-          [2180, 410, 0.98],
-          [185, 1080, 1.05],
-          [2220, 1085, 1.08],
+          // NW Upper Wing Grove (3 trees)
+          [145, 165, 1.08],
+          [245, 130, 0.96],
+          [335, 178, 1.02],
+          // NW Lower Terrace Duo (2 trees framing log bench)
+          [165, 445, 1.04],
+          [260, 472, 0.94],
+          // NE Upper Wing Grove (3 trees)
+          [2065, 165, 1.06],
+          [2165, 128, 0.98],
+          [2255, 182, 1.04],
+          // NE Lower Terrace Duo (2 trees)
+          [2180, 448, 1.02],
+          [2268, 478, 0.94],
         ].map(([tx, ty, sc], i) => (
           <PineTree key={i} x={tx} y={ty} scale={sc} isWinter={isWinter} isNight={isNight} />
         ))}
         {isSpring &&
           [
-            [1150, 460],
-            [1230, 415],
-            [1680, 815],
-            [1820, 795],
-            [1120, 1150],
-            [1260, 1175],
+            [215, 195],
+            [305, 495],
+            [2125, 195],
+            [2220, 490],
           ].map(([fx, fy], i) => (
             <circle key={i} cx={fx} cy={fy} r="5" fill="#fda4af" opacity="0.85" />
           ))}

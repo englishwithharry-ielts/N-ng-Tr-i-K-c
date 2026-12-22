@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { WORLD_H, WORLD_W, WORLD_ZONES, WorldZoneConfig } from '../data/openWorldConfig';
 import { soundService } from '../services/sound';
-import { Map as MapIcon, X, Plus, Minus, RotateCcw } from 'lucide-react';
+import { Plus, Minus, RotateCcw } from 'lucide-react';
 
 interface OpenWorldHudProps {
   playerPos: { x: number; y: number };
@@ -37,6 +37,7 @@ export const OpenWorldHud: React.FC<OpenWorldHudProps> = ({
   onZoomOut,
   onResetZoom,
 }) => {
+  const [isMinimapCollapsed, setIsMinimapCollapsed] = useState(false);
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
 
   // Virtual Joystick state
@@ -85,11 +86,17 @@ export const OpenWorldHud: React.FC<OpenWorldHudProps> = ({
         </span>
         <button
           type="button"
-          onClick={() => setMobileMapOpen(false)}
-          className="sm:hidden w-4 h-4 rounded-full bg-amber-200 text-amber-900 flex items-center justify-center"
-          aria-label="Đóng bản đồ nhỏ"
+          onClick={e => {
+            e.stopPropagation();
+            soundService.playClick();
+            setIsMinimapCollapsed(true);
+            setMobileMapOpen(false);
+          }}
+          className="w-4.5 h-4.5 rounded-full bg-amber-200 hover:bg-amber-300 text-amber-900 flex items-center justify-center transition cursor-pointer"
+          aria-label="Thu gọn bản đồ"
+          title="Thu gọn bản đồ"
         >
-          <X size={10} strokeWidth={3} />
+          <Minus size={10} strokeWidth={3} />
         </button>
       </div>
 
@@ -102,31 +109,31 @@ export const OpenWorldHud: React.FC<OpenWorldHudProps> = ({
         <div
           className="absolute rounded-full opacity-90"
           style={{
-            left: sx(670),
-            top: sy(50),
-            width: sx(1080),
-            height: sy(430),
+            left: sx(650),
+            top: sy(40),
+            width: sx(1100),
+            height: sy(410),
             background: '#2f8a4e',
           }}
         />
-        {/* Connecting paths */}
+        {/* Connecting cross (+) paths */}
         <div
           className="absolute rounded-full"
           style={{
-            left: sx(1160),
-            top: sy(320),
-            width: sx(80),
-            height: sy(960),
+            left: sx(1170),
+            top: sy(285),
+            width: sx(60),
+            height: sy(1000),
             background: '#e5cb94',
           }}
         />
         <div
           className="absolute rounded-full"
           style={{
-            left: sx(1220),
-            top: sy(800),
-            width: sx(760),
-            height: sy(80),
+            left: sx(700),
+            top: sy(892),
+            width: sx(1220),
+            height: sy(56),
             background: '#e5cb94',
           }}
         />
@@ -134,21 +141,33 @@ export const OpenWorldHud: React.FC<OpenWorldHudProps> = ({
         <div
           className="absolute rounded-lg border border-emerald-900/40"
           style={{
-            left: sx(640),
-            top: sy(575),
-            width: sx(1120),
-            height: sy(450),
+            left: sx(420),
+            top: sy(520),
+            width: sx(1320),
+            height: sy(560),
             background: '#73d455',
+            opacity: 0.45,
+          }}
+        />
+        {/* Pond SW indicator */}
+        <div
+          className="absolute rounded-full border border-teal-800/50"
+          style={{
+            left: sx(440),
+            top: sy(880),
+            width: sx(270),
+            height: sy(140),
+            background: '#14b8a6',
           }}
         />
         {/* Plaza East block */}
         <div
           className="absolute rounded-xl border border-amber-800/40"
           style={{
-            left: sx(1845),
-            top: sy(565),
-            width: sx(490),
-            height: sy(495),
+            left: sx(1835),
+            top: sy(550),
+            width: sx(510),
+            height: sy(555),
             background: '#e6d8bd',
           }}
         />
@@ -156,19 +175,19 @@ export const OpenWorldHud: React.FC<OpenWorldHudProps> = ({
         <div
           className="absolute rounded-t-xl"
           style={{
-            left: sx(540),
+            left: sx(520),
             top: sy(1205),
-            width: sx(1320),
-            height: sy(150),
+            width: sx(1360),
+            height: sy(140),
             background: '#f2d99d',
           }}
         />
         <div
           className="absolute"
           style={{
-            left: sx(540),
+            left: sx(520),
             top: sy(1335),
-            width: sx(1320),
+            width: sx(1360),
             height: sy(265),
             background: '#0ea5e9',
           }}
@@ -254,9 +273,28 @@ export const OpenWorldHud: React.FC<OpenWorldHudProps> = ({
 
   return (
     <>
-      {/* Top-Right Minimap (always open on sm+ and landscape phones, toggle pill on narrow portrait mobile) */}
+      {/* Top-Right Minimap (collapsible to a compact "🗺️ Bản đồ" pill on all screen sizes) */}
       <div className="hud-minimap-wrap absolute top-12 right-2 sm:top-13 sm:right-3 z-30 pointer-events-auto">
-        <div className="hud-minimap-desktop hidden sm:block">{renderMinimapBody()}</div>
+        <div className="hud-minimap-desktop hidden sm:block">
+          {isMinimapCollapsed ? (
+            <button
+              type="button"
+              onClick={e => {
+                e.stopPropagation();
+                soundService.playClick();
+                setIsMinimapCollapsed(false);
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#fffaf0]/95 hover:bg-amber-100 backdrop-blur-md border-2 border-amber-800 shadow-[0_3px_0_rgba(69,26,3,0.45)] text-[10.5px] font-black text-amber-950 active:translate-y-0.5 transition cursor-pointer whitespace-nowrap"
+              aria-label="Mở rộng bản đồ"
+              title="Mở rộng bản đồ"
+            >
+              <span>🗺️</span>
+              <span>Bản đồ</span>
+            </button>
+          ) : (
+            renderMinimapBody()
+          )}
+        </div>
         <div className="hud-minimap-mobile-toggle sm:hidden">
           {mobileMapOpen ? (
             renderMinimapBody()
@@ -267,11 +305,14 @@ export const OpenWorldHud: React.FC<OpenWorldHudProps> = ({
                 e.stopPropagation();
                 soundService.playClick();
                 setMobileMapOpen(true);
+                setIsMinimapCollapsed(false);
               }}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fffaf0]/95 backdrop-blur-md border-2 border-amber-800 shadow-[0_2px_0_rgba(69,26,3,0.4)] text-[10px] font-black text-amber-950 active:translate-y-0.5"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fffaf0]/95 hover:bg-amber-100 backdrop-blur-md border-2 border-amber-800 shadow-[0_2px_0_rgba(69,26,3,0.4)] text-[10px] font-black text-amber-950 active:translate-y-0.5 cursor-pointer whitespace-nowrap"
+              aria-label="Mở rộng bản đồ"
+              title="Mở rộng bản đồ"
             >
-              <MapIcon size={12} strokeWidth={2.6} />
-              <span>{currentZone.shortName}</span>
+              <span>🗺️</span>
+              <span>Bản đồ</span>
             </button>
           )}
         </div>

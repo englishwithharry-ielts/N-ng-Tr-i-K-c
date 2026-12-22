@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose, ActiveMiniEvent, FarmDecorationsState, FenceStyle, HouseRoofStyle, WeatherState, SurpriseVisitorState } from '../types/game';
-import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, CARE_ALL_COOLDOWN_SEC, getPondThemeConfig, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN } from '../data/gameConfig';
+import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, normalizeSoilTier, getSoilTierLevel, getNextSoilTier, getSoilTierByLevel, CARE_ALL_COOLDOWN_SEC, getPondThemeConfig, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN } from '../data/gameConfig';
+import { getCropSprite, getSoilSprite } from '../utils/sprites';
 import { DEFAULT_AVATAR_CONFIG } from '../data/avatarConfig';
 import { DEFAULT_FARM_DECORATIONS, HOUSE_ROOF_OPTIONS, FENCE_STYLE_OPTIONS, PET_RUG_OPTIONS, getRoofPalette, getFencePalette } from '../data/decorationsConfig';
 import { soundService } from '../services/sound';
@@ -13,7 +14,7 @@ import { GuardDogHouse } from './GuardDogHouse';
 import { ProcessingMill } from './ProcessingMill';
 import { OrderBoardProp } from './OrderBoardProp';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
-import { OpenWorldScenery } from './OpenWorldScenery';
+import { OpenWorldScenery, MapSprite, getMapSprite } from './OpenWorldScenery';
 import { OpenWorldHud } from './OpenWorldHud';
 import {
   WORLD_W,
@@ -28,24 +29,7 @@ import {
 } from '../data/openWorldConfig';
 import { Sparkles, Clock, Lock, Home, Wheat, Droplets, ArrowUpCircle, Gem, Coins, Sun, Sunset, Moon, SunMoon, Palette, Gift, BookOpen, Sprout, ClipboardList, CalendarHeart } from 'lucide-react';
 import { CareResult, StealResult } from '../services/gameStore';
-const MAP_SPRITES = import.meta.glob('../assets/map/*.png', {
-  eager: true,
-  import: 'default',
-}) as Record<string, string>;
 
-const MAP_SPRITE_FILES = {
-  barn: 'nha-kho.png',
-  treeRound: 'cay-tron.png',
-  well: 'gieng-nuoc.png',
-  scarecrow: 'bu-nhin.png',
-  wheelbarrow: 'xe-rom.png',
-  bench: 'ghe-go.png',
-  lantern: 'den-long.png',
-} as const;
-
-function resolveMapSprite(key: keyof typeof MAP_SPRITE_FILES): string | undefined {
-  return MAP_SPRITES[`../assets/map/${MAP_SPRITE_FILES[key]}`];
-}
 type TimeMode = 'auto' | 'day' | 'sunset' | 'night';
 type ResolvedTime = 'day' | 'sunset' | 'night';
 type SeasonTheme = 'default' | 'winter' | 'spring';
@@ -68,12 +52,12 @@ const WEATHER_RAIN_DROPS = Array.from({ length: 14 }, (_, i) => ({
 }));
 
 const POND_FIREFLIES = [
-  { x: 102, y: 368, dur: '3.2s', delay: '0s' },
-  { x: 138, y: 352, dur: '3.8s', delay: '0.8s' },
-  { x: 184, y: 364, dur: '2.9s', delay: '1.4s' },
-  { x: 206, y: 396, dur: '3.5s', delay: '0.5s' },
-  { x: 124, y: 416, dur: '4.1s', delay: '1.9s' },
-  { x: 168, y: 422, dur: '3.1s', delay: '1.1s' },
+  { x: -232, y: 382, dur: '3.2s', delay: '0s' },
+  { x: -170, y: 360, dur: '3.8s', delay: '0.8s' },
+  { x: -82, y: 374, dur: '2.9s', delay: '1.4s' },
+  { x: -26, y: 416, dur: '3.5s', delay: '0.5s' },
+  { x: -188, y: 468, dur: '4.1s', delay: '1.9s' },
+  { x: -84, y: 472, dur: '3.1s', delay: '1.1s' },
 ];
 
 const STARS: Array<{ left: string; top: string; size: number; delay: string; dur: string }> = [
@@ -117,6 +101,7 @@ interface CozyFarmViewProps {
   plots: SoilPlot[];
   animals: FarmAnimal[];
   fishPond: PondFish[];
+  pondCapacity?: number;
   guardDog: GuardDogState;
   processingJob: ActiveProcessingJob | null;
   factoryLevel?: number;
@@ -189,7 +174,7 @@ interface CozyFarmViewProps {
   onUpgradeSoil: (plotId: number, payWith: 'coins' | 'gems') => { ok: boolean; newTier?: SoilTier; reason?: string };
   onHarvestAll: () => { plotsCount: number; totalYield: number; totalXp: number; totalCoins: number };
   onCareAll: () => { plotsCount: number; totalXp: number; plotIds: number[] };
-  onPlantAll?: (cropId: string) => { plantedCount: number; cropName: string };
+  onPlantAll?: (cropId: string) => { plantedCount: number; cropName: string; reason?: string };
   onOpenAnimals: () => void;
   onOpenPond: () => void;
   onOpenDog: () => void;
@@ -252,16 +237,16 @@ export const PLOT_IMG_URLS: Partial<Record<'dry' | 'wet' | 'locked', string>> = 
   // locked: 'https://example.com/soil-locked.png',
 };
 
-// Isometric 2:1 projection constants for the 4x5 (20 plots) grid
+// Isometric 2:1 projection constants for the 4x5 (20 plots) grid (~17% tighter footprint)
 const COLS = 5;
 const ROWS = 4;
-const TW = 52; // diamond half-width
-const TH = 26; // diamond half-height (2:1 ratio)
-const STEP_X = 56; // crisp grass seams between raised soil beds
-const STEP_Y = 28;
-const EXTRUDE = 15; // 3D soil side thickness
-const ORIGIN_X = 368; // positions 20 plots left-of-center beside Livestock Pen
-const ORIGIN_Y = 166; // fits sky/barn/trees above and stepping stones below
+const TW = 43; // diamond half-width (was 52)
+const TH = 21.5; // diamond half-height (2:1 ratio)
+const STEP_X = 46; // crisp grass seams between raised soil beds
+const STEP_Y = 23;
+const EXTRUDE = 12; // 3D soil side thickness
+const ORIGIN_X = 430; // centered cleanly inside the Central Farm Island of world-map.png
+const ORIGIN_Y = 185; // generous clearance below Main House & away from curved roads
 
 function iso(c: number, r: number): { x: number; y: number } {
   return {
@@ -318,12 +303,14 @@ const SeedThumb: React.FC<{ imgUrl?: string; icon: string; alt: string }> = ({ i
 
   if (imgUrl && !imgFailed) {
     return (
-      <img
-        src={imgUrl}
-        alt={alt}
-        className="w-10 h-10 object-contain mb-1"
-        onError={() => setImgFailed(true)}
-      />
+      <span className="w-11 h-11 mb-1 flex items-center justify-center overflow-hidden rounded-xl">
+        <img
+          src={imgUrl}
+          alt={alt}
+          className="w-full h-full object-contain scale-105"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
     );
   }
 
@@ -339,10 +326,11 @@ const CropArtwork: React.FC<{ cropId: string; stage: number; imgUrl?: string; is
   const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
   const g = (name: string) => `cr_${uid}_${name}`;
   const [imgFailed, setImgFailed] = React.useState(false);
+  const resolvedImg = imgUrl || getCropSprite(cropId);
 
   React.useEffect(() => {
     setImgFailed(false);
-  }, [imgUrl]);
+  }, [resolvedImg]);
 
   const renderReadyShimmer = () =>
     isReady ? (
@@ -352,19 +340,26 @@ const CropArtwork: React.FC<{ cropId: string; stage: number; imgUrl?: string; is
       </g>
     ) : null;
 
-  if (imgUrl && !imgFailed && stage === 3) {
+  if (resolvedImg && !imgFailed && stage === 3) {
     return (
       <g>
-        <ellipse cx="0" cy="1" rx="18" ry="6.5" fill="rgba(36,22,10,0.22)" />
-        <image
-          href={imgUrl}
-          x={-28}
-          y={-52}
-          width={56}
-          height={56}
+        <ellipse cx="0" cy="2" rx="20" ry="7" fill="rgba(36,22,10,0.24)" />
+        <svg
+          x={-35}
+          y={-54}
+          width={70}
+          height={59}
+          viewBox="12 12 872 732"
           preserveAspectRatio="xMidYMax meet"
-          onError={() => setImgFailed(true)}
-        />
+          style={{ overflow: 'visible' }}
+        >
+          <image
+            href={resolvedImg}
+            width={896}
+            height={756}
+            onError={() => setImgFailed(true)}
+          />
+        </svg>
         {renderReadyShimmer()}
       </g>
     );
@@ -1141,65 +1136,75 @@ const ShadeTree: React.FC<{ x: number; y: number; scale?: number; tint?: 'bright
   isWinter = false,
   isSpring = false,
 }) => {
-  const sprite = resolveMapSprite('treeRound');
-  if (sprite) {
-    return (
-      <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
-        <ellipse cx="4" cy="4" rx="38" ry="15" fill="rgba(0,0,0,0.22)" />
-        <image
-          href={sprite}
-          x={-58}
-          y={-114}
-          width={116}
-          height={120}
-          preserveAspectRatio="xMidYMid meet"
-          style={{ filter: isWinter ? 'brightness(1.06)' : undefined }}
-        />
-      </g>
-    );
-  }
-
+  const sprite = getMapSprite('roundTree');
   const baseGreen = tint === 'warm' ? '#42ad36' : '#35a646';
   const midGreen = tint === 'warm' ? '#63d141' : '#53c94a';
   const lightGreen = tint === 'warm' ? '#a6f05b' : '#8ce85c';
+  const spriteFilter = isWinter
+    ? 'brightness(1.06) saturate(0.75) hue-rotate(8deg)'
+    : tint === 'warm'
+    ? 'saturate(1.06) hue-rotate(-5deg)'
+    : undefined;
 
   return (
     <g transform={`translate(${x}, ${y}) scale(${scale})`}>
-      <ellipse cx="4" cy="4" rx="38" ry="15" fill="rgba(0,0,0,0.25)" />
-      <path
-        d="M-9 2 C-8 -18 -11 -32 -14 -40 L14 -40 C10 -30 8 -16 10 2 C4 6 -4 6 -9 2 Z"
-        fill="#8c5427"
-        stroke="#46240c"
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <path d="M-3 -34 C-2 -20 -3 -8 -4 1" stroke="#b37542" strokeWidth="3" strokeLinecap="round" opacity="0.65" />
-      <circle cx="-22" cy="-54" r="24" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
-      <circle cx="22" cy="-52" r="23" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
-      <circle cx="0" cy="-76" r="29" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
-      <circle cx="-20" cy="-56" r="21" fill={baseGreen} />
-      <circle cx="20" cy="-54" r="20" fill={baseGreen} />
-      <circle cx="0" cy="-74" r="26" fill={midGreen} />
-      <circle cx="-13" cy="-63" r="16" fill={midGreen} />
-      <circle cx="14" cy="-62" r="14" fill={midGreen} />
-      <ellipse cx="-10" cy="-84" rx="13" ry="8" fill={lightGreen} opacity="0.85" transform="rotate(-18 -10 -84)" />
-      <ellipse cx="-24" cy="-63" rx="7" ry="4.5" fill={lightGreen} opacity="0.7" transform="rotate(-22 -24 -63)" />
-      {isWinter && (
-        <g pointerEvents="none" fill="#f8fafc" opacity="0.9">
-          <ellipse cx="-2" cy="-93" rx="18" ry="7" />
-          <ellipse cx="-23" cy="-69" rx="12" ry="5" transform="rotate(-14 -23 -69)" />
-          <ellipse cx="22" cy="-67" rx="11" ry="4.8" transform="rotate(14 22 -67)" />
-        </g>
-      )}
-      {isSpring && (
-        <g pointerEvents="none">
-          <circle cx="-16" cy="-76" r="3.4" fill="#fda4af" />
-          <circle cx="8" cy="-86" r="3.2" fill="#fde047" />
-          <circle cx="18" cy="-64" r="3.5" fill="#fda4af" />
-          <circle cx="-26" cy="-58" r="2.8" fill="#fde047" />
-          <circle cx="-2" cy="-62" r="3" fill="#fda4af" />
-          <circle cx="6" cy="-50" r="2.6" fill="#fde047" />
-        </g>
+      {/* Soft oval ground shadow directly beneath trunk */}
+      <ellipse cx="0" cy="4" rx={sprite ? 34 : 38} ry={sprite ? 12 : 15} fill="rgba(0,0,0,0.24)" />
+      {sprite ? (
+        <>
+          <MapSprite spriteKey="roundTree" width={132} filter={spriteFilter} />
+          {isSpring && (
+            <g pointerEvents="none">
+              <circle cx="-18" cy="-64" r="3" fill="#fda4af" opacity="0.88" />
+              <circle cx="10" cy="-78" r="2.8" fill="#fde047" opacity="0.88" />
+              <circle cx="20" cy="-58" r="3" fill="#fda4af" opacity="0.88" />
+            </g>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Trunk */}
+          <path
+            d="M-9 2 C-8 -18 -11 -32 -14 -40 L14 -40 C10 -30 8 -16 10 2 C4 6 -4 6 -9 2 Z"
+            fill="#8c5427"
+            stroke="#46240c"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+          <path d="M-3 -34 C-2 -20 -3 -8 -4 1" stroke="#b37542" strokeWidth="3" strokeLinecap="round" opacity="0.65" />
+          {/* Fluffy layered canopy */}
+          <circle cx="-22" cy="-54" r="24" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
+          <circle cx="22" cy="-52" r="23" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
+          <circle cx="0" cy="-76" r="29" fill={baseGreen} stroke="#1d4d18" strokeWidth="3" />
+          {/* Inner foliage fill to remove inner seams cleanly */}
+          <circle cx="-20" cy="-56" r="21" fill={baseGreen} />
+          <circle cx="20" cy="-54" r="20" fill={baseGreen} />
+          <circle cx="0" cy="-74" r="26" fill={midGreen} />
+          <circle cx="-13" cy="-63" r="16" fill={midGreen} />
+          <circle cx="14" cy="-62" r="14" fill={midGreen} />
+          {/* Sunlit highlight blobs */}
+          <ellipse cx="-10" cy="-84" rx="13" ry="8" fill={lightGreen} opacity="0.85" transform="rotate(-18 -10 -84)" />
+          <ellipse cx="-24" cy="-63" rx="7" ry="4.5" fill={lightGreen} opacity="0.7" transform="rotate(-22 -24 -63)" />
+          {/* Snow dusting on Winter theme */}
+          {isWinter && (
+            <g pointerEvents="none" fill="#f8fafc" opacity="0.9">
+              <ellipse cx="-2" cy="-93" rx="18" ry="7" />
+              <ellipse cx="-23" cy="-69" rx="12" ry="5" transform="rotate(-14 -23 -69)" />
+              <ellipse cx="22" cy="-67" rx="11" ry="4.8" transform="rotate(14 22 -67)" />
+            </g>
+          )}
+          {/* Tiny peach & apricot blossom buds in Spring/Tet theme */}
+          {isSpring && (
+            <g pointerEvents="none">
+              <circle cx="-16" cy="-76" r="3.4" fill="#fda4af" />
+              <circle cx="8" cy="-86" r="3.2" fill="#fde047" />
+              <circle cx="18" cy="-64" r="3.5" fill="#fda4af" />
+              <circle cx="-26" cy="-58" r="2.8" fill="#fde047" />
+              <circle cx="-2" cy="-62" r="3" fill="#fda4af" />
+              <circle cx="6" cy="-50" r="2.6" fill="#fde047" />
+            </g>
+          )}
+        </>
       )}
     </g>
   );
@@ -1214,39 +1219,14 @@ const CartoonBarn: React.FC<{
   roofStyle?: HouseRoofStyle;
   onClick?: () => void;
 }> = ({ x, y, isNight = false, isWinter = false, roofStyle = 'classic_red', onClick }) => {
-  const sprite = resolveMapSprite('barn');
-  if (sprite) {
-    return (
-      <g
-        transform={`translate(${x}, ${y})`}
-        onClick={onClick}
-        className={onClick ? 'cursor-pointer hover:brightness-105 transition' : undefined}
-        role={onClick ? 'button' : undefined}
-        aria-label={onClick ? 'Vào Nhà của tôi' : undefined}
-      >
-        <ellipse cx="4" cy="14" rx="78" ry="28" fill="rgba(0,0,0,0.22)" />
-        <image
-          href={sprite}
-          x={-84}
-          y={-106}
-          width={168}
-          height={132}
-          preserveAspectRatio="xMidYMid meet"
-          style={{ filter: isNight ? 'brightness(0.76)' : undefined }}
-        />
-        {onClick && (
-          <g transform="translate(-8, -104)" pointerEvents="none">
-            <rect x="-46" y="-11" width="92" height="22" rx="11" fill="#fffaf0" stroke="#6c4732" strokeWidth="2" />
-            <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#5c3f2e">
-              🏠 Nhà của tôi
-            </text>
-          </g>
-        )}
-      </g>
-    );
-  }
-
   const roof = getRoofPalette(roofStyle);
+  const sprite = getMapSprite('warehouse');
+  const spriteFilter = isNight
+    ? 'brightness(0.84) saturate(0.95)'
+    : isWinter
+    ? 'brightness(1.05) saturate(0.9)'
+    : undefined;
+
   return (
     <g
       transform={`translate(${x}, ${y})`}
@@ -1255,46 +1235,86 @@ const CartoonBarn: React.FC<{
       role={onClick ? 'button' : undefined}
       aria-label={onClick ? 'Vào Nhà của tôi' : undefined}
     >
-      <ellipse cx="4" cy="14" rx="78" ry="28" fill="rgba(0,0,0,0.25)" />
-      <polygon points="10,20 64,-4 64,-54 10,-32" fill="#b42318" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
-      <polygon points="-58,-4 10,20 10,-32 -58,-56" fill="#dc3528" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
-      <polygon points="-58,-56 10,-32 -24,-88" fill="#dc3528" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
-      <polygon points="-24,-93 48,-66 72,-46 10,-26 -24,-88" fill={roof.shadow} stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
-      <polygon points="-22,-90 48,-64 68,-47 10,-29" fill={roof.top} stroke={roof.stroke} strokeWidth="2.5" strokeLinejoin="round" />
-      <path d="M-12,-76 L46,-54 M-2,-60 L56,-39 M4,-46 L62,-28" stroke={roof.highlight} strokeWidth="1.5" opacity="0.55" />
-      {isWinter && (
-        <g pointerEvents="none">
-          <polygon points="-22,-91 48,-65 70,-47 58,-47 36,-58 -14,-78" fill="#f8fafc" opacity="0.94" />
-          <path d="M-63,-52 L-24,-92 L13,-29" fill="none" stroke="#f8fafc" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.92" />
+      {/* Soft oval shadow beneath barn foundation */}
+      <ellipse cx={sprite ? 0 : 4} cy={sprite ? 14 : 16} rx={sprite ? 86 : 90} ry={sprite ? 24 : 28} fill="rgba(0,0,0,0.2)" />
+      {sprite ? (
+        <>
+          <g transform="translate(0, 14)">
+            <MapSprite spriteKey="warehouse" width={236} filter={spriteFilter} />
+          </g>
+          {/* Warm glowing light accent over the barn window & doorway at night */}
+          {isNight && (
+            <g pointerEvents="none">
+              <ellipse cx="-30" cy="-72" rx="22" ry="16" fill="rgba(253,224,71,0.28)" />
+              <ellipse cx="-26" cy="-16" rx="42" ry="24" fill="rgba(253,224,71,0.22)" />
+            </g>
+          )}
+        </>
+      ) : (
+        <g transform="scale(1.22)">
+          {/* Right wall (darker shaded warm wood/red) */}
+          <polygon points="10,20 64,-4 64,-54 10,-32" fill="#b42318" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
+          {/* Left front wall (brighter warm red) */}
+          <polygon points="-58,-4 10,20 10,-32 -58,-56" fill="#dc3528" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
+          {/* Gable triangle */}
+          <polygon points="-58,-56 10,-32 -24,-88" fill="#dc3528" stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
+          {/* Customizable roof overhang (right slope) */}
+          <polygon points="-24,-93 48,-66 72,-46 10,-26 -24,-88" fill={roof.shadow} stroke={roof.stroke} strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="-22,-90 48,-64 68,-47 10,-29" fill={roof.top} stroke={roof.stroke} strokeWidth="2.5" strokeLinejoin="round" />
+          {/* Shingle highlight lines */}
+          <path d="M-12,-76 L46,-54 M-2,-60 L56,-39 M4,-46 L62,-28" stroke={roof.highlight} strokeWidth="1.5" opacity="0.55" />
+          {/* Crisp snow cap on roof in Winter theme */}
+          {isWinter && (
+            <g pointerEvents="none">
+              <polygon points="-22,-91 48,-65 70,-47 58,-47 36,-58 -14,-78" fill="#f8fafc" opacity="0.94" />
+              <path d="M-63,-52 L-24,-92 L13,-29" fill="none" stroke="#f8fafc" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.92" />
+            </g>
+          )}
+          {/* Left front roof fascia trim */}
+          <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke="#fef3c7" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke={roof.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Hayloft window (lights up warmly at night) */}
+          {isNight && (
+            <ellipse cx="-25" cy="-64" rx="18" ry="15" fill="rgba(253,224,71,0.32)" pointerEvents="none" />
+          )}
+          <rect x="-34" y="-66" width="18" height="16" rx="2" fill={isNight ? '#fde047' : '#431407'} stroke="#fef3c7" strokeWidth="3" transform="skewY(18)" />
+          {/* White cross-braced barn doors */}
+          <polygon points="-40,-1 -10,10 -10,-24 -40,-35" fill="#7f1d1d" stroke="#fef3c7" strokeWidth="3.5" strokeLinejoin="round" />
+          <line x1="-40" y1="-35" x2="-10" y2="10" stroke="#fef3c7" strokeWidth="3" />
+          <line x1="-10" y1="-24" x2="-40" y2="-1" stroke="#fef3c7" strokeWidth="3" />
+          {/* Porch lantern glowing warmly around the main house at night */}
+          <g transform="translate(-48, -22)" pointerEvents="none">
+            {isNight && (
+              <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />
+            )}
+            <line x1="0" y1="-4" x2="0" y2="2" stroke="#451a03" strokeWidth="2" />
+            <rect x="-4" y="2" width="8" height="9" rx="2.5" fill={isNight ? '#fef08a' : '#fed7aa'} stroke="#78350f" strokeWidth="1.5" />
+          </g>
+          <g transform="translate(-2, -4)" pointerEvents="none">
+            {isNight && (
+              <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />
+            )}
+            <line x1="0" y1="-4" x2="0" y2="2" stroke="#451a03" strokeWidth="2" />
+            <rect x="-4" y="2" width="8" height="9" rx="2.5" fill={isNight ? '#fef08a' : '#fed7aa'} stroke="#78350f" strokeWidth="1.5" />
+          </g>
+          {/* Side windows (bright warm glow at night) */}
+          {isNight && (
+            <ellipse cx="36" cy="-17" rx="22" ry="16" fill="rgba(253,224,71,0.32)" pointerEvents="none" />
+          )}
+          <polygon points="24,-20 48,-30 48,-14 24,-4" fill={isNight ? '#fde047' : '#fef08a'} stroke="#fef3c7" strokeWidth="2.5" strokeLinejoin="round" />
         </g>
       )}
-      <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke="#fef3c7" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M-64,-52 L-24,-92 L14,-28" fill="none" stroke={roof.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      {isNight && (
-        <ellipse cx="-25" cy="-64" rx="18" ry="15" fill="rgba(253,224,71,0.32)" pointerEvents="none" />
-      )}
-      <rect x="-34" y="-66" width="18" height="16" rx="2" fill={isNight ? '#fde047' : '#431407'} stroke="#fef3c7" strokeWidth="3" transform="skewY(18)" />
-      <polygon points="-40,-1 -10,10 -10,-24 -40,-35" fill="#7f1d1d" stroke="#fef3c7" strokeWidth="3.5" strokeLinejoin="round" />
-      <line x1="-40" y1="-35" x2="-10" y2="10" stroke="#fef3c7" strokeWidth="3" />
-      <line x1="-10" y1="-24" x2="-40" y2="-1" stroke="#fef3c7" strokeWidth="3" />
-      <g transform="translate(-48, -22)" pointerEvents="none">
-        {isNight && <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />}
-        <line x1="0" y1="-4" x2="0" y2="2" stroke="#451a03" strokeWidth="2" />
-        <rect x="-4" y="2" width="8" height="9" rx="2.5" fill={isNight ? '#fef08a' : '#fed7aa'} stroke="#78350f" strokeWidth="1.5" />
-      </g>
-      <g transform="translate(-2, -4)" pointerEvents="none">
-        {isNight && <circle cx="0" cy="4" r="24" fill="rgba(253,224,71,0.28)" />}
-        <line x1="0" y1="-4" x2="0" y2="2" stroke="#451a03" strokeWidth="2" />
-        <rect x="-4" y="2" width="8" height="9" rx="2.5" fill={isNight ? '#fef08a' : '#fed7aa'} stroke="#78350f" strokeWidth="1.5" />
-      </g>
-      {isNight && (
-        <ellipse cx="36" cy="-17" rx="22" ry="16" fill="rgba(253,224,71,0.32)" pointerEvents="none" />
-      )}
-      <polygon points="24,-20 48,-30 48,-14 24,-4" fill={isNight ? '#fde047' : '#fef08a'} stroke="#fef3c7" strokeWidth="2.5" strokeLinejoin="round" />
       {onClick && (
-        <g transform="translate(-8, -104)" pointerEvents="none">
-          <rect x="-46" y="-11" width="92" height="22" rx="11" fill="#fffaf0" stroke="#6c4732" strokeWidth="2" />
-          <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#5c3f2e">
+        <g transform={`translate(-6, ${sprite ? -156 : -132})`} pointerEvents="none">
+          <rect x="-48" y="-12" width="96" height="23" rx="11.5" fill="#fffaf0" stroke="#6c4732" strokeWidth="2.1" />
+          <text
+            x="0"
+            y="3.5"
+            textAnchor="middle"
+            fontSize="11"
+            fontWeight="900"
+            fill="#5c3f2e"
+          >
             🏠 Nhà của tôi
           </text>
         </g>
@@ -1303,34 +1323,40 @@ const CartoonBarn: React.FC<{
   );
 };
 
-// Grounded Cartoon Stone Wishing Well
+// Grounded Cartoon Stone Wishing Well (uses PNG sprite if available, SVG fallback intact)
 const WishingWell: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
-  const sprite = resolveMapSprite('well');
-  if (sprite) {
-    return (
-      <g transform={`translate(${x}, ${y})`}>
-        <ellipse cx="2" cy="8" rx="30" ry="12" fill="rgba(0,0,0,0.22)" />
-        <image href={sprite} x={-42} y={-68} width={84} height={82} preserveAspectRatio="xMidYMid meet" />
-      </g>
-    );
-  }
-
+  const sprite = getMapSprite('well');
   return (
-    <g transform={`translate(${x}, ${y})`}>
-      <ellipse cx="2" cy="8" rx="30" ry="12" fill="rgba(0,0,0,0.25)" />
-      <path d="M-21 -12 V2 C-21 10 21 10 21 2 V-12 Z" fill="#94a3b8" stroke="#334155" strokeWidth="2.6" />
-      <ellipse cx="0" cy="-12" rx="21" ry="9" fill="#64748b" stroke="#334155" strokeWidth="2.6" />
-      <ellipse cx="0" cy="-11" rx="15" ry="5.5" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.6" />
-      <path d="M-20 -4 C-8 3 8 3 20 -4 M-8 -6 V4 M8 -5 V5" stroke="#475569" strokeWidth="1.8" fill="none" />
-      <rect x="-19" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
-      <rect x="13.5" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
-      <line x1="0" y1="-44" x2="0" y2="-22" stroke="#d97706" strokeWidth="2" />
-      <path d="M-5 -24 H5 L4 -17 H-4 Z" fill="#b45309" stroke="#451a03" strokeWidth="1.8" />
-      <polygon points="-29,-38 0,-56 29,-38 22,-34 0,-46 -22,-34" fill="#c2410c" stroke="#451a03" strokeWidth="2.5" strokeLinejoin="round" />
-      {isWinter ? (
-        <path d="M-27,-39 L0,-56 L27,-39" fill="none" stroke="#f8fafc" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+      <ellipse cx="0" cy="2" rx={sprite ? 26 : 28} ry={sprite ? 9 : 10} fill="rgba(0,0,0,0.2)" />
+      {sprite ? (
+        <MapSprite
+          spriteKey="well"
+          width={86}
+          filter={isWinter ? 'brightness(1.06) saturate(0.86)' : undefined}
+        />
       ) : (
-        <ellipse cx="-8" cy="-46" rx="7" ry="2.2" fill="#fdba74" opacity="0.55" transform="rotate(-26 -8 -46)" />
+        <>
+          {/* Stone cylinder base */}
+          <path d="M-21 -12 V2 C-21 10 21 10 21 2 V-12 Z" fill="#94a3b8" stroke="#334155" strokeWidth="2.6" />
+          <ellipse cx="0" cy="-12" rx="21" ry="9" fill="#64748b" stroke="#334155" strokeWidth="2.6" />
+          <ellipse cx="0" cy="-11" rx="15" ry="5.5" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.6" />
+          {/* Stone joints */}
+          <path d="M-20 -4 C-8 3 8 3 20 -4 M-8 -6 V4 M8 -5 V5" stroke="#475569" strokeWidth="1.8" fill="none" />
+          {/* Wooden support posts */}
+          <rect x="-19" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
+          <rect x="13.5" y="-44" width="5.5" height="34" rx="1.5" fill="#9c602e" stroke="#4a2810" strokeWidth="2.2" />
+          {/* Rope & tiny bucket */}
+          <line x1="0" y1="-44" x2="0" y2="-22" stroke="#d97706" strokeWidth="2" />
+          <path d="M-5 -24 H5 L4 -17 H-4 Z" fill="#b45309" stroke="#451a03" strokeWidth="1.8" />
+          {/* Pitched roof */}
+          <polygon points="-29,-38 0,-56 29,-38 22,-34 0,-46 -22,-34" fill="#c2410c" stroke="#451a03" strokeWidth="2.5" strokeLinejoin="round" />
+          {isWinter ? (
+            <path d="M-27,-39 L0,-56 L27,-39" fill="none" stroke="#f8fafc" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+          ) : (
+            <ellipse cx="-8" cy="-46" rx="7" ry="2.2" fill="#fdba74" opacity="0.55" transform="rotate(-26 -8 -46)" />
+          )}
+        </>
       )}
     </g>
   );
@@ -1340,12 +1366,17 @@ const WishingWell: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x
 const MiniChristmasTree: React.FC<{ x: number; y: number; scale?: number }> = ({ x, y, scale = 0.88 }) => (
   <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
     <ellipse cx="0" cy="4" rx="22" ry="8.5" fill="rgba(0,0,0,0.25)" />
+    {/* Trunk */}
     <rect x="-5" y="-8" width="10" height="12" rx="1.5" fill="#78350f" stroke="#451a03" strokeWidth="2" />
+    {/* Tiered pine branches */}
     <polygon points="-24,-6 0,-34 24,-6" fill="#15803d" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
     <polygon points="-19,-22 0,-50 19,-22" fill="#16a34a" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
     <polygon points="-13,-38 0,-64 13,-38" fill="#22c55e" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
+    {/* Delicate snow tips */}
     <path d="M-22,-7 L-14,-11 M12,-11 L22,-7 M-17,-23 L-10,-26 M10,-26 L17,-23" stroke="#f8fafc" strokeWidth="2.5" strokeLinecap="round" opacity="0.9" />
+    {/* Gold Star Topper */}
     <polygon points="0,-73 2.5,-66.5 9.5,-66.5 4,-62.2 6,-55.8 0,-59.8 -6,-55.8 -4,-62.2 -9.5,-66.5 -2.5,-66.5" fill="#facc15" stroke="#854d0e" strokeWidth="1.4" strokeLinejoin="round" />
+    {/* Blinking Ornaments / Fairy Lights */}
     <circle cx="-9" cy="-14" r="3" fill="#ef4444" className="animate-bulb-blink" />
     <circle cx="8" cy="-13" r="3" fill="#facc15" className="animate-bulb-blink" style={{ animationDelay: '0.4s' }} />
     <circle cx="0" cy="-21" r="2.8" fill="#38bdf8" className="animate-bulb-blink" style={{ animationDelay: '0.8s' }} />
@@ -1358,13 +1389,18 @@ const MiniChristmasTree: React.FC<{ x: number; y: number; scale?: number }> = ({
 // Swaying Red Tet Lantern (Spring/Tet theme)
 const RedLantern: React.FC<{ x: number; y: number; delay?: string }> = ({ x, y, delay = '0s' }) => (
   <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+    {/* Small wooden hook bracket */}
     <line x1="0" y1="0" x2="0" y2="6" stroke="#451a03" strokeWidth="2.2" strokeLinecap="round" />
     <g className="animate-lantern-sway" style={{ animationDelay: delay }}>
+      {/* Soft warm lantern halo */}
       <circle cx="0" cy="18" r="14" fill="rgba(251,146,60,0.28)" />
+      {/* Gold top cap */}
       <rect x="-4.5" y="6" width="9" height="3.2" rx="1" fill="#facc15" stroke="#713f12" strokeWidth="1.2" />
+      {/* Plump red body */}
       <ellipse cx="0" cy="18" rx="9" ry="10.5" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1.8" />
       <ellipse cx="-2.5" cy="16" rx="2.5" ry="6" fill="#f87171" opacity="0.55" />
       <line x1="-8.5" y1="18" x2="8.5" y2="18" stroke="#facc15" strokeWidth="1.1" opacity="0.7" />
+      {/* Gold bottom cap + tassel */}
       <rect x="-4" y="27.5" width="8" height="3" rx="1" fill="#facc15" stroke="#713f12" strokeWidth="1.1" />
       <line x1="0" y1="30.5" x2="0" y2="39" stroke="#f59e0b" strokeWidth="2.2" strokeLinecap="round" />
       <circle cx="0" cy="39.5" r="1.8" fill="#fde047" />
@@ -1397,99 +1433,112 @@ const SoftGrassTuft: React.FC<{ x: number; y: number; scale?: number }> = ({ x, 
   </g>
 );
 
-// Cute Straw Scarecrow standing guard beside the crop yard
+// Cute Straw Scarecrow standing guard beside the crop yard (PNG sprite + SVG fallback)
 const Scarecrow: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
-  const sprite = resolveMapSprite('scarecrow');
-  if (sprite) {
-    return (
-      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-        <ellipse cx="0" cy="3" rx="16" ry="6" fill="rgba(48,32,12,0.2)" />
-        <image href={sprite} x={-34} y={-72} width={68} height={78} preserveAspectRatio="xMidYMid meet" />
-      </g>
-    );
-  }
-
+  const sprite = getMapSprite('scarecrow');
   return (
     <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-      <ellipse cx="0" cy="3" rx="16" ry="6" fill="rgba(48,32,12,0.22)" />
-      <rect x="-2.8" y="-44" width="5.6" height="46" rx="1.8" fill="#a66f38" stroke="#683e1d" strokeWidth="1.3" />
-      <rect x="-22" y="-34" width="44" height="4.8" rx="2" fill="#b87b42" stroke="#683e1d" strokeWidth="1.2" />
-      <path d="M-22 -33 l-6 -3 M-22 -31 l-7 1 M22 -33 l6 -3 M22 -31 l7 1" stroke="#facc15" strokeWidth="2.2" strokeLinecap="round" />
-      <path d="M-11 -34 H11 L13 -16 H-13 Z" fill="#ea580c" stroke="#9a3412" strokeWidth="1.3" strokeLinejoin="round" />
-      <rect x="-9" y="-22" width="18" height="10" rx="2" fill="#3b82f6" stroke="#1e40af" strokeWidth="1.2" />
-      <rect x="-6" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
-      <rect x="2" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
-      <path d="M-7 -35 l-4 4 M7 -35 l4 4 M-3 -35 l-2 5 M3 -35 l2 5" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="0" cy="-42" r="8.8" fill="#f3d5a5" stroke="#a67c52" strokeWidth="1.3" />
-      <circle cx="-3" cy="-43.5" r="1.2" fill="#451a03" />
-      <circle cx="3" cy="-43.5" r="1.2" fill="#451a03" />
-      <path d="M-3 -39.5 Q0 -36.5 3 -39.5" stroke="#7c4a21" strokeWidth="1.3" fill="none" strokeLinecap="round" />
-      <ellipse cx="0" cy="-49" rx="15" ry="4" fill="#d9a13b" stroke="#8c5a18" strokeWidth="1.2" />
-      <path d="M-8 -49 L-2 -63 Q0 -66 3 -63 L8 -49 Z" fill="#f3c65f" stroke="#8c5a18" strokeWidth="1.3" strokeLinejoin="round" />
-      <rect x="-8.5" y="-51" width="17" height="3" rx="1" fill="#dc2626" />
-      {isWinter && (
-        <path d="M-12 -49 Q0 -55 12 -49" fill="none" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.9" />
+      <ellipse cx="0" cy="2" rx="18" ry="6.5" fill="rgba(48,32,12,0.2)" />
+      {sprite ? (
+        <MapSprite
+          spriteKey="scarecrow"
+          width={80}
+          filter={isWinter ? 'brightness(1.06) saturate(0.88)' : undefined}
+        />
+      ) : (
+        <>
+          {/* Wooden cross post */}
+          <rect x="-2.8" y="-44" width="5.6" height="46" rx="1.8" fill="#a66f38" stroke="#683e1d" strokeWidth="1.3" />
+          <rect x="-22" y="-34" width="44" height="4.8" rx="2" fill="#b87b42" stroke="#683e1d" strokeWidth="1.2" />
+          {/* Straw wisps sticking out of sleeves */}
+          <path d="M-22 -33 l-6 -3 M-22 -31 l-7 1 M22 -33 l6 -3 M22 -31 l7 1" stroke="#facc15" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Cozy patched denim overalls & orange shirt */}
+          <path d="M-11 -34 H11 L13 -16 H-13 Z" fill="#ea580c" stroke="#9a3412" strokeWidth="1.3" strokeLinejoin="round" />
+          <rect x="-9" y="-22" width="18" height="10" rx="2" fill="#3b82f6" stroke="#1e40af" strokeWidth="1.2" />
+          <rect x="-6" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
+          <rect x="2" y="-29" width="4" height="8" rx="1" fill="#3b82f6" />
+          {/* Straw patch under head */}
+          <path d="M-7 -35 l-4 4 M7 -35 l4 4 M-3 -35 l-2 5 M3 -35 l2 5" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
+          {/* Smiling burlap head */}
+          <circle cx="0" cy="-42" r="8.8" fill="#f3d5a5" stroke="#a67c52" strokeWidth="1.3" />
+          <circle cx="-3" cy="-43.5" r="1.2" fill="#451a03" />
+          <circle cx="3" cy="-43.5" r="1.2" fill="#451a03" />
+          <path d="M-3 -39.5 Q0 -36.5 3 -39.5" stroke="#7c4a21" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+          {/* Pointed straw hat */}
+          <ellipse cx="0" cy="-49" rx="15" ry="4" fill="#d9a13b" stroke="#8c5a18" strokeWidth="1.2" />
+          <path d="M-8 -49 L-2 -63 Q0 -66 3 -63 L8 -49 Z" fill="#f3c65f" stroke="#8c5a18" strokeWidth="1.3" strokeLinejoin="round" />
+          <rect x="-8.5" y="-51" width="17" height="3" rx="1" fill="#dc2626" />
+          {isWinter && (
+            <path d="M-12 -49 Q0 -55 12 -49" fill="none" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.9" />
+          )}
+        </>
       )}
     </g>
   );
 };
 
-// Wooden Wheelbarrow heaped with golden hay beside the Livestock Pen
+// Wooden Wheelbarrow heaped with golden hay beside the Livestock Pen (~0.9x farmer height)
 const HayWheelbarrow: React.FC<{ x: number; y: number }> = ({ x, y }) => {
-  const sprite = resolveMapSprite('wheelbarrow');
-  if (sprite) {
-    return (
-      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-        <ellipse cx="0" cy="4" rx="22" ry="7" fill="rgba(48,32,12,0.2)" />
-        <image href={sprite} x={-34} y={-40} width={68} height={48} preserveAspectRatio="xMidYMid meet" />
-      </g>
-    );
-  }
-
+  const sprite = getMapSprite('hayCart');
   return (
     <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-      <ellipse cx="0" cy="4" rx="22" ry="7" fill="rgba(48,32,12,0.22)" />
-      <line x1="6" y1="-2" x2="8" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
-      <line x1="-2" y1="-2" x2="-4" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
-      <line x1="-18" y1="-10" x2="22" y2="-13" stroke="#8f5b2d" strokeWidth="3.2" strokeLinecap="round" />
-      <circle cx="-18" cy="-1" r="7.2" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.5" />
-      <circle cx="-18" cy="-1" r="2.6" fill="#d9a067" />
-      <ellipse cx="0" cy="-14" rx="14" ry="8.5" fill="#facc15" stroke="#b58316" strokeWidth="1.2" />
-      <path d="M-8 -16 l5 -3 M1 -17 l6 -2 M-5 -12 l8 -1 M4 -12 l5 -3" stroke="#fef9c3" strokeWidth="1.5" strokeLinecap="round" />
-      <polygon points="-14,-13 13,-13 9,-1 -10,-1" fill="#c88d50" stroke="#683e1d" strokeWidth="1.4" strokeLinejoin="round" />
-      <line x1="-12" y1="-7" x2="11" y2="-7" stroke="#8f5b2d" strokeWidth="1" opacity="0.6" />
-    </g>
-  );
-};
-
-// Cozy Slatted Wooden Garden Bench
-const GardenBench: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
-  const sprite = resolveMapSprite('bench');
-  if (sprite) {
-    return (
-      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-        <ellipse cx="0" cy="4" rx="26" ry="8" fill="rgba(48,32,12,0.18)" />
-        <image href={sprite} x={-38} y={-42} width={76} height={50} preserveAspectRatio="xMidYMid meet" />
-      </g>
-    );
-  }
-
-  return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-      <ellipse cx="0" cy="4" rx="26" ry="8" fill="rgba(48,32,12,0.2)" />
-      <rect x="-18" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
-      <rect x="13.5" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
-      <rect x="-22" y="-22" width="44" height="5.5" rx="2" fill="#d49558" stroke="#70431d" strokeWidth="1.2" />
-      <rect x="-22" y="-15" width="44" height="5" rx="2" fill="#c48347" stroke="#70431d" strokeWidth="1.1" />
-      <polygon points="-24,-6 24,-6 20,-1 -20,-1" fill="#e0a66c" stroke="#70431d" strokeWidth="1.3" strokeLinejoin="round" />
-      {isWinter && (
-        <path d="M-21 -22 H21" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.92" />
+      <ellipse cx="0" cy="4" rx={sprite ? 26 : 22} ry={sprite ? 8.5 : 7} fill="rgba(48,32,12,0.22)" />
+      {sprite ? (
+        <MapSprite spriteKey="hayCart" width={72} />
+      ) : (
+        <>
+          {/* Rear wooden legs */}
+          <line x1="6" y1="-2" x2="8" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
+          <line x1="-2" y1="-2" x2="-4" y2="5" stroke="#683e1d" strokeWidth="3" strokeLinecap="round" />
+          {/* Wooden handles */}
+          <line x1="-18" y1="-10" x2="22" y2="-13" stroke="#8f5b2d" strokeWidth="3.2" strokeLinecap="round" />
+          {/* Front wooden wheel */}
+          <circle cx="-18" cy="-1" r="7.2" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.5" />
+          <circle cx="-18" cy="-1" r="2.6" fill="#d9a067" />
+          {/* Rounded golden hay mound */}
+          <ellipse cx="0" cy="-14" rx="14" ry="8.5" fill="#facc15" stroke="#b58316" strokeWidth="1.2" />
+          <path d="M-8 -16 l5 -3 M1 -17 l6 -2 M-5 -12 l8 -1 M4 -12 l5 -3" stroke="#fef9c3" strokeWidth="1.5" strokeLinecap="round" />
+          {/* Wooden bucket bed */}
+          <polygon points="-14,-13 13,-13 9,-1 -10,-1" fill="#c88d50" stroke="#683e1d" strokeWidth="1.4" strokeLinejoin="round" />
+          <line x1="-12" y1="-7" x2="11" y2="-7" stroke="#8f5b2d" strokeWidth="1" opacity="0.6" />
+        </>
       )}
     </g>
   );
 };
 
-// Wooden Garden Lantern Post with warm radial glow at Night!
+// Cozy Slatted Wooden Garden Bench (~0.85x farmer height)
+const GardenBench: React.FC<{ x: number; y: number; isWinter?: boolean }> = ({ x, y, isWinter = false }) => {
+  const sprite = getMapSprite('bench');
+  return (
+    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+      <ellipse cx="0" cy="4" rx={sprite ? 28 : 26} ry="8" fill="rgba(48,32,12,0.2)" />
+      {sprite ? (
+        <MapSprite
+          spriteKey="bench"
+          width={72}
+          filter={isWinter ? 'brightness(1.06) saturate(0.84)' : undefined}
+        />
+      ) : (
+        <>
+          {/* Support legs */}
+          <rect x="-18" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
+          <rect x="13.5" y="-12" width="4.5" height="16" rx="1.2" fill="#683e1d" />
+          {/* Backrest slats */}
+          <rect x="-22" y="-22" width="44" height="5.5" rx="2" fill="#d49558" stroke="#70431d" strokeWidth="1.2" />
+          <rect x="-22" y="-15" width="44" height="5" rx="2" fill="#c48347" stroke="#70431d" strokeWidth="1.1" />
+          {/* Seat */}
+          <polygon points="-24,-6 24,-6 20,-1 -20,-1" fill="#e0a66c" stroke="#70431d" strokeWidth="1.3" strokeLinejoin="round" />
+          {isWinter && (
+            <path d="M-21 -22 H21" stroke="#f8fafc" strokeWidth="2.8" strokeLinecap="round" opacity="0.92" />
+          )}
+        </>
+      )}
+    </g>
+  );
+};
+
+// Wooden Garden Lantern Post with warm radial glow at Night! (PNG sprite + SVG fallback)
 const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset?: boolean }> = ({
   x,
   y,
@@ -1497,30 +1546,13 @@ const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset
   isSunset = false,
 }) => {
   const lit = isNight || isSunset;
-  const sprite = resolveMapSprite('lantern');
-  if (sprite) {
-    return (
-      <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-        {lit && (
-          <ellipse
-            cx="8"
-            cy="2"
-            rx={isNight ? 78 : 48}
-            ry={isNight ? 36 : 22}
-            fill="url(#lanternGroundGlow)"
-            opacity={isNight ? 0.85 : 0.42}
-          />
-        )}
-        <image href={sprite} x={-26} y={-68} width={56} height={72} preserveAspectRatio="xMidYMid meet" />
-      </g>
-    );
-  }
-
+  const sprite = getMapSprite('lantern');
   return (
     <g transform={`translate(${x}, ${y})`} pointerEvents="none">
+      {/* Ground warm radial light pool at Night/Sunset */}
       {lit && (
         <ellipse
-          cx="8"
+          cx="4"
           cy="2"
           rx={isNight ? 78 : 48}
           ry={isNight ? 36 : 22}
@@ -1528,33 +1560,42 @@ const GardenLantern: React.FC<{ x: number; y: number; isNight: boolean; isSunset
           opacity={isNight ? 0.85 : 0.42}
         />
       )}
-      <ellipse cx="0" cy="2" rx="8" ry="3.4" fill="rgba(48,32,12,0.24)" />
-      <rect x="-2.4" y="-44" width="4.8" height="46" rx="1.6" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.2" />
-      <path d="M0 -42 H12" stroke="#8f5b2d" strokeWidth="3.6" strokeLinecap="round" />
-      <path d="M2 -34 L9 -42" stroke="#70431d" strokeWidth="2.2" strokeLinecap="round" />
-      {lit && (
-        <circle
-          cx="11"
-          cy="-31"
-          r={isNight ? 34 : 20}
-          fill="url(#lanternBulbGlow)"
-          opacity={isNight ? 0.9 : 0.5}
-        />
+      <ellipse cx="0" cy="2" rx="9" ry="3.6" fill="rgba(48,32,12,0.24)" />
+      {sprite ? (
+        <MapSprite spriteKey="lantern" width={66} />
+      ) : (
+        <>
+          {/* Wooden vertical post + hanging arm */}
+          <rect x="-2.4" y="-44" width="4.8" height="46" rx="1.6" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.2" />
+          <path d="M0 -42 H12" stroke="#8f5b2d" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M2 -34 L9 -42" stroke="#70431d" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Lantern halo in Night/Sunset */}
+          {lit && (
+            <circle
+              cx="11"
+              cy="-31"
+              r={isNight ? 34 : 20}
+              fill="url(#lanternBulbGlow)"
+              opacity={isNight ? 0.9 : 0.5}
+            />
+          )}
+          {/* Lantern body */}
+          <line x1="11" y1="-41" x2="11" y2="-36" stroke="#5e3a1a" strokeWidth="1.2" />
+          <polygon points="5,-35 17,-35 14,-39 8,-39" fill="#683e1d" />
+          <rect
+            x="6.5"
+            y="-35"
+            width="9"
+            height="10"
+            rx="2"
+            fill={lit ? '#fef08a' : '#fef3c7'}
+            stroke="#70431d"
+            strokeWidth="1.2"
+          />
+          {lit && <circle cx="11" cy="-30" r="2.6" fill="#ffffff" opacity="0.9" />}
+          <rect x="6" y="-25.5" width="10" height="2.4" rx="1" fill="#683e1d" />
+        </>
       )}
-      <line x1="11" y1="-41" x2="11" y2="-36" stroke="#5e3a1a" strokeWidth="1.2" />
-      <polygon points="5,-35 17,-35 14,-39 8,-39" fill="#683e1d" />
-      <rect
-        x="6.5"
-        y="-35"
-        width="9"
-        height="10"
-        rx="2"
-        fill={lit ? '#fef08a' : '#fef3c7'}
-        stroke="#70431d"
-        strokeWidth="1.2"
-      />
-      {lit && <circle cx="11" cy="-30" r="2.6" fill="#ffffff" opacity="0.9" />}
-      <rect x="6" y="-25.5" width="10" height="2.4" rx="1" fill="#683e1d" />
     </g>
   );
 };
@@ -1564,6 +1605,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   plots,
   animals,
   fishPond,
+  pondCapacity = 6,
   guardDog,
   processingJob,
   factoryLevel = 1,
@@ -1644,6 +1686,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   };
   const currentWeather = weather?.type ?? 'sunny';
   const [selectedPlotId, setSelectedPlotId] = useState<number | null>(null);
+  const [activeTool, setActiveTool] = useState<'cursor' | 'shovel' | 'seed' | 'water' | 'care' | 'harvest'>('cursor');
   const [showSeedModal, setShowSeedModal] = useState<boolean>(false);
   const [showPlantAllModal, setShowPlantAllModal] = useState<boolean>(false);
   const [showEnglishModal, setShowEnglishModal] = useState<boolean>(false);
@@ -1673,7 +1716,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const MAX_ZOOM = 1.8;
   const ZOOM_STEP = 0.2;
 
-  const initialPlayerPos = { x: FARM_OX + 474, y: FARM_OY + 404 };
+  const initialPlayerPos = { x: 1200, y: 920 };
   const [farmerPos, setFarmerPos] = useState<{ x: number; y: number }>(initialPlayerPos);
   const [zoom, setZoom] = useState<number>(1);
   const [camPos, setCamPos] = useState<{ x: number; y: number }>({
@@ -2188,8 +2231,20 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
 
     soundService.playClick();
 
+    const activeEvent: CareEventType | null =
+      plot.isUnlocked && plot.cropId && plot.growthStage < 3
+        ? plot.careEvent ?? (!plot.watered ? 'dry' : null)
+        : null;
+    const isDryPlot = activeEvent === 'dry';
+    const isWeedOrPestPlot = activeEvent === 'weeds' || activeEvent === 'pests';
+    const isMaturePlot = plot.isUnlocked && Boolean(plot.cropId) && plot.growthStage === 3;
+
     // Visiting Friend Farm interactions: Help care events (+10 XP, +15 coins) & Steal x1 mature crop
     if (isVisiting && visitingFriend) {
+      if (activeTool === 'shovel' || activeTool === 'seed') {
+        onShowToast('Ở nhà bạn chỉ có thể giúp tưới nước, chăm sóc hoặc hái trộm thôi nhé!', 'info');
+        return;
+      }
       if (!plot.isUnlocked) {
         onShowToast('Ô đất này bạn bè chưa mở khóa.', 'info');
         return;
@@ -2198,6 +2253,44 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         onShowToast('Ô đất của bạn bè đang trống.', 'info');
         return;
       }
+      if (activeTool === 'water') {
+        if (!isDryPlot) {
+          onShowToast(
+            isMaturePlot
+              ? 'Cây đã chín! Chọn Bàn tay ✋ để hái trộm nhé.'
+              : isWeedOrPestPlot
+              ? 'Ô đất có cỏ/sâu! Chọn Bắt sâu & Nhổ cỏ 🐛 nhé.'
+              : 'Ô đất của bạn bè không bị khô.',
+            'info'
+          );
+          return;
+        }
+      } else if (activeTool === 'care') {
+        if (!isWeedOrPestPlot) {
+          onShowToast(
+            isMaturePlot
+              ? 'Cây đã chín! Chọn Bàn tay ✋ để hái trộm nhé.'
+              : isDryPlot
+              ? 'Ô đất đang khô! Chọn Bình tưới 💧 nhé.'
+              : 'Cây trồng của bạn bè không có cỏ hay sâu.',
+            'info'
+          );
+          return;
+        }
+      } else if (activeTool === 'harvest') {
+        if (!isMaturePlot) {
+          onShowToast(
+            isDryPlot
+              ? 'Cây chưa chín và đang khô! Chọn Bình tưới 💧 giúp bạn nhé.'
+              : isWeedOrPestPlot
+              ? 'Cây chưa chín và có cỏ/sâu! Chọn Bắt sâu & Nhổ cỏ 🐛 giúp bạn nhé.'
+              : 'Cây trồng của bạn bè chưa chín!',
+            'info'
+          );
+          return;
+        }
+      }
+
       if (plot.growthStage === 3) {
         if (plot.stolenByMe) {
           onShowToast('Bạn đã hái trộm ô đất này rồi!', 'info');
@@ -2245,12 +2338,118 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
       return;
     }
 
+    const anchor = getPlotAnchor(plot.id);
+
+    // Tool-specific strict handling (when activeTool !== 'cursor')
+    if (activeTool !== 'cursor') {
+      if (activeTool === 'shovel') {
+        if (!plot.isUnlocked) {
+          setUnlockTarget(plot);
+        } else {
+          onShowToast('Ô đất này đã mở khóa rồi! Hãy chọn dụng cụ phù hợp hoặc Mũi tên để xem thông tin.', 'info');
+        }
+        return;
+      }
+
+      if (!plot.isUnlocked) {
+        onShowToast('Ô đất đang bị khóa! Hãy chọn Cuốc ⛏️ để mở khóa nhé.', 'info');
+        return;
+      }
+
+      if (activeTool === 'seed') {
+        if (!plot.cropId) {
+          moveFarmerTo(anchor.x, anchor.y, 'plant');
+          if (seedInventory.length === 0) {
+            onShowToast('Bạn đã hết hạt giống! Hãy ghé Cửa hàng để mua thêm nhé.', 'info');
+            return;
+          }
+          setSelectedPlotId(plot.id);
+          setShowSeedModal(true);
+        } else if (isMaturePlot) {
+          onShowToast('Cây đã chín! Hãy chọn Bàn tay ✋ để thu hoạch trước nhé.', 'info');
+        } else {
+          onShowToast('Ô đất đã có cây đang lớn!', 'info');
+        }
+        return;
+      }
+
+      if (activeTool === 'harvest') {
+        if (isMaturePlot) {
+          const res = onHarvest(plot.id);
+          if (res) {
+            soundService.playHarvest();
+            soundService.playCoin();
+            moveFarmerTo(anchor.x, anchor.y, 'harvest', '🌾');
+            onShowToast(`+${res.count} ${res.cropName}`, 'success');
+            addFloatingText(`+${res.xp} XP  +${res.coins} 🪙`, x, y, '#fef08a');
+          }
+        } else if (!plot.cropId) {
+          onShowToast('Ô đất đang trống! Hãy chọn Túi hạt 🌱 để gieo trồng.', 'info');
+        } else if (isDryPlot) {
+          onShowToast('Cây chưa chín và đang bị khô! Hãy chọn Bình tưới 💧 để tưới nước.', 'info');
+        } else if (isWeedOrPestPlot) {
+          onShowToast('Cây chưa chín và đang có cỏ/sâu! Hãy chọn Bắt sâu & Nhổ cỏ 🐛.', 'info');
+        } else {
+          onShowToast('Cây chưa chín, hãy đợi thêm chút nhé!', 'info');
+        }
+        return;
+      }
+
+      if (activeTool === 'water') {
+        if (isDryPlot) {
+          const res = onCarePlot(plot.id);
+          if (res) {
+            soundService.playWater();
+            moveFarmerTo(anchor.x, anchor.y, 'water', '💧');
+            triggerPlotBounce(plot.id);
+            onShowToast(res.label, 'success');
+            addFloatingText(`+${res.xp} XP`, x, y, '#bae6fd');
+          }
+        } else if (!plot.cropId) {
+          onShowToast('Ô đất đang trống! Hãy chọn Túi hạt 🌱 để gieo trồng.', 'info');
+        } else if (isMaturePlot) {
+          onShowToast('Cây đã chín! Hãy chọn Bàn tay ✋ để thu hoạch.', 'info');
+        } else if (isWeedOrPestPlot) {
+          onShowToast('Ô đất đang có cỏ/sâu! Hãy chọn Bắt sâu & Nhổ cỏ 🐛 để xử lý.', 'info');
+        } else {
+          onShowToast('Ô đất này vẫn đang đủ ẩm rồi!', 'info');
+        }
+        return;
+      }
+
+      if (activeTool === 'care') {
+        if (isWeedOrPestPlot) {
+          const res = onCarePlot(plot.id);
+          if (res) {
+            if (res.event === 'weeds') {
+              soundService.playPlant();
+              moveFarmerTo(anchor.x, anchor.y, 'care', '🌿');
+            } else {
+              soundService.playHarvest();
+              moveFarmerTo(anchor.x, anchor.y, 'care', '✨');
+            }
+            triggerPlotBounce(plot.id);
+            onShowToast(res.label, 'success');
+            addFloatingText(`+${res.xp} XP`, x, y, '#fef08a');
+          }
+        } else if (!plot.cropId) {
+          onShowToast('Ô đất đang trống! Hãy chọn Túi hạt 🌱 để gieo trồng.', 'info');
+        } else if (isMaturePlot) {
+          onShowToast('Cây đã chín! Hãy chọn Bàn tay ✋ để thu hoạch.', 'info');
+        } else if (isDryPlot) {
+          onShowToast('Ô đất đang bị khô! Hãy chọn Bình tưới 💧 để tưới nước.', 'info');
+        } else {
+          onShowToast('Cây trồng đang sạch cỏ và không có sâu!', 'info');
+        }
+        return;
+      }
+    }
+
+    // Default 'cursor' smart behavior
     if (!plot.isUnlocked) {
       setUnlockTarget(plot);
       return;
     }
-
-    const anchor = getPlotAnchor(plot.id);
 
     if (!plot.cropId) {
       moveFarmerTo(anchor.x, anchor.y, 'plant');
@@ -2302,25 +2501,32 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
     })
     .sort((a, b) => a.depth - b.depth || a.col - b.col);
 
-  // Fence corner posts wrapping the full 4x5 (20 plots) yard with clean margins
+  // Fence corners strictly symmetric around the 4x5 (20 plots) matrix with centered gate
+  const C_MIN = -0.77;
+  const C_MAX = 4.77;
+  const R_MIN = -0.77;
+  const R_MAX = 3.77;
+  const GATE_R1 = 0.72;
+  const GATE_R2 = 2.28;
+
   const fenceBackPosts: Array<[number, number]> = [
-    [-0.72, -0.72],
-    [0.65, -0.72],
-    [2.02, -0.72],
-    [3.4, -0.72],
-    [4.78, -0.72],
-    [-0.72, 0.81],
-    [-0.72, 2.34],
-    [-0.72, 3.88],
+    [C_MIN, R_MIN],
+    [0.62, R_MIN],
+    [2.0, R_MIN],
+    [3.38, R_MIN],
+    [C_MAX, R_MIN],
+    [C_MIN, 0.74],
+    [C_MIN, 2.26],
+    [C_MIN, R_MAX],
   ];
 
-  const yardTop = iso(-0.72, -0.72);
-  const yardRight = iso(4.78, -0.72);
-  const yardBottom = iso(4.78, 3.88);
-  const yardLeft = iso(-0.72, 3.88);
+  const yardTop = iso(C_MIN, R_MIN);
+  const yardRight = iso(C_MAX, R_MIN);
+  const yardBottom = iso(C_MAX, R_MAX);
+  const yardLeft = iso(C_MIN, R_MAX);
 
-  const gateLeft = iso(0.95, 3.88);
-  const gateRight = iso(4.78, 1.15);
+  const gateLeft = iso(C_MAX, GATE_R2);
+  const gateRight = iso(C_MAX, GATE_R1);
 
   const emptyPlotsCount = plots.filter(p => p.isUnlocked && !p.cropId).length;
   const currentZone = detectCurrentZone(farmerPos.x, farmerPos.y);
@@ -2341,9 +2547,9 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           {
             id: 'playerHouse',
             x: WORLD_LANDMARKS.playerHouse.x,
-            y: WORLD_LANDMARKS.playerHouse.y + 16,
-            promptY: WORLD_LANDMARKS.playerHouse.y - 108,
-            radius: 112,
+            y: WORLD_LANDMARKS.playerHouse.y + 24,
+            promptY: WORLD_LANDMARKS.playerHouse.y - 178,
+            radius: 126,
             label: 'Vào Nhà',
             icon: '🏠',
             onTrigger: () => onOpenHouse?.(),
@@ -2353,8 +2559,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
     {
       id: 'dogHouse',
       x: WORLD_LANDMARKS.dogHouse.x,
-      y: WORLD_LANDMARKS.dogHouse.y + 8,
-      promptY: WORLD_LANDMARKS.dogHouse.y - 70,
+      y: WORLD_LANDMARKS.dogHouse.y + 10,
+      promptY: WORLD_LANDMARKS.dogHouse.y - 72,
       radius: 95,
       label: isVisiting ? 'Xem Thú Cưng' : 'Nhà Thú Cưng',
       icon: '🐶',
@@ -2368,10 +2574,10 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
     },
     {
       id: 'fishPond',
-      x: WORLD_LANDMARKS.fishPond.x + 56,
+      x: WORLD_LANDMARKS.fishPond.x + 112,
       y: WORLD_LANDMARKS.fishPond.y,
-      promptY: WORLD_LANDMARKS.fishPond.y - 54,
-      radius: 115,
+      promptY: WORLD_LANDMARKS.fishPond.y - 88,
+      radius: 138,
       label: 'Ao Cá',
       icon: '🐟',
       onTrigger: () => {
@@ -2385,10 +2591,10 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
     },
     {
       id: 'livestockPen',
-      x: WORLD_LANDMARKS.livestockPen.x - 42,
-      y: WORLD_LANDMARKS.livestockPen.y + 20,
-      promptY: WORLD_LANDMARKS.livestockPen.y - 68,
-      radius: 122,
+      x: WORLD_LANDMARKS.livestockPen.x,
+      y: WORLD_LANDMARKS.livestockPen.y + 82,
+      promptY: WORLD_LANDMARKS.livestockPen.y - 102,
+      radius: 148,
       label: 'Chuồng Trại',
       icon: '🐄',
       onTrigger: () => {
@@ -2416,9 +2622,9 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             id: 'fashionShop',
             x: WORLD_LANDMARKS.fashionShop.x,
             y: WORLD_LANDMARKS.fashionShop.y + 26,
-            promptY: WORLD_LANDMARKS.fashionShop.y - 82,
+            promptY: WORLD_LANDMARKS.fashionShop.y - 114,
             radius: 112,
-            label: 'Shop Thời Trang',
+            label: 'Mở Tiệm',
             icon: '👗',
             onTrigger: () => onOpenShop?.('fashion'),
           },
@@ -2466,8 +2672,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             id: 'englishSchool',
             x: WORLD_LANDMARKS.englishSchool.x,
             y: WORLD_LANDMARKS.englishSchool.y + 42,
-            promptY: WORLD_LANDMARKS.englishSchool.y - 108,
-            radius: 118,
+            promptY: WORLD_LANDMARKS.englishSchool.y - 128,
+            radius: 124,
             label: 'Lớp Học Tiếng Anh',
             icon: '📚',
             onTrigger: () => setShowEnglishModal(true),
@@ -2788,6 +2994,131 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         onZoomOut={() => handleZoomByStep(-ZOOM_STEP)}
         onResetZoom={handleResetZoom}
       />
+
+      {/* Classic "Nông Trại Vui Vẻ" Tool Dock — Bottom Center above Bottom Nav */}
+      {(() => {
+        const dryPlotsCount = displayPlots.filter(
+          p => p.isUnlocked && p.cropId && p.growthStage < 3 && (p.careEvent ?? (!p.watered ? 'dry' : null)) === 'dry'
+        ).length;
+        const pestWeedPlotsCount = displayPlots.filter(p => {
+          const ev = p.isUnlocked && p.cropId && p.growthStage < 3 ? p.careEvent : null;
+          return ev === 'weeds' || ev === 'pests';
+        }).length;
+        const lockedPlotsCount = !isVisiting ? displayPlots.filter(p => !p.isUnlocked).length : 0;
+        const harvestableCount = isVisiting
+          ? displayPlots.filter(p => p.isUnlocked && p.cropId && p.growthStage === 3 && !p.stolenByMe).length
+          : readyPlotsCount;
+
+        const tools: Array<{
+          id: 'cursor' | 'shovel' | 'seed' | 'water' | 'care' | 'harvest';
+          icon: string;
+          label: string;
+          title: string;
+          count?: number;
+          badgeClass: string;
+          activeClass: string;
+        }> = [
+          {
+            id: 'cursor',
+            icon: '↖️',
+            label: 'Chuột',
+            title: 'Mũi tên: Xem thông tin / Đi dạo / Tương tác công trình',
+            badgeClass: 'bg-amber-600 text-white',
+            activeClass: 'bg-gradient-to-b from-amber-200 to-amber-300 border-amber-900 ring-2 ring-amber-400/70',
+          },
+          {
+            id: 'shovel',
+            icon: '⛏️',
+            label: 'Cuốc',
+            title: 'Cuốc: Mở khóa ô đất bị khóa',
+            count: lockedPlotsCount,
+            badgeClass: 'bg-stone-600 text-white',
+            activeClass: 'bg-gradient-to-b from-orange-200 to-amber-300 border-amber-900 ring-2 ring-orange-400/70',
+          },
+          {
+            id: 'seed',
+            icon: '🌱',
+            label: 'Hạt',
+            title: 'Túi hạt: Chọn hạt giống & gieo lên ô đất trống',
+            count: !isVisiting ? emptyPlotsCount : 0,
+            badgeClass: 'bg-emerald-600 text-white',
+            activeClass: 'bg-gradient-to-b from-emerald-200 to-lime-300 border-emerald-900 ring-2 ring-emerald-400/70',
+          },
+          {
+            id: 'water',
+            icon: '💧',
+            label: 'Tưới',
+            title: 'Bình tưới: Tưới nước cho ô đất bị khô',
+            count: dryPlotsCount,
+            badgeClass: 'bg-sky-500 text-white',
+            activeClass: 'bg-gradient-to-b from-sky-200 to-cyan-300 border-sky-900 ring-2 ring-sky-400/80',
+          },
+          {
+            id: 'care',
+            icon: '🐛',
+            label: 'Chăm',
+            title: 'Bắt sâu & Nhổ cỏ: Xử lý cỏ dại và sâu bệnh',
+            count: pestWeedPlotsCount,
+            badgeClass: 'bg-lime-600 text-white',
+            activeClass: 'bg-gradient-to-b from-lime-200 to-emerald-300 border-lime-900 ring-2 ring-lime-400/80',
+          },
+          {
+            id: 'harvest',
+            icon: '✋',
+            label: 'Hái',
+            title: isVisiting ? 'Bàn tay: Hái trộm cây chín ở nhà bạn' : 'Bàn tay: Thu hoạch cây chín',
+            count: harvestableCount,
+            badgeClass: 'bg-rose-500 text-white',
+            activeClass: 'bg-gradient-to-b from-yellow-200 to-amber-300 border-amber-900 ring-2 ring-yellow-400/80',
+          },
+        ];
+
+        return (
+          <div
+            className="absolute bottom-[106px] sm:bottom-[64px] left-1/2 -translate-x-1/2 z-30 pointer-events-auto select-none"
+            onClick={e => e.stopPropagation()}
+            role="toolbar"
+            aria-label="Thanh công cụ nông trại"
+          >
+            <div className="flex items-center gap-1 sm:gap-1.5 px-2 py-1.5 rounded-2xl bg-[#fff8ec]/95 backdrop-blur-md border-2 border-amber-800/85 shadow-[0_4px_0_rgba(120,53,15,0.38),0_8px_20px_rgba(69,26,3,0.18)]">
+              {tools.map(tool => {
+                const isSelected = activeTool === tool.id;
+                const hasBadge = typeof tool.count === 'number' && tool.count > 0;
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    title={tool.title}
+                    aria-label={tool.title}
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      soundService.playClick();
+                      setActiveTool(tool.id);
+                    }}
+                    className={`relative flex flex-col items-center justify-center min-w-[40px] sm:min-w-[48px] h-[40px] sm:h-[46px] px-1 rounded-xl border-2 transition cursor-pointer ${
+                      isSelected
+                        ? `${tool.activeClass} -translate-y-1 shadow-[0_4px_0_rgba(120,53,15,0.35)]`
+                        : 'bg-[#fffdf8] hover:bg-amber-100/90 border-amber-700/45 shadow-[0_2px_0_rgba(120,53,15,0.2)] active:translate-y-0.5'
+                    }`}
+                  >
+                    <span className="text-[15px] sm:text-[17px] leading-none">{tool.icon}</span>
+                    <span className={`text-[8.5px] sm:text-[9.5px] font-black leading-tight mt-0.5 ${isSelected ? 'text-amber-950' : 'text-amber-900/85'}`}>
+                      {tool.label}
+                    </span>
+                    {hasBadge && (
+                      <span
+                        className={`absolute -top-1.5 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full text-[8px] font-black border border-white flex items-center justify-center shadow ${tool.badgeClass}`}
+                      >
+                        {tool.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Compact 2-Column Quick Action Toolbar - Upper Left (leaves top-right free for Minimap) */}
       <div className="hud-quickbar absolute top-12 left-2 sm:top-13 sm:left-3 z-30 grid grid-cols-2 gap-1.5 justify-items-start">
@@ -3420,6 +3751,25 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               <stop offset="0%" stopColor="#63636c" />
               <stop offset="100%" stopColor="#3e3e45" />
             </linearGradient>
+            {/* Jade Soil (Đất Ngọc Lam - Lv.4) */}
+            <linearGradient id="soilTopJade" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#2dd4bf" />
+              <stop offset="100%" stopColor="#0f766e" />
+            </linearGradient>
+            <linearGradient id="soilTopJadeWet" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#14b8a6" />
+              <stop offset="100%" stopColor="#115e59" />
+            </linearGradient>
+            <linearGradient id="soilTopJadeDry" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#5eead4" />
+              <stop offset="100%" stopColor="#0d9488" />
+            </linearGradient>
+            {/* Celestial Soil (Đất Thiên Hà - Lv.5) */}
+            <linearGradient id="soilTopCelestial" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#a78bfa" />
+              <stop offset="52%" stopColor="#6d28d9" />
+              <stop offset="100%" stopColor="#d97706" />
+            </linearGradient>
             <linearGradient id="soilTopLocked" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#9aa88c" />
               <stop offset="100%" stopColor="#7c8771" />
@@ -3523,17 +3873,17 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             }}
           />
 
-          {/* Interactive Random Mini-Event: Mystery Merchant at Farm Gate */}
+          {/* Interactive Random Mini-Event: Mystery Merchant at Central Crossroads */}
           {!isVisiting && activeMiniEvent?.type === 'mystery_merchant' && Date.now() < activeMiniEvent.endsAt && (
             <g
-              transform="translate(1030, 1005)"
+              transform="translate(1285, 882)"
               className="iso-prop-group cursor-pointer"
               role="button"
               aria-label="Gặp Thương Lái Bí Ẩn"
               onClick={e => {
                 e.stopPropagation();
                 soundService.playClick();
-                moveFarmerWorldTo(1030, 1035, 'wave', '🧳', () => onOpenMerchant?.());
+                moveFarmerWorldTo(1265, 915, 'wave', '🧳', () => onOpenMerchant?.());
               }}
             >
               <ellipse cx="0" cy="8" rx="22" ry="8" fill="rgba(45,25,65,0.28)" />
@@ -3552,13 +3902,13 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             </g>
           )}
 
-          {/* Interactive Random Mini-Event: Sparkling Gift Box on Meadow/Forest */}
+          {/* Interactive Random Mini-Event: Sparkling Gift Box near Crossroads */}
           {!isVisiting &&
             activeMiniEvent?.type === 'gift_box' &&
             !activeMiniEvent.giftClaimed &&
             Date.now() < activeMiniEvent.endsAt && (
               <g
-                transform={`translate(${activeMiniEvent.giftX ?? 1095}, ${activeMiniEvent.giftY ?? 1015})`}
+                transform={`translate(${activeMiniEvent.giftX ?? 1265}, ${activeMiniEvent.giftY ?? 952})`}
                 className="iso-prop-group cursor-pointer"
                 role="button"
                 aria-label="Nhặt Hộp Quà Rơi"
@@ -3566,8 +3916,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                   e.stopPropagation();
                   soundService.playCoin();
                   moveFarmerWorldTo(
-                    activeMiniEvent.giftX ?? 1095,
-                    (activeMiniEvent.giftY ?? 1015) + 20,
+                    activeMiniEvent.giftX ?? 1265,
+                    (activeMiniEvent.giftY ?? 952) + 20,
                     'harvest',
                     '🎁',
                     () => onClaimGiftBox?.()
@@ -3588,10 +3938,10 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
 
           {/* Visual cue at Fish Pond when Sacred Fish event is active */}
           {!isVisiting && activeMiniEvent?.type === 'sacred_fish' && Date.now() < activeMiniEvent.endsAt && (
-            <g transform="translate(800, 910)" pointerEvents="none">
-              <ellipse cx="0" cy="0" rx="58" ry="24" fill="none" stroke="#fde047" strokeWidth="3" strokeDasharray="8 6" opacity="0.9" />
-              <rect x="-52" y="-36" width="104" height="20" rx="10" fill="rgba(2,132,199,0.94)" stroke="#fde047" strokeWidth="1.8" />
-              <text x="0" y="-23" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fef08a">
+            <g transform={`translate(${WORLD_LANDMARKS.fishPond.x}, ${WORLD_LANDMARKS.fishPond.y})`} pointerEvents="none">
+              <ellipse cx="0" cy="0" rx="84" ry="38" fill="none" stroke="#fde047" strokeWidth="3.2" strokeDasharray="10 7" opacity="0.92" />
+              <rect x="-56" y="-56" width="112" height="21" rx="10.5" fill="rgba(2,132,199,0.94)" stroke="#fde047" strokeWidth="1.8" />
+              <text x="0" y="-42" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fef08a">
                 🐋 Cá Thần +50% hiếm!
               </text>
             </g>
@@ -3600,79 +3950,32 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
           {/* === CENTRAL FARM ZONE (all 20 soil plots, House, Pet House, Livestock, Fish Pond) === */}
           <g transform={`translate(${FARM_OX}, ${FARM_OY})`}>
 
-          {/* Soft Meadow Yard Pad (grounded seamlessly on the meadow) */}
+          {/* Soft Meadow Crop Yard Pad (tucked tightly inside fence) */}
           <polygon
             points={`${yardTop.x},${yardTop.y} ${yardRight.x},${yardRight.y} ${yardBottom.x},${yardBottom.y} ${yardLeft.x},${yardLeft.y}`}
             fill="url(#meadowYardGrad)"
             stroke="#3d9129"
-            strokeWidth="3.5"
+            strokeWidth="3.2"
             strokeLinejoin="round"
           />
 
-          {/* Winding Golden Dirt & Cobblestone Paths linking Crop Gate -> Dog House -> Order Board -> Livestock Pen & Pond */}
-          <g opacity="0.95" pointerEvents="none">
-            {/* Soft dark grass border beneath path */}
-            <path
-              d="M 436 390 Q 486 416 558 408 T 712 374 Q 774 358 838 350"
-              fill="none"
-              stroke={isNight ? 'rgba(20,42,26,0.6)' : 'rgba(66,120,38,0.45)'}
-              strokeWidth="40"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 438 394 Q 368 426 300 412 T 218 400"
-              fill="none"
-              stroke={isNight ? 'rgba(20,42,26,0.6)' : 'rgba(66,120,38,0.45)'}
-              strokeWidth="34"
-              strokeLinecap="round"
-            />
-            {/* Main golden dirt road (Gate -> Dog -> Order Board -> Livestock Pen) */}
-            <path
-              d="M 436 390 Q 486 416 558 408 T 712 374 Q 774 358 838 350"
-              fill="none"
-              stroke="url(#dirtPathGrad)"
-              strokeWidth="31"
-              strokeLinecap="round"
-            />
-            {/* Branching golden dirt trail (Gate -> Fish Pond) */}
-            <path
-              d="M 438 394 Q 368 426 300 412 T 218 400"
-              fill="none"
-              stroke="url(#dirtPathGrad)"
-              strokeWidth="25"
-              strokeLinecap="round"
-            />
-            {/* Soft cobblestone stepping stones laid naturally along both curves */}
-            {[
-              { x: 432, y: 394, rx: 14, ry: 6.5 },
-              { x: 472, y: 406, rx: 13, ry: 6 },
-              { x: 516, y: 412, rx: 14, ry: 6 },
-              { x: 618, y: 396, rx: 13, ry: 5.8 },
-              { x: 668, y: 382, rx: 14, ry: 6 },
-              { x: 720, y: 369, rx: 13, ry: 5.8 },
-              { x: 774, y: 356, rx: 13, ry: 5.6 },
-              { x: 822, y: 348, rx: 12, ry: 5.4 },
-              // Pond branch stones
-              { x: 390, y: 408, rx: 12, ry: 5.4 },
-              { x: 344, y: 414, rx: 13, ry: 5.6 },
-              { x: 294, y: 410, rx: 12, ry: 5.4 },
-              { x: 248, y: 402, rx: 11, ry: 5 },
-            ].map((s, i) => (
-              <ellipse
-                key={i}
-                cx={s.x}
-                cy={s.y}
-                rx={s.rx}
-                ry={s.ry}
-                fill={i % 2 === 0 ? '#e7e2d3' : '#d8d3c4'}
-                stroke="#9c927d"
-                strokeWidth="1.2"
-              />
-            ))}
-          </g>
+          {/* Soft grounded doorway mat right in front of Main House (no fake stone road overlay over world-map.png) */}
+          <ellipse
+            cx="188"
+            cy="192"
+            rx="46"
+            ry="15"
+            fill={isNight ? '#6e685e' : isWinter ? '#e8e2d4' : '#e8dec6'}
+            stroke={isNight ? '#444038' : '#b2a284'}
+            strokeWidth="2"
+            pointerEvents="none"
+          />
 
-          {/* Props Grounded Outside the Back Fence */}
-          <ShadeTree x={92} y={186} scale={0.86} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          {/* Natural 2-tree shade cluster behind NW upper lawn (strictly north of curved dirt road) */}
+          <ShadeTree x={-85} y={-55} scale={0.92} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          <ShadeTree x={-5} y={-85} scale={0.84} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+
+          {/* Main House ("Nhà của tôi", ~2.9x farmer height) */}
           <CartoonBarn
             x={188}
             y={164}
@@ -3684,33 +3987,43 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                 ? undefined
                 : () => {
                     soundService.playClick();
-                    moveFarmerTo(188, 198, 'wave', '🏠', () => onOpenHouse?.(), 420);
+                    moveFarmerTo(188, 206, 'wave', '🏠', () => onOpenHouse?.(), 420);
                   }
             }
           />
-          {isWinter && <MiniChristmasTree x={136} y={222} scale={0.85} />}
-          <Scarecrow x={476} y={136} isWinter={isWinter} />
-          <ShadeTree x={588} y={152} scale={0.94} tint="warm" isWinter={isWinter} isSpring={isSpring} />
-          <ShadeTree x={752} y={196} scale={0.92} tint="bright" isWinter={isWinter} isSpring={isSpring} />
-          <HayWheelbarrow x={808} y={266} />
-          <ShadeTree x={1044} y={222} scale={0.98} tint="warm" isWinter={isWinter} isSpring={isSpring} />
-          <WishingWell x={56} y={274} isWinter={isWinter} />
+          {isWinter && <MiniChristmasTree x={102} y={214} scale={0.85} />}
 
-          {/* Back Customizable Fence */}
-          <FenceSegment c1={-0.72} r1={3.88} c2={-0.72} r2={-0.72} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FenceSegment c1={-0.72} r1={-0.72} c2={4.78} r2={-0.72} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FenceSegment c1={-0.72} r1={3.88} c2={0.95} r2={3.88} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FenceSegment c1={4.78} r1={-0.72} c2={4.78} r2={1.15} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          {/* Wishing Well (~1.1x farmer) in open meadow west-front of House, clear of fence & road */}
+          <WishingWell x={45} y={255} isWinter={isWinter} />
+
+          {/* Scarecrow (~1.03x farmer) guarding north peak of Crop Field with breathing room */}
+          <Scarecrow x={440} y={96} isWinter={isWinter} />
+
+          {/* Natural 3-tree round shade arc framing outer WEST rim of the sunken Fish Pond (clear of ring path) */}
+          <ShadeTree x={-510} y={380} scale={0.94} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+          <ShadeTree x={-445} y={455} scale={0.88} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          <ShadeTree x={-435} y={255} scale={0.9} tint="bright" isWinter={isWinter} isSpring={isSpring} />
+
+          {/* Hay Wheelbarrow (~0.94x farmer) outside NW corner of East Livestock Pen */}
+          <HayWheelbarrow x={1125} y={215} />
+
+          {/* Symmetric Back, Side & Front Fence wrapping the 20-plot Crop Field (centered gate on east side) */}
+          <FenceSegment c1={C_MIN} r1={R_MAX} c2={C_MIN} r2={R_MIN} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FenceSegment c1={C_MIN} r1={R_MIN} c2={C_MAX} r2={R_MIN} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FenceSegment c1={C_MIN} r1={R_MAX} c2={C_MAX} r2={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FenceSegment c1={C_MAX} r1={R_MIN} c2={C_MAX} r2={GATE_R1} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FenceSegment c1={C_MAX} r1={GATE_R2} c2={C_MAX} r2={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
 
           {fenceBackPosts.map(([c, r], idx) => (
             <FencePost key={idx} c={c} r={r} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
           ))}
-          <FencePost c={0.95} r={3.88} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
-          <FencePost c={4.78} r={1.15} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FencePost c={C_MAX} r={GATE_R1} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FencePost c={C_MAX} r={GATE_R2} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
+          <FencePost c={C_MAX} r={R_MAX} isWinter={isWinter} fenceStyle={activeDecor.fenceStyle} />
 
           {/* Surprise Visitor (Stray Cat / Little Bird perched on the back fence!) */}
           {!isVisiting && surpriseVisitor && Date.now() < surpriseVisitor.expiresAt && (() => {
-            const p = iso(2.05, -0.72);
+            const p = iso(2.0, R_MIN);
             return (
               <g
                 transform={`translate(${p.x}, ${p.y - 38})`}
@@ -3740,38 +4053,34 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
 
           {isSpring && (
             <>
-              <RedLantern x={gateLeft.x + 12} y={gateLeft.y - 34} delay="0s" />
-              <RedLantern x={gateRight.x - 12} y={gateRight.y - 34} delay="-1.4s" />
+              <RedLantern x={gateLeft.x + 8} y={gateLeft.y - 34} delay="0s" />
+              <RedLantern x={gateRight.x - 8} y={gateRight.y - 34} delay="-1.4s" />
             </>
           )}
 
-          {/* Soft Grass Tufts & Wildflowers bridging bare patches organically */}
-          <SoftGrassTuft x={338} y={376} scale={0.9} />
-          <SoftGrassTuft x={640} y={268} scale={1.05} />
-          <SoftGrassTuft x={720} y={292} scale={0.95} />
-          <SoftGrassTuft x={762} y={422} scale={1.05} />
-          <SoftGrassTuft x={222} y={336} scale={0.85} />
-          <SoftGrassTuft x={1020} y={418} scale={0.95} />
-          <FlowerTuft x={102} y={272} color="#fef08a" />
-          <FlowerTuft x={422} y={134} color="#fbcfe8" />
-          <FlowerTuft x={690} y={222} color="#fef08a" />
-          <FlowerTuft x={824} y={248} color="#fde68a" />
-          <FlowerTuft x={294} y={382} color="#bae6fd" />
-          <FlowerTuft x={630} y={356} color="#fbcfe8" />
-          <FlowerTuft x={718} y={418} color="#fef08a" />
-          <FlowerTuft x={1044} y={390} color="#fbcfe8" />
+          {/* Clustered Grass Tufts & Wildflowers tucked beside props & pond outer rim (never on roads/pond/pasture) */}
+          <SoftGrassTuft x={72} y={268} scale={0.95} />
+          <SoftGrassTuft x={598} y={412} scale={0.9} />
+          <SoftGrassTuft x={-60} y={588} scale={0.95} />
+          <SoftGrassTuft x={1152} y={232} scale={0.92} />
+          <FlowerTuft x={22} y={272} color="#fef08a" />
+          <FlowerTuft x={412} y={108} color="#fbcfe8" />
+          <FlowerTuft x={-415} y={420} color="#fbcfe8" />
+          <FlowerTuft x={-395} y={510} color="#fef08a" />
+          <FlowerTuft x={65} y={555} color="#bae6fd" />
+          <FlowerTuft x={1412} y={410} color="#fde68a" />
 
-          {/* Cozy Wooden Garden Bench overlooking the meadow path */}
-          <GardenBench x={736} y={416} isWinter={isWinter} />
+          {/* Two Cozy Wooden Garden Benches overlooking Pond outer rim & Farm crossroads */}
+          <GardenBench x={140} y={565} isWinter={isWinter} />
+          <GardenBench x={575} y={435} isWinter={isWinter} />
 
-          {/* 3 Wooden Garden Lanterns along the paths (warm golden radial glow at Night!) */}
-          <GardenLantern x={256} y={388} isNight={isNight} isSunset={isSunset} />
-          <GardenLantern x={496} y={374} isNight={isNight} isSunset={isSunset} />
-          <GardenLantern x={768} y={338} isNight={isNight} isSunset={isSunset} />
+          {/* 4 Wooden Garden Lanterns framing Crop Gate & Livestock Pen South Gate symmetrically */}
+          <GardenLantern x={696} y={294} isNight={isNight} isSunset={isSunset} />
+          <GardenLantern x={494} y={412} isNight={isNight} isSunset={isSunset} />
+          <GardenLantern x={1252} y={422} isNight={isNight} isSunset={isSunset} />
+          <GardenLantern x={1388} y={422} isNight={isNight} isSunset={isSunset} />
 
-          {/* Order Board is now hosted in the East Village Plaza */}
-
-          {/* Guard Dog House right next to front gate */}
+          {/* Guard Dog House overlooking the south-east Farm entry (clear of road & fence) */}
           <GuardDogHouse
             guardDog={displayDog}
             x={566}
@@ -3782,26 +4091,27 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             onClick={() => {
               if (isVisiting && visitingFriend) {
                 const chance = Math.round((visitingFriend.guardDogChance ?? 0.35) * 100);
-                moveFarmerTo(532, 412, 'wave', '♥');
+                moveFarmerTo(534, 412, 'wave', '♥');
                 onShowToast(`🛡️ ${displayDog.name} đang canh gác nhà ${visitingFriend.name} (${chance}% cản trộm)!`, 'info');
               } else {
-                moveFarmerTo(532, 412, 'wave', '♥', onOpenDog, 360);
+                moveFarmerTo(534, 412, 'wave', '♥', onOpenDog, 360);
               }
             }}
           />
 
-          {/* Isometric Fish Pond in lower-left grassy corner */}
+          {/* Natural Organic Fish Pond nestled right inside the sunken West pond basin of world-map.png */}
           <FishPond
             fish={displayFish}
             ownerLevel={displayOwnerLevel}
-            centerX={152}
-            centerY={392}
+            pondCapacity={isVisiting ? Math.max(6, displayFish.length) : pondCapacity}
+            centerX={-130}
+            centerY={422}
             readOnly={isVisiting}
             onOpenPond={() => {
               if (isVisiting && visitingFriend) {
-                moveFarmerTo(240, 398, 'wave', '🐟', () => setShowFriendPondModal(true), 260);
+                moveFarmerTo(-2, 426, 'wave', '🐟', () => setShowFriendPondModal(true), 260);
               } else {
-                moveFarmerTo(240, 398, 'wave', '🐟', onOpenPond, 380);
+                moveFarmerTo(-2, 426, 'wave', '🐟', onOpenPond, 380);
               }
             }}
           />
@@ -3826,17 +4136,17 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             </g>
           )}
 
-          {/* Isometric Livestock Pen directly on the right meadow clearing */}
+          {/* Expanded Isometric Livestock Pen squarely inside the open East pasture clearing */}
           <LivestockPen
             animals={displayAnimals}
-            centerX={936}
-            centerY={318}
+            centerX={1320}
+            centerY={310}
             onOpenAnimals={() => {
               if (isVisiting && visitingFriend) {
-                moveFarmerTo(848, 352, 'wave', '🐾');
+                moveFarmerTo(1320, 412, 'wave', '🐾');
                 onShowToast(`Chuồng trại của ${visitingFriend.name} (${visitingFriend.animals.length} vật nuôi).`, 'info');
               } else {
-                moveFarmerTo(848, 352, 'wave', '🐾', onOpenAnimals, 400);
+                moveFarmerTo(1320, 412, 'wave', '🐾', onOpenAnimals, 400);
               }
             }}
           />
@@ -3855,15 +4165,13 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             const isBouncing = Boolean(bouncingPlots[plot.id]);
             const levelLocked = !plot.isUnlocked && Boolean(plot.requiredLevel && displayOwnerLevel < plot.requiredLevel);
 
+            const tier: SoilTier = normalizeSoilTier(plot.soilTier);
+            const soilSprite = plot.isUnlocked ? getSoilSprite(tier) : undefined;
             const plotImg = !plot.isUnlocked
               ? PLOT_IMG_URLS.locked
-              : isDry
-              ? PLOT_IMG_URLS.dry
-              : plot.watered
-              ? PLOT_IMG_URLS.wet
-              : PLOT_IMG_URLS.dry;
+              : soilSprite || (isDry ? PLOT_IMG_URLS.dry : plot.watered ? PLOT_IMG_URLS.wet : PLOT_IMG_URLS.dry);
+            const usingSoilSprite = Boolean(plot.isUnlocked && soilSprite);
 
-            const tier: SoilTier = plot.soilTier ?? 'normal';
             const topFill = !plot.isUnlocked
               ? 'url(#soilTopLocked)'
               : tier === 'red'
@@ -3878,6 +4186,14 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                 : plot.watered
                 ? 'url(#soilTopBlackWet)'
                 : 'url(#soilTopBlack)'
+              : tier === 'jade'
+              ? isDry
+                ? 'url(#soilTopJadeDry)'
+                : plot.watered
+                ? 'url(#soilTopJadeWet)'
+                : 'url(#soilTopJade)'
+              : tier === 'celestial'
+              ? 'url(#soilTopCelestial)'
               : isDry
               ? 'url(#soilTopCrackedDry)'
               : plot.watered
@@ -3890,6 +4206,10 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               ? isDry ? '#9c4330' : plot.watered ? '#52170b' : '#7a2515'
               : tier === 'black'
               ? isDry ? '#45454d' : plot.watered ? '#111113' : '#26262b'
+              : tier === 'jade'
+              ? isDry ? '#2a9c8e' : plot.watered ? '#0f514b' : '#0f766e'
+              : tier === 'celestial'
+              ? isDry ? '#8b5cf6' : plot.watered ? '#3b0764' : '#5b21b6'
               : isDry ? '#8d6840' : plot.watered ? '#4a290f' : '#73421a';
 
             const sideRightFill = !plot.isUnlocked
@@ -3898,6 +4218,10 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               ? isDry ? '#783222' : plot.watered ? '#3b1007' : '#5c1a0e'
               : tier === 'black'
               ? isDry ? '#303036' : plot.watered ? '#09090b' : '#18181b'
+              : tier === 'jade'
+              ? isDry ? '#1f7a70' : plot.watered ? '#0b3c38' : '#115e59'
+              : tier === 'celestial'
+              ? isDry ? '#6d28d9' : plot.watered ? '#2e1065' : '#4c1d95'
               : isDry ? '#6f5030' : plot.watered ? '#361c09' : '#593112';
 
             const topStroke = !plot.isUnlocked
@@ -3906,6 +4230,10 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               ? '#4c1309'
               : tier === 'black'
               ? '#f59e0b'
+              : tier === 'jade'
+              ? '#5eead4'
+              : tier === 'celestial'
+              ? '#fde047'
               : isDry ? '#5e4022' : plot.watered ? '#2f1908' : '#4a270d';
 
             return (
@@ -3931,124 +4259,205 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                   filter="url(#hoverGoldGlow)"
                 />
 
-                {/* 3D Extruded Front-Left Face */}
-                <polygon
-                  points={`${x - TW},${y} ${x},${y + TH} ${x},${y + TH + EXTRUDE} ${x - TW},${y + EXTRUDE}`}
-                  fill={sideLeftFill}
-                  stroke={topStroke}
-                  strokeWidth="2.1"
-                  strokeLinejoin="round"
-                />
-                {/* 3D Extruded Front-Right Face */}
-                <polygon
-                  points={`${x},${y + TH} ${x + TW},${y} ${x + TW},${y + EXTRUDE} ${x},${y + TH + EXTRUDE}`}
-                  fill={sideRightFill}
-                  stroke={topStroke}
-                  strokeWidth="2.1"
-                  strokeLinejoin="round"
-                />
+                {/* Active Tool Target Highlight (Water / Care / Harvest) */}
+                {(() => {
+                  const matchWater = activeTool === 'water' && plot.isUnlocked && Boolean(plot.cropId) && !isReady && isDry;
+                  const matchCare = activeTool === 'care' && plot.isUnlocked && Boolean(plot.cropId) && !isReady && (hasWeeds || hasPests);
+                  const matchHarvest = activeTool === 'harvest' && plot.isUnlocked && Boolean(plot.cropId) && isReady && (!isVisiting || !plot.stolenByMe);
+                  if (!matchWater && !matchCare && !matchHarvest) return null;
+                  const hlColor = matchWater ? '#38bdf8' : matchCare ? '#4ade80' : '#facc15';
+                  const hlFill = matchWater
+                    ? 'rgba(56,189,248,0.22)'
+                    : matchCare
+                    ? 'rgba(74,222,128,0.22)'
+                    : 'rgba(250,204,21,0.24)';
+                  return (
+                    <polygon
+                      points={diamondPoints(x, y, TW + 3, TH + 2)}
+                      fill={hlFill}
+                      stroke={hlColor}
+                      strokeWidth="3.2"
+                      strokeLinejoin="round"
+                      pointerEvents="none"
+                      className="animate-pulse"
+                    />
+                  );
+                })()}
 
-                {/* Subtle Grass Trim Rim Peeking at Front Base */}
-                <path
-                  d={`M ${x - TW + 5} ${y + EXTRUDE + 1} L ${x} ${y + TH + EXTRUDE + 1.5} L ${x + TW - 5} ${y + EXTRUDE + 1}`}
-                  fill="none"
-                  stroke="#399425"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  opacity="0.7"
-                />
-
-                {/* Top Diamond Surface */}
-                {plotImg ? (
-                  <image
-                    href={plotImg}
-                    x={x - TW}
-                    y={y - TH}
-                    width={TW * 2}
-                    height={TH * 2}
-                    preserveAspectRatio="none"
-                  />
-                ) : (
-                  <polygon
-                    points={diamondPoints(x, y, TW, TH)}
-                    fill={topFill}
-                    stroke={isReady ? '#facc15' : activeEvent ? '#fb923c' : topStroke}
-                    strokeWidth={isReady ? 3.2 : activeEvent ? 2.6 : 2.2}
-                    strokeLinejoin="round"
-                  />
-                )}
-
-                {/* Unlocked Soil Furrow Lines */}
-                {plot.isUnlocked && !plotImg && (
-                  <g opacity={isDry ? 0.38 : plot.watered ? 0.55 : 0.65}>
-                    {[-16, -5, 6, 17].map((offset, idx) => (
-                      <line
-                        key={idx}
-                        x1={x - 22 + offset * 0.55}
-                        y1={y + offset * 0.5 + 7}
-                        x2={x + 20 + offset * 0.55}
-                        y2={y + offset * 0.5 - 14}
-                        stroke={
-                          tier === 'black'
-                            ? '#09090b'
-                            : tier === 'red'
-                            ? '#4a1207'
-                            : plot.watered && !isDry
-                            ? '#291406'
-                            : '#5e3413'
-                        }
-                        strokeWidth="3.2"
-                        strokeLinecap="round"
+                {/* Full-Block Isometric PNG Soil Sprite (with wet/dry tint & SVG fallback) */}
+                {usingSoilSprite ? (
+                  <>
+                    <svg
+                      x={x - TW - 2}
+                      y={y - TH - 2}
+                      width={TW * 2 + 4}
+                      height={TH * 2 + EXTRUDE + 3}
+                      viewBox="120 178 656 430"
+                      preserveAspectRatio="none"
+                      pointerEvents="none"
+                      style={{
+                        filter:
+                          plot.watered && !isDry
+                            ? 'brightness(0.84) saturate(1.14)'
+                            : isDry
+                            ? 'brightness(1.06) saturate(0.82)'
+                            : undefined,
+                      }}
+                    >
+                      <image href={soilSprite} width={896} height={756} />
+                    </svg>
+                    {/* Crisp golden/event highlight rim around top diamond */}
+                    {(isReady || activeEvent) && (
+                      <polygon
+                        points={diamondPoints(x, y, TW - 1, TH - 1)}
+                        fill="none"
+                        stroke={isReady ? '#facc15' : '#fb923c'}
+                        strokeWidth={isReady ? 2.8 : 2.1}
+                        strokeLinejoin="round"
+                        pointerEvents="none"
+                        opacity={0.92}
                       />
-                    ))}
-                    {/* Subtle fertile golden humus flecks on Đất Đen */}
-                    {tier === 'black' && (
-                      <g fill="#facc15" opacity="0.72">
-                        <circle cx={x - 16} cy={y - 2} r="1.4" />
-                        <circle cx={x + 12} cy={y + 4} r="1.3" />
-                        <circle cx={x - 2} cy={y - 10} r="1.1" />
-                        <circle cx={x + 18} cy={y - 6} r="1.2" />
+                    )}
+                    {/* Subtle wet sheen overlay when watered */}
+                    {plot.watered && !isDry && (
+                      <polygon
+                        points={diamondPoints(x, y, TW - 3, TH - 2)}
+                        fill="rgba(14, 165, 233, 0.08)"
+                        pointerEvents="none"
+                      />
+                    )}
+                    {/* Subtle grass trim rim peeking at front base */}
+                    <path
+                      d={`M ${x - TW + 5} ${y + EXTRUDE + 1} L ${x} ${y + TH + EXTRUDE + 1.5} L ${x + TW - 5} ${y + EXTRUDE + 1}`}
+                      fill="none"
+                      stroke="#399425"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      opacity="0.5"
+                      pointerEvents="none"
+                    />
+                  </>
+                ) : (
+                  <>
+                    {/* 3D Extruded Front-Left Face */}
+                    <polygon
+                      points={`${x - TW},${y} ${x},${y + TH} ${x},${y + TH + EXTRUDE} ${x - TW},${y + EXTRUDE}`}
+                      fill={sideLeftFill}
+                      stroke={topStroke}
+                      strokeWidth="2.1"
+                      strokeLinejoin="round"
+                    />
+                    {/* 3D Extruded Front-Right Face */}
+                    <polygon
+                      points={`${x},${y + TH} ${x + TW},${y} ${x + TW},${y + EXTRUDE} ${x},${y + TH + EXTRUDE}`}
+                      fill={sideRightFill}
+                      stroke={topStroke}
+                      strokeWidth="2.1"
+                      strokeLinejoin="round"
+                    />
+
+                    {/* Subtle Grass Trim Rim Peeking at Front Base */}
+                    <path
+                      d={`M ${x - TW + 5} ${y + EXTRUDE + 1} L ${x} ${y + TH + EXTRUDE + 1.5} L ${x + TW - 5} ${y + EXTRUDE + 1}`}
+                      fill="none"
+                      stroke="#399425"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      opacity="0.7"
+                    />
+
+                    {/* Top Diamond Surface */}
+                    {plotImg ? (
+                      <image
+                        href={plotImg}
+                        x={x - TW}
+                        y={y - TH}
+                        width={TW * 2}
+                        height={TH * 2}
+                        preserveAspectRatio="none"
+                      />
+                    ) : (
+                      <polygon
+                        points={diamondPoints(x, y, TW, TH)}
+                        fill={topFill}
+                        stroke={isReady ? '#facc15' : activeEvent ? '#fb923c' : topStroke}
+                        strokeWidth={isReady ? 3.2 : activeEvent ? 2.6 : 2.2}
+                        strokeLinejoin="round"
+                      />
+                    )}
+
+                    {/* Unlocked Soil Furrow Lines */}
+                    {plot.isUnlocked && !plotImg && (
+                      <g opacity={isDry ? 0.38 : plot.watered ? 0.55 : 0.65}>
+                        {[-16, -5, 6, 17].map((offset, idx) => (
+                          <line
+                            key={idx}
+                            x1={x - 22 + offset * 0.55}
+                            y1={y + offset * 0.5 + 7}
+                            x2={x + 20 + offset * 0.55}
+                            y2={y + offset * 0.5 - 14}
+                            stroke={
+                              tier === 'black'
+                                ? '#09090b'
+                                : tier === 'red'
+                                ? '#4a1207'
+                                : tier === 'jade'
+                                ? '#0f514b'
+                                : tier === 'celestial'
+                                ? '#4c1d95'
+                                : plot.watered && !isDry
+                                ? '#291406'
+                                : '#5e3413'
+                            }
+                            strokeWidth="3.2"
+                            strokeLinecap="round"
+                          />
+                        ))}
+                        {/* Subtle fertile golden humus flecks on Đất Đen / Đất Thiên Hà */}
+                        {(tier === 'black' || tier === 'celestial') && (
+                          <g fill="#facc15" opacity="0.72">
+                            <circle cx={x - 16} cy={y - 2} r="1.4" />
+                            <circle cx={x + 12} cy={y + 4} r="1.3" />
+                            <circle cx={x - 2} cy={y - 10} r="1.1" />
+                            <circle cx={x + 18} cy={y - 6} r="1.2" />
+                          </g>
+                        )}
+                        {/* Subtle terracotta sheen dots on Đất Đỏ */}
+                        {tier === 'red' && (
+                          <g fill="#fca5a5" opacity="0.45">
+                            <circle cx={x - 14} cy={y + 3} r="1.3" />
+                            <circle cx={x + 14} cy={y - 3} r="1.2" />
+                          </g>
+                        )}
+                        {/* Subtle crystal sheen dots on Đất Ngọc Lam */}
+                        {tier === 'jade' && (
+                          <g fill="#99f6e4" opacity="0.65">
+                            <circle cx={x - 14} cy={y + 3} r="1.3" />
+                            <circle cx={x + 14} cy={y - 3} r="1.2" />
+                          </g>
+                        )}
                       </g>
                     )}
-                    {/* Subtle terracotta sheen dots on Đất Đỏ */}
-                    {tier === 'red' && (
-                      <g fill="#fca5a5" opacity="0.45">
-                        <circle cx={x - 14} cy={y + 3} r="1.3" />
-                        <circle cx={x + 14} cy={y - 3} r="1.2" />
+
+                    {/* Cracked Soil Lines when DRY */}
+                    {isDry && !plotImg && (
+                      <g stroke="#6b4423" strokeWidth="1.5" strokeLinecap="round" fill="none" opacity="0.78">
+                        <path d={`M${x - 24} ${y - 2} L${x - 14} ${y + 3} L${x - 18} ${y + 9}`} />
+                        <path d={`M${x + 10} ${y - 9} L${x + 16} ${y - 2} L${x + 26} ${y - 1}`} />
+                        <path d={`M${x - 4} ${y + 8} L${x + 6} ${y + 13} L${x + 1} ${y + 18}`} />
                       </g>
                     )}
-                  </g>
+
+                    {/* Subtle sunlit top edge highlight */}
+                    <polyline
+                      points={`${x - TW + 3},${y - 0.8} ${x},${y - TH + 2.5} ${x + TW - 3},${y - 0.8}`}
+                      fill="none"
+                      stroke={plot.isUnlocked ? 'rgba(255,235,200,0.32)' : 'rgba(255,255,255,0.26)'}
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                    />
+                  </>
                 )}
-
-                {/* Cracked Soil Lines when DRY */}
-                {isDry && !plotImg && (
-                  <g stroke="#6b4423" strokeWidth="1.5" strokeLinecap="round" fill="none" opacity="0.78">
-                    <path d={`M${x - 24} ${y - 2} L${x - 14} ${y + 3} L${x - 18} ${y + 9}`} />
-                    <path d={`M${x + 10} ${y - 9} L${x + 16} ${y - 2} L${x + 26} ${y - 1}`} />
-                    <path d={`M${x - 4} ${y + 8} L${x + 6} ${y + 13} L${x + 1} ${y + 18}`} />
-                  </g>
-                )}
-
-                {/* Subtle sunlit top edge highlight */}
-                <polyline
-                  points={`${x - TW + 3},${y - 0.8} ${x},${y - TH + 2.5} ${x + TW - 3},${y - 0.8}`}
-                  fill="none"
-                  stroke={plot.isUnlocked ? 'rgba(255,235,200,0.32)' : 'rgba(255,255,255,0.26)'}
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                />
-
-                {/* Tiny Plot Coordinate Number tucked at front bottom */}
-                <text
-                  x={x}
-                  y={y + TH + 11}
-                  textAnchor="middle"
-                  fontSize="8.5"
-                  fontWeight="800"
-                  fill="rgba(255,250,235,0.86)"
-                >
-                  #{plot.id}
-                </text>
 
                 {/* Locked State: Golden Padlock + Price / Level requirement */}
                 {!plot.isUnlocked && (
@@ -4124,13 +4533,13 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                       </g>
                     )}
 
-                    {/* Crop Artwork */}
-                    <g transform="scale(0.84)">
+                    {/* Crop Artwork (scaled nicely for the compact 4x5 beds) */}
+                    <g transform="scale(0.74)">
                       <g className={isBouncing ? 'animate-care-pop' : isReady ? 'animate-crop-bounce' : 'animate-sway'}>
                         <CropArtwork
                           cropId={plot.cropId}
                           stage={plot.growthStage}
-                          imgUrl={cropConfig.imageUrl || cropConfig.imgUrl}
+                          imgUrl={getCropSprite(plot.cropId) || cropConfig.imageUrl || cropConfig.imgUrl}
                           isReady={isReady}
                         />
                       </g>
@@ -4216,17 +4625,18 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
             );
           })}
 
-          {/* Warm night lantern wash softly illuminating nearby plots (especially dark/black soil) & paths */}
+          {/* Warm night lantern wash softly illuminating Crop Gate & Livestock Pen South Gate */}
           {isNight && (
             <g pointerEvents="none" opacity="0.5">
-              <ellipse cx="264" cy="382" rx="92" ry="44" fill="url(#lanternGroundGlow)" />
-              <ellipse cx="486" cy="356" rx="145" ry="68" fill="url(#lanternGroundGlow)" />
-              <ellipse cx="772" cy="336" rx="115" ry="52" fill="url(#lanternGroundGlow)" />
+              <ellipse cx="696" cy="294" rx="88" ry="42" fill="url(#lanternGroundGlow)" />
+              <ellipse cx="494" cy="412" rx="95" ry="46" fill="url(#lanternGroundGlow)" />
+              <ellipse cx="1320" cy="422" rx="132" ry="56" fill="url(#lanternGroundGlow)" />
             </g>
           )}
 
-          {/* Foreground accent shade tree outside bottom-right of livestock pen */}
-          <ShadeTree x={1102} y={404} scale={0.84} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          {/* Natural 2-tree shade cluster on SE grassy headland south of East pasture road */}
+          <ShadeTree x={1100} y={535} scale={0.86} tint="warm" isWinter={isWinter} isSpring={isSpring} />
+          <ShadeTree x={1175} y={565} scale={0.78} tint="bright" isWinter={isWinter} isSpring={isSpring} />
           </g>
           {/* END CENTRAL FARM ZONE */}
 
@@ -4320,10 +4730,12 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         </div>
       ))}
 
-      {/* Seed Selection Modal (with Soil Tier badge & quick Upgrade button) */}
+      {/* Seed Selection Modal (with 5-tier Soil badge & quick Upgrade button) */}
       {showSeedModal && selectedPlot && (() => {
-        const curTier: SoilTier = selectedPlot.soilTier ?? 'normal';
+        const curTier: SoilTier = normalizeSoilTier(selectedPlot.soilTier);
         const curTierCfg = SOIL_TIERS_CONFIG[curTier];
+        const nextTier = getNextSoilTier(curTier);
+        const curSoilSprite = getSoilSprite(curTier);
         return (
           <div className="fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-4">
             <div className="bg-amber-50 rounded-3xl p-5 max-w-md w-full shadow-2xl border-4 border-amber-800 animate-fade-in">
@@ -4342,16 +4754,26 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               {/* Compact Soil Tier bar + Upgrade shortcut */}
               <div className="mb-3 flex items-center justify-between gap-2 bg-white border-2 border-amber-300 rounded-2xl px-3 py-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="w-3.5 h-3.5 rounded-full border border-black/30 shrink-0"
-                    style={{ backgroundColor: curTierCfg.badgeColor }}
-                  />
-                  <div className="truncate">
-                    <span className="text-xs font-black text-amber-950">{curTierCfg.name}</span>
+                  {curSoilSprite ? (
+                    <img
+                      src={curSoilSprite}
+                      alt={curTierCfg.name}
+                      className="w-8 h-8 object-contain shrink-0"
+                    />
+                  ) : (
+                    <span
+                      className="w-4 h-4 rounded-full border border-black/30 shrink-0"
+                      style={{ backgroundColor: curTierCfg.badgeColor }}
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <span className="text-xs font-black text-amber-950 block leading-tight">
+                      {curTierCfg.name} (Cấp {curTierCfg.level})
+                    </span>
                     <span className="block text-[10px] font-bold text-amber-700 truncate">{curTierCfg.description}</span>
                   </div>
                 </div>
-                {curTier !== 'black' && (
+                {nextTier && (
                   <button
                     type="button"
                     onClick={() => {
@@ -4369,11 +4791,25 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto pr-1">
                 {seedInventory.map(seed => {
                   const cropConfig = CROPS_CONFIG.find(c => c.id === seed.itemId);
-                  const effTime = cropConfig ? getEffectiveGrowthTime(cropConfig.growthTime, curTier) : 0;
+                  const reqSoilLv = cropConfig?.requiredSoilLevel ?? 1;
+                  const reqSoilCfg = getSoilTierByLevel(reqSoilLv);
+                  const isSoilLocked = curTierCfg.level < reqSoilLv;
+                  const effTime = cropConfig
+                    ? getEffectiveGrowthTime(cropConfig.growthTime, curTier, reqSoilLv)
+                    : 0;
+                  const isBoosted = curTierCfg.level > reqSoilLv;
                   return (
                     <button
                       key={seed.id}
                       onClick={(e) => {
+                        if (isSoilLocked) {
+                          soundService.playClick();
+                          onShowToast(
+                            `Cần nâng ô đất lên ${reqSoilCfg.name} (Cấp ${reqSoilLv}) để trồng cây này!`,
+                            'error'
+                          );
+                          return;
+                        }
                         const rect = e.currentTarget.getBoundingClientRect();
                         const success = onPlant(selectedPlot.id, seed.itemId);
                         if (success) {
@@ -4383,22 +4819,40 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                           onShowToast(`Đã trồng ${seed.name}!`, 'success');
                           addFloatingText('🌱 Đã gieo', rect.left + rect.width / 2, rect.top, '#bbf7d0');
                         } else {
-                          onShowToast('Không thể trồng hạt giống này!', 'error');
+                          onShowToast(
+                            `Cần nâng ô đất lên ${reqSoilCfg.name} (Cấp ${reqSoilLv}) để trồng cây này!`,
+                            'error'
+                          );
                         }
                         setShowSeedModal(false);
                       }}
-                      className="bg-white hover:bg-amber-100 border-2 border-amber-500 rounded-2xl p-3 flex flex-col items-center transition transform active:translate-y-0.5 shadow-[0_4px_0_#b45309]"
+                      className={`rounded-2xl p-3 flex flex-col items-center transition border-2 relative ${
+                        isSoilLocked
+                          ? 'bg-slate-100 border-slate-300 opacity-75 cursor-pointer'
+                          : 'bg-white hover:bg-amber-100 border-amber-500 transform active:translate-y-0.5 shadow-[0_4px_0_#b45309]'
+                      }`}
                     >
+                      <span
+                        className="text-[9px] font-black px-1.5 py-0.5 rounded-full text-white mb-1 leading-none"
+                        style={{ backgroundColor: reqSoilCfg.badgeColor }}
+                      >
+                        {isSoilLocked ? `🔒 Đất Cấp ${reqSoilLv}+` : `Đất Cấp ${reqSoilLv}+`}
+                      </span>
                       <SeedThumb
-                        imgUrl={cropConfig?.imageUrl || cropConfig?.imgUrl}
+                        imgUrl={getCropSprite(seed.itemId) || cropConfig?.imageUrl || cropConfig?.imgUrl}
                         icon={seed.icon}
                         alt={seed.name}
                       />
-                      <span className="font-black text-sm text-amber-900">{seed.name}</span>
+                      <span className="font-black text-sm text-amber-900 text-center leading-tight">{seed.name}</span>
                       <span className="text-xs text-gray-600 mt-0.5">Còn: {seed.quantity}</span>
                       {cropConfig && (
-                        <span className={`text-[10px] mt-1 flex items-center gap-0.5 font-bold ${curTier !== 'normal' ? 'text-emerald-700' : 'text-amber-700'}`}>
-                          <Clock size={10} /> {effTime}s
+                        <span className={`text-[10px] mt-1 flex items-center gap-0.5 font-bold ${isBoosted ? 'text-emerald-700' : 'text-amber-700'}`}>
+                          <Clock size={10} /> {effTime}s{isBoosted ? ' ⚡' : ''}
+                        </span>
+                      )}
+                      {isSoilLocked && (
+                        <span className="text-[9px] font-black text-rose-700 mt-1 text-center leading-tight">
+                          Cần {reqSoilCfg.name}
                         </span>
                       )}
                     </button>
@@ -4446,13 +4900,27 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               <div className="grid grid-cols-2 gap-2.5 sm:gap-3 max-h-72 overflow-y-auto pr-1">
                 {seedInventory.map(seed => {
                   const cropConfig = CROPS_CONFIG.find(c => c.id === seed.itemId);
-                  const willPlant = Math.min(seed.quantity, emptyPlotsCount);
+                  const reqSoilLv = cropConfig?.requiredSoilLevel ?? 1;
+                  const reqSoilCfg = getSoilTierByLevel(reqSoilLv);
+                  const eligibleEmptyCount = plots.filter(
+                    p => p.isUnlocked && !p.cropId && getSoilTierLevel(p.soilTier) >= reqSoilLv
+                  ).length;
+                  const willPlant = Math.min(seed.quantity, eligibleEmptyCount);
+                  const isSoilBlocked = emptyPlotsCount > 0 && eligibleEmptyCount === 0;
                   return (
                     <button
                       key={seed.id}
                       type="button"
-                      disabled={willPlant <= 0}
+                      disabled={emptyPlotsCount <= 0}
                       onClick={(e) => {
+                        if (isSoilBlocked) {
+                          soundService.playClick();
+                          onShowToast(
+                            `Cần nâng ô đất lên ${reqSoilCfg.name} (Cấp ${reqSoilLv}) để trồng cây này!`,
+                            'error'
+                          );
+                          return;
+                        }
                         const rect = e.currentTarget.getBoundingClientRect();
                         const res = onPlantAll(seed.itemId);
                         if (res.plantedCount > 0) {
@@ -4460,14 +4928,27 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                           onShowToast(`Đã gieo nhanh ${res.plantedCount} ô ${res.cropName}!`, 'success');
                           addFloatingText(`🌱 +${res.plantedCount} ô`, rect.left + rect.width / 2, rect.top, '#bbf7d0');
                         } else {
-                          onShowToast('Không thể gieo thêm hạt giống này!', 'info');
+                          onShowToast(
+                            res.reason ?? `Cần nâng ô đất lên ${reqSoilCfg.name} (Cấp ${reqSoilLv}) để trồng cây này!`,
+                            res.reason ? 'error' : 'info'
+                          );
                         }
                         setShowPlantAllModal(false);
                       }}
-                      className="bg-white hover:bg-emerald-50 border-2 border-amber-500 hover:border-emerald-600 rounded-2xl p-3 flex flex-col items-center transition active:translate-y-0.5 shadow-[0_3px_0_#b45309] disabled:opacity-50"
+                      className={`rounded-2xl p-3 flex flex-col items-center transition border-2 ${
+                        isSoilBlocked
+                          ? 'bg-slate-100 border-slate-300 opacity-75'
+                          : 'bg-white hover:bg-emerald-50 border-amber-500 hover:border-emerald-600 active:translate-y-0.5 shadow-[0_3px_0_#b45309]'
+                      } disabled:opacity-50`}
                     >
+                      <span
+                        className="text-[9px] font-black px-1.5 py-0.5 rounded-full text-white mb-1 leading-none"
+                        style={{ backgroundColor: reqSoilCfg.badgeColor }}
+                      >
+                        {isSoilBlocked ? `🔒 Đất Cấp ${reqSoilLv}+` : `Đất Cấp ${reqSoilLv}+`}
+                      </span>
                       <SeedThumb
-                        imgUrl={cropConfig?.imageUrl || cropConfig?.imgUrl}
+                        imgUrl={getCropSprite(seed.itemId) || cropConfig?.imageUrl || cropConfig?.imgUrl}
                         icon={seed.icon}
                         alt={seed.name}
                       />
@@ -4477,9 +4958,15 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                       <span className="text-[11px] font-bold text-stone-600 mt-0.5">
                         Còn: {seed.quantity} hạt
                       </span>
-                      <span className="mt-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-400 text-emerald-800 text-[10px] font-black">
-                        Sẽ gieo: {willPlant} ô
-                      </span>
+                      {isSoilBlocked ? (
+                        <span className="mt-1 px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[9.5px] font-black">
+                          Cần {reqSoilCfg.name}
+                        </span>
+                      ) : (
+                        <span className="mt-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-400 text-emerald-800 text-[10px] font-black">
+                          Sẽ gieo: {willPlant} ô
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -4489,16 +4976,20 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
         </div>
       )}
 
-      {/* Plot Info & Soil Tier Upgrade Modal */}
+      {/* Plot Info & 5-Tier Soil Upgrade Modal */}
       {infoPlot && (() => {
-        const curTier: SoilTier = infoPlot.soilTier ?? 'normal';
+        const curTier: SoilTier = normalizeSoilTier(infoPlot.soilTier);
         const curCfg = SOIL_TIERS_CONFIG[curTier];
-        const nextTier: SoilTier | null = curTier === 'normal' ? 'red' : curTier === 'red' ? 'black' : null;
+        const nextTier: SoilTier | null = getNextSoilTier(curTier);
         const nextCfg = nextTier ? SOIL_TIERS_CONFIG[nextTier] : null;
+        const curSoilSprite = getSoilSprite(curTier);
+        const nextSoilSprite = nextTier ? getSoilSprite(nextTier) : undefined;
         const cropCfg = infoPlot.cropId ? CROPS_CONFIG.find(c => c.id === infoPlot.cropId) : null;
-        const effTime = cropCfg ? getEffectiveGrowthTime(cropCfg.growthTime, curTier) : 0;
+        const reqSoilLv = cropCfg?.requiredSoilLevel ?? 1;
+        const effTime = cropCfg ? getEffectiveGrowthTime(cropCfg.growthTime, curTier, reqSoilLv) : 0;
         const remainSec = cropCfg ? Math.max(0, Math.ceil(effTime - (infoPlot.growthElapsed ?? 0))) : 0;
         const progPct = cropCfg ? Math.min(100, Math.round(((infoPlot.growthElapsed ?? 0) / effTime) * 100)) : 0;
+        const growingSprite = cropCfg ? getCropSprite(cropCfg.id) || cropCfg.imageUrl || cropCfg.imgUrl : undefined;
 
         return (
           <div className="fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-4">
@@ -4518,11 +5009,30 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
               {/* Growing Crop Progress (if planted) */}
               {cropCfg && (
                 <div className="mb-3 bg-white border-2 border-amber-200 rounded-2xl p-3 flex items-center gap-3">
-                  <span className="text-3xl">{cropCfg.icon}</span>
+                  {growingSprite ? (
+                    <span className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 overflow-hidden">
+                      <img src={growingSprite} alt={cropCfg.name} className="w-full h-full object-contain scale-105" />
+                    </span>
+                  ) : (
+                    <span className="text-3xl">{cropCfg.icon}</span>
+                  )}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between text-xs font-black text-amber-950">
-                      <span>{cropCfg.name}</span>
-                      <span className="text-emerald-700">Còn {remainSec}s</span>
+                    <div className="flex items-center justify-between gap-1 text-xs font-black text-amber-950">
+                      <span className="truncate">{cropCfg.name}</span>
+                      <span className="text-emerald-700 shrink-0">Còn {remainSec}s</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span
+                        className="text-[9px] font-black px-1.5 py-0.5 rounded-full text-white leading-none"
+                        style={{ backgroundColor: getSoilTierByLevel(reqSoilLv).badgeColor }}
+                      >
+                        Đất Cấp {reqSoilLv}+
+                      </span>
+                      {curCfg.level > reqSoilLv && (
+                        <span className="text-[9px] font-black text-emerald-700">
+                          ⚡ Tăng tốc +{curCfg.level - reqSoilLv} cấp
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1.5 h-2.5 bg-amber-100 rounded-full overflow-hidden border border-amber-300">
                       <div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${progPct}%` }} />
@@ -4533,28 +5043,44 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
 
               {/* Current Soil Tier */}
               <div className="bg-white border-2 border-amber-300 rounded-2xl p-3.5 mb-3">
-                <div className="flex items-center gap-2 mb-1">
-                  <span
-                    className="w-4 h-4 rounded-full border-2 border-black/30"
-                    style={{ backgroundColor: curCfg.badgeColor }}
-                  />
-                  <span className="text-sm font-black text-amber-950">Hiện tại: {curCfg.name}</span>
+                <div className="flex items-center gap-2.5 mb-1">
+                  {curSoilSprite ? (
+                    <img src={curSoilSprite} alt={curCfg.name} className="w-10 h-10 object-contain shrink-0" />
+                  ) : (
+                    <span
+                      className="w-4 h-4 rounded-full border-2 border-black/30"
+                      style={{ backgroundColor: curCfg.badgeColor }}
+                    />
+                  )}
+                  <div>
+                    <span className="text-sm font-black text-amber-950 block leading-tight">
+                      Hiện tại: {curCfg.name} (Cấp {curCfg.level}/5)
+                    </span>
+                    <p className="text-xs font-bold text-amber-800">{curCfg.description}</p>
+                  </div>
                 </div>
-                <p className="text-xs font-bold text-amber-800">{curCfg.description}</p>
               </div>
 
               {/* Upgrade Section */}
               {nextCfg ? (
                 <div className="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-3.5">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span
-                      className="w-4 h-4 rounded-full border-2 border-black/30"
-                      style={{ backgroundColor: nextCfg.badgeColor }}
-                    />
-                    <span className="text-sm font-black text-emerald-950">Nâng lên: {nextCfg.name}</span>
+                  <div className="flex items-center gap-2.5 mb-2">
+                    {nextSoilSprite ? (
+                      <img src={nextSoilSprite} alt={nextCfg.name} className="w-10 h-10 object-contain shrink-0" />
+                    ) : (
+                      <span
+                        className="w-4 h-4 rounded-full border-2 border-black/30"
+                        style={{ backgroundColor: nextCfg.badgeColor }}
+                      />
+                    )}
+                    <div>
+                      <span className="text-sm font-black text-emerald-950 block leading-tight">
+                        Nâng lên: {nextCfg.name} (Cấp {nextCfg.level}/5)
+                      </span>
+                      <p className="text-xs font-bold text-emerald-800">{nextCfg.description}</p>
+                    </div>
                   </div>
-                  <p className="text-xs font-bold text-emerald-800 mb-3">{nextCfg.description}</p>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2 mt-2">
                     <button
                       type="button"
                       disabled={playerCoins < nextCfg.upgradeCoins}
@@ -4602,8 +5128,8 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="bg-slate-900 text-amber-300 rounded-2xl p-3 text-center text-xs font-black border-2 border-amber-500">
-                  ✨ Ô đất đã đạt cấp tối đa (Đất Đen)!
+                <div className="bg-gradient-to-r from-violet-950 to-purple-900 text-amber-200 rounded-2xl p-3 text-center text-xs font-black border-2 border-amber-400">
+                  ✨ Ô đất đã đạt cấp tối đa (Đất Thiên Hà — Cấp 5)!
                 </div>
               )}
             </div>

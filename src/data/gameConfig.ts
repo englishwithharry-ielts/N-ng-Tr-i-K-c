@@ -115,7 +115,7 @@ export const PROCESSING_MACHINES_CONFIG: ProcessingMachineConfig[] = [
 ];
 
 export const CROPS_CONFIG: CropConfig[] = [
-  // === GIAI ĐOẠN 1: TÂN THỦ (Lv.1 - Lv.4) ===
+  // === GIAI ĐOẠN 1: TÂN THỦ (Lv.1 - Lv.4) — ĐẤT CẤP 1 (Đất Thường) ===
   {
     id: 'carrot',
     name: 'Cà rốt',
@@ -126,6 +126,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 30,
     xpReward: 15,
     requiredLevel: 1,
+    requiredSoilLevel: 1,
     description: 'Củ cà rốt giòn ngọt, dễ trồng cho nông dân mới bắt đầu.'
   },
   {
@@ -138,6 +139,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 60,
     xpReward: 30,
     requiredLevel: 1,
+    requiredSoilLevel: 1,
     description: 'Loại củ giàu dinh dưỡng và phổ biến ở mọi miền nông trại.'
   },
   {
@@ -150,6 +152,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 50,
     xpReward: 26,
     requiredLevel: 1,
+    requiredSoilLevel: 1,
     description: 'Rau cải xanh mướt mát lành, lớn nhanh cực hợp người mới.'
   },
   {
@@ -162,6 +165,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 120,
     xpReward: 55,
     requiredLevel: 2,
+    requiredSoilLevel: 1,
     description: 'Những bắp ngô vàng óng dùng làm bánh mì bắp thơm lừng.'
   },
   {
@@ -174,6 +178,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 140,
     xpReward: 62,
     requiredLevel: 3,
+    requiredSoilLevel: 1,
     description: 'Hạt ngọc trời dẻo thơm, nguyên liệu nấu sushi cá hồi hảo hạng.'
   },
   {
@@ -186,10 +191,11 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 150,
     xpReward: 65,
     requiredLevel: 4,
+    requiredSoilLevel: 1,
     description: 'Dưa leo xanh mát giòn tan, hái ăn ngay giữa trưa nắng.'
   },
 
-  // === GIAI ĐOẠN 2: NÔNG DÂN LÀNH NGHỀ (Lv.5 - Lv.9) ===
+  // === GIAI ĐOẠN 2: NÔNG DÂN LÀNH NGHỀ (Lv.5 - Lv.9) — ĐẤT CẤP 2 (Đất Đỏ) ===
   {
     id: 'tomato',
     name: 'Cà chua',
@@ -200,6 +206,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 180,
     xpReward: 80,
     requiredLevel: 5,
+    requiredSoilLevel: 2,
     description: 'Cà chua mọng đỏ, dùng làm pizza nông trại và mứt thơm ngon.'
   },
   {
@@ -212,6 +219,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 300,
     xpReward: 130,
     requiredLevel: 5,
+    requiredSoilLevel: 2,
     description: 'Quả dâu tây ngọt lịm, nguyên liệu pha sinh tố dâu nổi tiếng.'
   },
   {
@@ -224,6 +232,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 480,
     xpReward: 200,
     requiredLevel: 6,
+    requiredSoilLevel: 2,
     description: 'Dưa hấu mát lạnh giải khát mùa hè, biểu tượng của sự sung túc.'
   },
   {
@@ -236,6 +245,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 520,
     xpReward: 215,
     requiredLevel: 7,
+    requiredSoilLevel: 2,
     description: 'Hoa hướng dương rực rỡ dùng bó hoa quà tặng tuyệt đẹp.'
   },
   {
@@ -248,6 +258,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 480,
     xpReward: 165,
     requiredLevel: 7,
+    requiredSoilLevel: 2,
     description: 'Củ hành tây thơm nồng, bí quyết món sò điệp nướng mỡ hành.'
   },
   {
@@ -260,6 +271,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 540,
     xpReward: 195,
     requiredLevel: 8,
+    requiredSoilLevel: 2,
     description: 'Ớt chuông giòn ngọt sắc màu, hợp chế biến tôm rim mặn.'
   },
   {
@@ -272,10 +284,11 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 540,
     xpReward: 225,
     requiredLevel: 9,
+    requiredSoilLevel: 2,
     description: 'Bông cải xanh giàu vitamin được các nhà hàng săn đón.'
   },
 
-  // === GIAI ĐOẠN 3: CHỦ TRANG TRẠI (Lv.10 - Lv.15) ===
+  // === GIAI ĐOẠN 3: CHỦ TRANG TRẠI (Lv.10 - Lv.15) — ĐẤT CẤP 3 (Đất Đen) ===
   {
     id: 'grape',
     name: 'Nho tím',
@@ -286,6 +299,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 600,
     xpReward: 260,
     requiredLevel: 10,
+    requiredSoilLevel: 3,
     description: 'Chùm nho tím mọng nước ngọt thanh dùng nấu mứt nho hảo hạng.'
   },
   {
@@ -298,6 +312,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 660,
     xpReward: 295,
     requiredLevel: 11,
+    requiredSoilLevel: 3,
     description: 'Trái dứa vàng ươm thơm lừng ép nước giải nhiệt cực đã.'
   },
   {
@@ -310,6 +325,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 720,
     xpReward: 340,
     requiredLevel: 12,
+    requiredSoilLevel: 3,
     description: 'Bí ngô khổng lồ vàng rực, dùng nướng bánh bí ngô thơm bùi.'
   },
   {
@@ -322,6 +338,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 720,
     xpReward: 320,
     requiredLevel: 12,
+    requiredSoilLevel: 3,
     description: 'Bông lúa mì vàng óng làm bột nướng bánh quy & pizza nông trại.'
   },
   {
@@ -334,6 +351,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 780,
     xpReward: 380,
     requiredLevel: 13,
+    requiredSoilLevel: 3,
     description: 'Khoai lang tím bùi ngọt dẻo thơm đặc sản cao nguyên.'
   },
   {
@@ -346,6 +364,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 840,
     xpReward: 420,
     requiredLevel: 14,
+    requiredSoilLevel: 3,
     description: 'Đóa tulip kiêu sa rực rỡ sắc xuân mang lại lợi nhuận ổn định.'
   },
   {
@@ -358,10 +377,11 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 960,
     xpReward: 490,
     requiredLevel: 15,
+    requiredSoilLevel: 3,
     description: 'Thanh long ruột đỏ mọng nước đặc sản vùng nắng gió.'
   },
 
-  // === GIAI ĐOẠN 4: ĐẠI ĐIỀN CHỦ (Lv.16 - Lv.22) — CÂY TRUNG BÌNH (30p–90p) ===
+  // === GIAI ĐOẠN 4: ĐẠI ĐIỀN CHỦ (Lv.16 - Lv.22) — ĐẤT CẤP 4 (Đất Ngọc Lam) ===
   {
     id: 'melon',
     name: 'Dưa lưới vàng',
@@ -372,6 +392,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 1800,
     xpReward: 640,
     requiredLevel: 16,
+    requiredSoilLevel: 4,
     description: 'Dưa lưới ruột cam thơm lừng, đặc sản trung bình cực được giá (30 phút).'
   },
   {
@@ -384,6 +405,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 2100,
     xpReward: 720,
     requiredLevel: 17,
+    requiredSoilLevel: 4,
     description: 'Nữ hoàng trái cây miền nhiệt đới, vị chua ngọt thanh tao (35 phút).'
   },
   {
@@ -396,6 +418,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 2400,
     xpReward: 790,
     requiredLevel: 18,
+    requiredSoilLevel: 4,
     description: 'Sắc tím thư giãn dùng pha trà oải hương & chưng cất tinh dầu (40 phút).'
   },
   {
@@ -408,6 +431,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 2700,
     xpReward: 850,
     requiredLevel: 19,
+    requiredSoilLevel: 4,
     description: 'Búp trà xanh tươi non, pha trà xanh sữa thơm dịu cực chạy (45 phút).'
   },
   {
@@ -420,6 +444,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 3600,
     xpReward: 1020,
     requiredLevel: 20,
+    requiredSoilLevel: 4,
     description: 'Hạt cà phê rang đậm đà, làm nên ly cà phê sữa đá trứ danh (1 giờ).'
   },
   {
@@ -432,6 +457,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 4200,
     xpReward: 1120,
     requiredLevel: 21,
+    requiredSoilLevel: 4,
     description: 'Hạt đậu nành giàu đạm bổ dưỡng, phối cùng bột nhân sâm thượng hạng (70 phút).'
   },
   {
@@ -444,10 +470,11 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 5400,
     xpReward: 1320,
     requiredLevel: 22,
+    requiredSoilLevel: 4,
     description: 'Đóa hồng xanh huyền bí tượng trưng cho điều kỳ diệu (90 phút).'
   },
 
-  // === GIAI ĐOẠN 5: HUYỀN THOẠI NÔNG TRẠI (Lv.23+) — CÂY DÀI NGÀY (4h–6h) ===
+  // === GIAI ĐOẠN 5: HUYỀN THOẠI NÔNG TRẠI (Lv.23+) — ĐẤT CẤP 5 (Đất Thiên Hà) ===
   {
     id: 'ginseng',
     name: 'Sâm Ngọc Linh',
@@ -458,6 +485,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 14400,
     xpReward: 2400,
     requiredLevel: 23,
+    requiredSoilLevel: 5,
     description: 'Quốc bảo sâm quý hiếm (4 giờ), lãi tổng cực lớn khi trồng qua đêm!'
   },
   {
@@ -470,6 +498,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 16200,
     xpReward: 2950,
     requiredLevel: 25,
+    requiredSoilLevel: 5,
     description: 'Hạt đậu phép màu (4,5 giờ), thu hoạch cực khủng khi quay lại!'
   },
   {
@@ -482,6 +511,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 18000,
     xpReward: 3450,
     requiredLevel: 27,
+    requiredSoilLevel: 5,
     description: 'Đóa sen tuyết tinh khiết (5 giờ), nguyên liệu vòng cổ quý giá.'
   },
   {
@@ -494,6 +524,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     growthTime: 21600,
     xpReward: 4200,
     requiredLevel: 30,
+    requiredSoilLevel: 5,
     description: 'Trái cây huyền thoại (6 giờ), tổng lãi & XP tối thượng!'
   }
 ];
@@ -3474,19 +3505,23 @@ export const PROCESSING_RECIPES: ProcessingRecipe[] = RAW_PROCESSING_RECIPES.map
 
 export interface SoilTierConfig {
   id: SoilTier;
+  level: number; // 1..5
   name: string;
-  timeMultiplier: number; // 1.0 = normal, 0.8 = -20%, 0.65 = -35%
-  xpMultiplier: number;   // 1.0 = normal, 1.1 = +10%, 1.25 = +25%
-  yieldBonus: number;     // extra yield units on harvest (0 / 0 / +1 for ~25% boost)
+  timeMultiplier: number; // 1.0 -> 0.50
+  xpMultiplier: number;   // 1.0 -> 1.60
+  yieldBonus: number;     // extra yield units on harvest
   upgradeCoins: number;
   upgradeGems: number;
   badgeColor: string;
   description: string;
 }
 
+export const SOIL_TIER_ORDER: SoilTier[] = ['normal', 'red', 'black', 'jade', 'celestial'];
+
 export const SOIL_TIERS_CONFIG: Record<SoilTier, SoilTierConfig> = {
   normal: {
     id: 'normal',
+    level: 1,
     name: 'Đất Thường',
     timeMultiplier: 1.0,
     xpMultiplier: 1.0,
@@ -3494,35 +3529,92 @@ export const SOIL_TIERS_CONFIG: Record<SoilTier, SoilTierConfig> = {
     upgradeCoins: 0,
     upgradeGems: 0,
     badgeColor: '#92400e',
-    description: 'Đất thịt nâu ấm mặc định.',
+    description: 'Trồng cây Cấp 1 · Tốc độ mặc định.',
   },
   red: {
     id: 'red',
+    level: 2,
     name: 'Đất Đỏ',
-    timeMultiplier: 0.8,
+    timeMultiplier: 0.85,
     xpMultiplier: 1.1,
     yieldBonus: 0,
-    upgradeCoins: 2000,
-    upgradeGems: 6,
+    upgradeCoins: 1800,
+    upgradeGems: 5,
     badgeColor: '#b91c1c',
-    description: 'Giảm 20% thời gian trồng · +10% XP.',
+    description: 'Trồng cây ≤ Cấp 2 · Giảm 15% thời gian · +10% XP.',
   },
   black: {
     id: 'black',
+    level: 3,
     name: 'Đất Đen',
-    timeMultiplier: 0.65,
+    timeMultiplier: 0.72,
     xpMultiplier: 1.25,
     yieldBonus: 1,
-    upgradeCoins: 6500,
-    upgradeGems: 18,
+    upgradeCoins: 5500,
+    upgradeGems: 15,
     badgeColor: '#1f2937',
-    description: 'Giảm 35% thời gian trồng · +25% sản lượng & XP.',
+    description: 'Trồng cây ≤ Cấp 3 · Giảm 28% thời gian · +25% XP · +1 sản lượng.',
+  },
+  jade: {
+    id: 'jade',
+    level: 4,
+    name: 'Đất Ngọc Lam',
+    timeMultiplier: 0.6,
+    xpMultiplier: 1.4,
+    yieldBonus: 1,
+    upgradeCoins: 14000,
+    upgradeGems: 35,
+    badgeColor: '#0d9488',
+    description: 'Trồng cây ≤ Cấp 4 · Giảm 40% thời gian · +40% XP · +1 sản lượng.',
+  },
+  celestial: {
+    id: 'celestial',
+    level: 5,
+    name: 'Đất Thiên Hà',
+    timeMultiplier: 0.5,
+    xpMultiplier: 1.6,
+    yieldBonus: 2,
+    upgradeCoins: 32000,
+    upgradeGems: 75,
+    badgeColor: '#7c3aed',
+    description: 'Trồng mọi cây (Cấp 5) · Giảm 50% thời gian · +60% XP · +2 sản lượng.',
   },
 };
 
-export function getEffectiveGrowthTime(baseTime: number, tier?: SoilTier): number {
-  const cfg = SOIL_TIERS_CONFIG[tier ?? 'normal'];
-  return Math.max(5, Math.round(baseTime * cfg.timeMultiplier));
+export function normalizeSoilTier(tier?: string | null): SoilTier {
+  if (tier && tier in SOIL_TIERS_CONFIG) {
+    return tier as SoilTier;
+  }
+  return 'normal';
+}
+
+export function getSoilTierLevel(tier?: SoilTier): number {
+  return SOIL_TIERS_CONFIG[normalizeSoilTier(tier)].level;
+}
+
+export function getNextSoilTier(tier?: SoilTier): SoilTier | null {
+  const safeTier = normalizeSoilTier(tier);
+  const idx = SOIL_TIER_ORDER.indexOf(safeTier);
+  return idx >= 0 && idx < SOIL_TIER_ORDER.length - 1 ? SOIL_TIER_ORDER[idx + 1] : null;
+}
+
+export function getSoilTierByLevel(level: number): SoilTierConfig {
+  const clamped = Math.max(1, Math.min(SOIL_TIER_ORDER.length, Math.round(level)));
+  return SOIL_TIERS_CONFIG[SOIL_TIER_ORDER[clamped - 1]];
+}
+
+export function getEffectiveGrowthTime(
+  baseTime: number,
+  tier?: SoilTier,
+  requiredSoilLevel: number = 1
+): number {
+  const cfg = SOIL_TIERS_CONFIG[normalizeSoilTier(tier)];
+  const reqLevel = Math.max(1, Math.min(5, requiredSoilLevel));
+  // Bonus: every soil level above the crop's required level cuts an extra 13% growth time
+  const levelDiff = Math.max(0, cfg.level - reqLevel);
+  const bonusMultiplier = levelDiff > 0 ? Math.pow(0.87, levelDiff) : 1;
+  const minFloor = Math.max(5, Math.round(baseTime * 0.25));
+  return Math.max(minFloor, Math.round(baseTime * cfg.timeMultiplier * bonusMultiplier));
 }
 
 export const CARE_ALL_COOLDOWN_SEC = 15;

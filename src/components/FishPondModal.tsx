@@ -184,7 +184,12 @@ const DEFAULT_DECOR_TRANSFORMS: Record<string, DecorTransform> = {
   floating_lanterns: { x: 32, y: 68, scale: 0.95 },
 };
 
-const DECOR_ITEMS_META = [
+const DECOR_ITEMS_META: ReadonlyArray<{
+  id: PondDecorId;
+  label: string;
+  baseWidth: string;
+  maxWidth: string;
+}> = [
   { id: 'waterfall_rockery', label: 'Thác nước', baseWidth: '24%', maxWidth: '220px' },
   { id: 'lotus_cluster', label: 'Cụm hoa sen', baseWidth: '16%', maxWidth: '150px' },
   { id: 'lantern_bridge', label: 'Cầu gỗ đèn lồng', baseWidth: '22%', maxWidth: '200px' },
@@ -1701,8 +1706,8 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
                     <div className="absolute -top-4 left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white border-2 border-[#3fa34d] shadow-md flex items-center justify-center animate-bounce">
                       <span className="text-sm leading-none">{cfg.gemReward ? '💎' : '🪙'}</span>
                     </div>
-                  ) : !feedingTarget && pondDirty ? (
-                    <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-lime-700/95 border border-lime-200 text-[9px] font-black text-lime-50 whitespace-nowrap shadow">
+                  ) : !feedingTarget && pondDirty && !isSelected ? (
+                    <div className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded-full bg-lime-700/92 border border-lime-200/90 text-[8px] font-black leading-tight text-lime-50 whitespace-nowrap shadow-sm">
                       🌿 Rêu
                     </div>
                   ) : null}
@@ -1931,7 +1936,7 @@ export const FishPondModal: React.FC<FishPondModalProps> = ({
 
           <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
             <div className="bg-[#0e4e5e]/88 text-cyan-50 pl-3 pr-1.5 py-1 rounded-2xl border border-cyan-200/60 text-xs font-extrabold flex items-center gap-1.5">
-              <span>🐟 Ao Cá ({fishPond.length}/{maxFish})</span>
+              <span>🐟 Ao Cá ({fishPond.length}/{Math.max(maxFish, fishPond.length)})</span>
               {nextCapTier && (
                 <button
                   type="button"

@@ -1647,14 +1647,14 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
           const isAdult = payout.isAdult;
 
           return (
-            <div className="absolute top-28 right-3 sm:right-4 z-40 w-72 bg-[#fffaf0]/96 backdrop-blur border-2 border-[#a87846] rounded-3xl p-3.5 shadow-[0_12px_28px_rgba(45,28,12,0.28)] animate-fade-in">
+            <div className="absolute top-36 sm:top-38 right-2.5 sm:right-4 z-40 w-[min(288px,calc(100vw-20px))] max-h-[calc(100%-176px)] overflow-y-auto bg-[#fffaf0]/96 backdrop-blur border-2 border-[#a87846] rounded-3xl p-3.5 shadow-[0_12px_28px_rgba(45,28,12,0.28)] animate-fade-in">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-start gap-2 min-w-0 flex-1">
                   <span className="text-3xl bg-[#fcf1d4] p-1.5 rounded-2xl border border-[#dfbe87] shrink-0">
                     {selectedCfg.icon}
                   </span>
-                  <div className="min-w-0">
-                    <h4 className="font-extrabold text-[#5b3416] text-sm truncate">
+                  <div className="min-w-0 flex-1">
+                    <h4 className="font-extrabold text-[#5b3416] text-sm leading-snug break-words">
                       {selectedAnimal.variantName || selectedAnimal.name}
                     </h4>
                     <div className="flex items-center gap-1 flex-wrap mt-0.5">
@@ -1688,7 +1688,7 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                 </div>
                 <button
                   onClick={() => setSelectedId(null)}
-                  className="text-[#8a5b32] hover:text-[#5b3416] p-1 rounded-full bg-[#f5e6c8]"
+                  className="shrink-0 text-[#8a5b32] hover:text-[#5b3416] p-1 rounded-full bg-[#f5e6c8]"
                 >
                   <X size={15} />
                 </button>

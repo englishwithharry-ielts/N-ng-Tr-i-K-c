@@ -1,7 +1,7 @@
 import { UserProfile, SoilPlot, FarmAnimal, BarnZoneId, BreedingJob, BarnMess, AnimalVariantRarity, InventoryItem, Friend, MarketListing, Mission, DailyQuestAction, DailyQuestsState, Achievement, ExclusiveRewardsState, CareEventType, PondFish, PondDecorState, PondDecorId, PondThemeId, FishBreedJob, PondTreasureBubble, PondIntruderState, FishingStats, FishingCatchResult, FishingShadowKind, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, PetProgressEntry, PetGrowthStage, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemStatus, MailItemPayload, FarmLogEntry, ActiveTab, StepStarRating, TeamMemberEntry, ActiveMiniEvent, EventHistoryEntry, ActiveEventBuffs, MiniEventType, WeekendOrderGoal, WeekendTeamLeaderboardEntry, ShowcaseEntry, WeeklyEventConfig, FarmDecorationsState, WeatherState, WeatherType, SurpriseVisitorState } from '../types/game';
 import { DEFAULT_FARM_DECORATIONS } from '../data/decorationsConfig';
 import { createDailyQuestsState, DAILY_CHEST_REWARD } from './dailyQuestGenerator';
-import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, POND_THEMES_CONFIG, getPondThemeConfig, FISH_VARIANTS_CONFIG, getFishVariant, rollFishVariant, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN, MAX_DAILY_FISH_BREEDS, MAX_DAILY_FRIEND_BUBBLE_STEALS, MAX_DAILY_FRIEND_INTRUDER_HELPS, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, BARN_CAPACITY_TIERS, BARN_BREED_CONFIG, getBarnCapacityForLevel, getBarnZoneForAnimal, getAnimalVariant, getAnimalVariantsForZone, rollAnimalVariant, TOWN_NPC_CUSTOMERS, TownNpcCustomer, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS, MAX_NORMAL_ORDERS, getCurrentVipWindowKey, getNextVipSlotTimestamp, getAnimalMaxHarvests, calculateAnimalSellPrice, ANIMAL_MEAT_PRICE_MAP, getAnimalAdultFeedsRequired, getAnimalMarketPayout, FACTORY_LEVELS_CONFIG, getFactoryLevelConfig, getRecipeStageDurations, getRecipeSteps, FEED_MILL_RECIPES, getFeedMillSlotsForLevel } from '../data/gameConfig';
+import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, POND_THEMES_CONFIG, getPondThemeConfig, FISH_VARIANTS_CONFIG, getFishVariant, rollFishVariant, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN, MAX_DAILY_FISH_BREEDS, MAX_DAILY_FRIEND_BUBBLE_STEALS, MAX_DAILY_FRIEND_INTRUDER_HELPS, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, normalizeSoilTier, getSoilTierLevel, getNextSoilTier, getSoilTierByLevel, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, BARN_CAPACITY_TIERS, BARN_BREED_CONFIG, getBarnCapacityForLevel, getBarnZoneForAnimal, getAnimalVariant, getAnimalVariantsForZone, rollAnimalVariant, TOWN_NPC_CUSTOMERS, TownNpcCustomer, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS, MAX_NORMAL_ORDERS, getCurrentVipWindowKey, getNextVipSlotTimestamp, getAnimalMaxHarvests, calculateAnimalSellPrice, ANIMAL_MEAT_PRICE_MAP, getAnimalAdultFeedsRequired, getAnimalMarketPayout, FACTORY_LEVELS_CONFIG, getFactoryLevelConfig, getRecipeStageDurations, getRecipeSteps, FEED_MILL_RECIPES, getFeedMillSlotsForLevel } from '../data/gameConfig';
 import {
   getWeekInfo,
   isWeekendTime,
@@ -537,7 +537,7 @@ export class GameStore {
           requiredLevel: p.requiredLevel ?? getPlotRequiredLevel(p.id),
           careEvent: normalizedEvent,
           growthElapsed: initialElapsed,
-          soilTier: p.soilTier ?? 'normal',
+          soilTier: normalizeSoilTier(p.soilTier),
         });
       }
     });
@@ -1974,7 +1974,7 @@ export class GameStore {
             ? Math.max(0, (now - plot.plantedAt) / 1000)
             : 0;
 
-        const effectiveTime = getEffectiveGrowthTime(crop.growthTime, plot.soilTier);
+        const effectiveTime = getEffectiveGrowthTime(crop.growthTime, plot.soilTier, crop.requiredSoilLevel ?? 1);
         // Avoid double-counting offline time when migrating legacy plantedAt
         const nextElapsed =
           plot.growthElapsed !== undefined ? baseElapsed + offlineSec * speed : baseElapsed;
@@ -2118,7 +2118,7 @@ export class GameStore {
         changed = true;
       }
 
-      const effectiveTime = getEffectiveGrowthTime(crop.growthTime, plot.soilTier);
+      const effectiveTime = getEffectiveGrowthTime(crop.growthTime, plot.soilTier, crop.requiredSoilLevel ?? 1);
       const growthBoostPct = this.getPetSkillBonus('crop_growth_speed_pct');
       const petSpeedMult = growthBoostPct > 0 ? 1 / Math.max(0.5, 1 - growthBoostPct / 100) : 1;
       const goldenCanMult = this.state.exclusiveRewards?.goldenWateringCan ? 1.15 : 1;
@@ -2248,6 +2248,11 @@ export class GameStore {
       return false;
     }
 
+    const requiredSoilLevel = cropConfig.requiredSoilLevel ?? 1;
+    if (getSoilTierLevel(plot.soilTier) < requiredSoilLevel) {
+      return false;
+    }
+
     // Deduct seed
     seedItem.quantity -= 1;
     if (seedItem.quantity <= 0) {
@@ -2272,7 +2277,7 @@ export class GameStore {
     return true;
   }
 
-  public plantAllEmptyPlots(cropId: string): { plantedCount: number; cropName: string } {
+  public plantAllEmptyPlots(cropId: string): { plantedCount: number; cropName: string; reason?: string } {
     const cropConfig = CROPS_CONFIG.find(c => c.id === cropId);
     if (!cropConfig || this.state.profile.level < cropConfig.requiredLevel) {
       return { plantedCount: 0, cropName: cropConfig?.name ?? '' };
@@ -2282,10 +2287,18 @@ export class GameStore {
       return { plantedCount: 0, cropName: cropConfig.name };
     }
 
+    const requiredSoilLevel = cropConfig.requiredSoilLevel ?? 1;
     let plantedCount = 0;
+    let emptyPlotsSeen = 0;
+    let blockedBySoilCount = 0;
     const now = Date.now();
     for (const plot of this.state.plots) {
       if (!plot.isUnlocked || plot.cropId) continue;
+      emptyPlotsSeen += 1;
+      if (getSoilTierLevel(plot.soilTier) < requiredSoilLevel) {
+        blockedBySoilCount += 1;
+        continue;
+      }
       if (seedItem.quantity <= 0) break;
 
       seedItem.quantity -= 1;
@@ -2308,6 +2321,13 @@ export class GameStore {
       this.updateDailyQuestProgress('plant_crop', plantedCount, cropId);
       this.updateAchievementProgress('a4', plantedCount);
       this.save();
+    } else if (emptyPlotsSeen > 0 && blockedBySoilCount === emptyPlotsSeen) {
+      const reqSoil = getSoilTierByLevel(requiredSoilLevel);
+      return {
+        plantedCount: 0,
+        cropName: cropConfig.name,
+        reason: `Cần nâng ô đất lên ${reqSoil.name} (Cấp ${requiredSoilLevel}) để trồng cây này!`,
+      };
     }
 
     return { plantedCount, cropName: cropConfig.name };
@@ -2449,8 +2469,8 @@ export class GameStore {
     const plot = this.state.plots.find(p => p.id === plotId);
     if (!plot || !plot.isUnlocked) return { ok: false, reason: 'Ô đất chưa mở khóa!' };
 
-    const currentTier: SoilTier = plot.soilTier ?? 'normal';
-    const nextTier: SoilTier | null = currentTier === 'normal' ? 'red' : currentTier === 'red' ? 'black' : null;
+    const currentTier: SoilTier = normalizeSoilTier(plot.soilTier);
+    const nextTier: SoilTier | null = getNextSoilTier(currentTier);
     if (!nextTier) return { ok: false, reason: 'Ô đất đã đạt cấp cao nhất!' };
 
     const cfg = SOIL_TIERS_CONFIG[nextTier];
@@ -2472,7 +2492,7 @@ export class GameStore {
     if (plot.cropId && plot.growthStage < 3) {
       const crop = CROPS_CONFIG.find(c => c.id === plot.cropId);
       if (crop) {
-        const effectiveTime = getEffectiveGrowthTime(crop.growthTime, nextTier);
+        const effectiveTime = getEffectiveGrowthTime(crop.growthTime, nextTier, crop.requiredSoilLevel ?? 1);
         if ((plot.growthElapsed ?? 0) >= effectiveTime) {
           plot.growthStage = 3;
           plot.careEvent = null;
@@ -7546,7 +7566,7 @@ export class GameStore {
       if (growingPlot && growingPlot.cropId) {
         const crop = CROPS_CONFIG.find(c => c.id === growingPlot.cropId);
         if (crop) {
-          const eff = getEffectiveGrowthTime(crop.growthTime, growingPlot.soilTier);
+          const eff = getEffectiveGrowthTime(crop.growthTime, growingPlot.soilTier, crop.requiredSoilLevel ?? 1);
           growingPlot.growthElapsed = Math.min(eff, (growingPlot.growthElapsed ?? 0) + eff * 0.3);
           growingPlot.watered = true;
           if (growingPlot.growthElapsed >= eff) {

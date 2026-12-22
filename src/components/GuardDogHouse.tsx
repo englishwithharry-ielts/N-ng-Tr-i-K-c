@@ -71,7 +71,7 @@ export const GuardDogHouse: React.FC<GuardDogHouseProps> = ({
         />
 
         {/* Soft ground shadow under doghouse */}
-        <ellipse cx="-10" cy="8" rx="31" ry="11.5" fill="rgba(48,32,12,0.22)" />
+        <ellipse cx="-11" cy="9" rx="29" ry="9.5" fill="rgba(48,32,12,0.2)" />
 
         {/* Wooden Doghouse (Soft 2.5D) */}
         <g transform="translate(-12, 4)">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { InventoryItem } from '../types/game';
 import { CROPS_CONFIG, ANIMALS_CONFIG, FISH_CONFIG, PROCESSING_RECIPES, RARITY_BADGES, FEEDS_CONFIG, groupItemsByTier } from '../data/gameConfig';
+import { getCropSprite } from '../utils/sprites';
 import { soundService } from '../services/sound';
 import { ProgressionFilterBar, TierSectionHeader, UnlockFilterMode } from './ProgressionFilterBar';
 import { Backpack, Coins, ShoppingBag, Trash2 } from 'lucide-react';
@@ -270,7 +271,23 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                             </span>
                           )}
                         </div>
-                        <span className="text-4xl my-0.5">{item.icon}</span>
+                        {(() => {
+                          const sprite =
+                            item.type === 'seed' || item.type === 'crop'
+                              ? getCropSprite(item.itemId)
+                              : undefined;
+                          return sprite ? (
+                            <span className="w-12 h-12 my-0.5 flex items-center justify-center overflow-hidden rounded-xl">
+                              <img
+                                src={sprite}
+                                alt={item.name}
+                                className="w-full h-full object-contain scale-105"
+                              />
+                            </span>
+                          ) : (
+                            <span className="text-4xl my-0.5">{item.icon}</span>
+                          );
+                        })()}
                         <span className="font-black text-xs text-amber-950 text-center leading-snug">{item.name}</span>
                         <span className="bg-amber-100 text-amber-900 border border-amber-500/60 text-[11px] font-black px-2.5 py-0.5 rounded-full mt-2 tabular-nums">
                           SL: {item.quantity}
@@ -289,8 +306,22 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
           <div className="shrink-0 bg-amber-50 px-4 py-3 border-t-2 border-amber-800/35 shadow-[0_-6px_16px_rgba(120,53,15,0.08)]">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-2xl bg-white p-1.5 rounded-xl border border-amber-300 shrink-0">
-                  {selectedItem.icon}
+                <span className="text-2xl bg-white w-10 h-10 p-1 rounded-xl border border-amber-300 shrink-0 flex items-center justify-center overflow-hidden">
+                  {(() => {
+                    const sprite =
+                      selectedItem.type === 'seed' || selectedItem.type === 'crop'
+                        ? getCropSprite(selectedItem.itemId)
+                        : undefined;
+                    return sprite ? (
+                      <img
+                        src={sprite}
+                        alt={selectedItem.name}
+                        className="w-full h-full object-contain scale-105"
+                      />
+                    ) : (
+                      selectedItem.icon
+                    );
+                  })()}
                 </span>
                 <div className="min-w-0">
                   <h4 className="font-black text-sm text-amber-950 truncate">{selectedItem.name}</h4>

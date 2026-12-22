@@ -10,9 +10,9 @@ interface LivestockPenProps {
   onOpenAnimals: () => void;
 }
 
-const PW = 126; // isometric diamond half-width (2:1 ratio)
-const PH = 63;  // isometric diamond half-height
-const PEN_EXTRUDE = 12;
+const PW = 176; // isometric diamond half-width (2:1 ratio, ~1.95x pasture area)
+const PH = 88;  // isometric diamond half-height
+const PEN_EXTRUDE = 14;
 
 function penDiamond(cx: number, cy: number, hw: number, hh: number): string {
   return `${cx},${cy - hh} ${cx + hw},${cy} ${cx},${cy + hh} ${cx - hw},${cy}`;
@@ -438,18 +438,18 @@ const PenPost: React.FC<{ x: number; y: number }> = ({ x, y }) => (
   </g>
 );
 
-// Non-overlapping anchor positions inside the isometric pen diamond
+// Spacious non-overlapping anchor positions inside the expanded 176x88 pen diamond (max 10 animals rendered)
 const ANIMAL_SLOTS: Array<{ dx: number; dy: number; flip?: boolean }> = [
-  { dx: -26, dy: 12, flip: false },
-  { dx: 20, dy: 20, flip: true },
-  { dx: -2, dy: -6, flip: false },
-  { dx: -56, dy: 24, flip: false },
-  { dx: 48, dy: 2, flip: true },
-  { dx: 12, dy: 44, flip: true },
-  { dx: -24, dy: 38, flip: false },
-  { dx: 52, dy: 26, flip: true },
-  { dx: -46, dy: -8, flip: false },
-  { dx: 28, dy: -18, flip: true },
+  { dx: -46, dy: 14, flip: false },
+  { dx: 36, dy: 24, flip: true },
+  { dx: -4, dy: -6, flip: false },
+  { dx: -92, dy: 18, flip: false },
+  { dx: 82, dy: 4, flip: true },
+  { dx: 12, dy: 54, flip: true },
+  { dx: -38, dy: 46, flip: false },
+  { dx: 76, dy: 34, flip: true },
+  { dx: -68, dy: -16, flip: false },
+  { dx: 52, dy: -22, flip: true },
 ];
 
 export const LivestockPen: React.FC<LivestockPenProps> = ({
@@ -612,14 +612,14 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
       />
 
       {/* Soft mossy clover patches & straw wisps */}
-      <ellipse cx={centerX - 42} cy={centerY + 8} rx="32" ry="12" fill="#8ad857" opacity="0.48" />
-      <ellipse cx={centerX + 44} cy={centerY - 4} rx="28" ry="10" fill="#92df5f" opacity="0.4" />
+      <ellipse cx={centerX - 58} cy={centerY + 12} rx="46" ry="17" fill="#8ad857" opacity="0.48" />
+      <ellipse cx={centerX + 62} cy={centerY - 4} rx="42" ry="15" fill="#92df5f" opacity="0.42" />
       <path
-        d={`M${centerX - 18} ${centerY + 28} l6 -2 M${centerX - 14} ${centerY + 32} l5 -3 M${centerX + 28} ${centerY + 30} l7 -1 M${centerX + 3} ${centerY + 12} l6 1`}
+        d={`M${centerX - 28} ${centerY + 38} l8 -3 M${centerX - 20} ${centerY + 44} l7 -3 M${centerX + 38} ${centerY + 42} l9 -2 M${centerX + 6} ${centerY + 16} l8 1`}
         stroke="#b88832"
-        strokeWidth="2"
+        strokeWidth="2.2"
         strokeLinecap="round"
-        opacity="0.6"
+        opacity="0.58"
       />
 
       {/* Back wooden fence rails */}
@@ -633,7 +633,7 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
       <PenPost x={right.x} y={right.y} />
 
       {/* Cozy Wooden Animal Coop / Thatched Straw Shed */}
-      <g transform={`translate(${centerX - 6}, ${centerY - 46})`}>
+      <g transform={`translate(${centerX - 6}, ${centerY - 58}) scale(1.12)`}>
         <ellipse cx="4" cy="24" rx="46" ry="16" fill="rgba(55,35,14,0.22)" />
         <polygon points="8,24 38,10 38,-18 8,-4" fill="url(#penCoopWallRight)" stroke="#683e1d" strokeWidth="1.6" strokeLinejoin="round" />
         <polygon points="-34,10 8,24 8,-4 -34,-18" fill="url(#penCoopWallLeft)" stroke="#683e1d" strokeWidth="1.6" strokeLinejoin="round" />
@@ -647,7 +647,7 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
       </g>
 
       {/* Feeding Trough */}
-      <g transform={`translate(${centerX - 66}, ${centerY - 4})`}>
+      <g transform={`translate(${centerX - 102}, ${centerY - 4}) scale(1.08)`}>
         <ellipse cx="0" cy="5.5" rx="19" ry="7.5" fill="rgba(55,35,14,0.22)" />
         <path d="M-16 -2 L0 -10 L16 -2 L16 6 L0 14 L-16 6 Z" fill="#ad713c" stroke="#6d431e" strokeWidth="1.4" strokeLinejoin="round" />
         <ellipse cx="0" cy="-2" rx="12" ry="5" fill="#facc15" stroke="#b58316" strokeWidth="1.2" />
@@ -655,7 +655,7 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
       </g>
 
       {/* Water Trough */}
-      <g transform={`translate(${centerX + 68}, ${centerY + 8})`}>
+      <g transform={`translate(${centerX + 104}, ${centerY + 8}) scale(1.08)`}>
         <ellipse cx="0" cy="6.5" rx="16" ry="7" fill="rgba(55,35,14,0.22)" />
         <ellipse cx="0" cy="2" rx="14" ry="7" fill="#8f5b2d" stroke="#6d431e" strokeWidth="1.4" />
         <rect x="-14" y="-5" width="28" height="7" fill="#ad713c" stroke="#6d431e" strokeWidth="1.4" />
@@ -699,12 +699,12 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
         );
       })}
 
-      {/* Short front flank fence rails */}
-      <PenRail x1={left.x} y1={left.y} x2={frontLeftMid.x - 16} y2={frontLeftMid.y - 8} />
-      <PenPost x={frontLeftMid.x - 16} y={frontLeftMid.y - 8} />
+      {/* Short front flank fence rails leaving wide south gate */}
+      <PenRail x1={left.x} y1={left.y} x2={frontLeftMid.x - 10} y2={frontLeftMid.y - 5} />
+      <PenPost x={frontLeftMid.x - 10} y={frontLeftMid.y - 5} />
 
-      <PenRail x1={right.x} y1={right.y} x2={frontRightMid.x + 12} y2={frontRightMid.y - 6} />
-      <PenPost x={frontRightMid.x + 12} y={frontRightMid.y - 6} />
+      <PenRail x1={right.x} y1={right.y} x2={frontRightMid.x + 10} y2={frontRightMid.y - 5} />
+      <PenPost x={frontRightMid.x + 10} y={frontRightMid.y - 5} />
 
       {/* Compact Wooden Gate Badge */}
       <g transform={`translate(${bottom.x}, ${bottom.y + 10})`}>

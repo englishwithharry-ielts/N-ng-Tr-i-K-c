@@ -12,6 +12,7 @@ export interface CropConfig {
   growthTime: number; // in seconds
   xpReward: number;
   requiredLevel: number;
+  requiredSoilLevel?: number; // 1..5 matching SoilTier level
   description: string;
 }
 
@@ -39,7 +40,7 @@ export interface AnimalConfig {
 }
 
 export type CareEventType = 'dry' | 'weeds' | 'pests';
-export type SoilTier = 'normal' | 'red' | 'black';
+export type SoilTier = 'normal' | 'red' | 'black' | 'jade' | 'celestial';
 
 export interface SoilPlot {
   id: number;
