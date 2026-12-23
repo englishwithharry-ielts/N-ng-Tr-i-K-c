@@ -1,6 +1,5 @@
 import { ensureGameDataVersion } from '../data/dataVersion';
-import { UserProfile, SoilPlot, FarmAnimal, BarnZoneId, BreedingJob, BarnMess, AnimalVariantRarity, InventoryItem, Friend, MarketListing, Mission, DailyQuestAction, DailyQuestsState, Achievement, ExclusiveRewardsState, CareEventType, PondFish, PondDecorState, PondDecorId, PondThemeId, FishBreedJob, PondTreasureBubble, PondIntruderState, FishingStats, FishingCatchResult, FishingShadowKind, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, PetProgressEntry, PetGrowthStage, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemStatus, MailItemPayload, FarmLogEntry, ActiveTab, StepStarRating, TeamMemberEntry, ActiveMiniEvent, EventHistoryEntry, ActiveEventBuffs, MiniEventType, WeekendOrderGoal, WeekendTeamLeaderboardEntry, ShowcaseEntry, WeeklyEventConfig, FarmDecorationsState, WeatherState, WeatherType, SurpriseVisitorState, RestaurantState, RestaurantOfflineReport, RestaurantFurnitureItem, RestaurantGridSize } from '../types/game';
-import { createDefaultRestaurantState, normalizeRestaurantState, normalizeFurnitureLayout, normalizeFurnitureInventory, normalizeGridSize, RESTAURANT_GRID_TIERS, computeRestaurantOfflineProgress } from '../data/restaurantConfig';
+import { UserProfile, SoilPlot, FarmAnimal, BarnZoneId, BreedingJob, BarnMess, AnimalVariantRarity, InventoryItem, Friend, MarketListing, Mission, DailyQuestAction, DailyQuestsState, Achievement, ExclusiveRewardsState, CareEventType, PondFish, PondDecorState, PondDecorId, PondThemeId, FishBreedJob, PondTreasureBubble, PondIntruderState, FishingStats, FishingCatchResult, FishingShadowKind, FriendFarmSnapshot, GuardDogState, ActiveProcessingJob, SoilTier, PetItemConfig, FeedTypeId, DailyOrder, OrderItemRequirement, LuckyWheelPrize, PetRoomDecorState, PetDecorItemConfig, PetMiniGameId, PetProgressEntry, PetGrowthStage, HouseDecorState, HouseLayoutState, HouseItemLayoutEntry, HouseRoomId, WallPatternId, HouseFloorId, HouseFurnitureConfig, AvatarConfig, EquippedOutfitState, FashionCategory, FashionItemConfig, MailItem, MailItemStatus, MailItemPayload, FarmLogEntry, ActiveTab, StepStarRating, TeamMemberEntry, ActiveMiniEvent, EventHistoryEntry, ActiveEventBuffs, MiniEventType, WeekendOrderGoal, WeekendTeamLeaderboardEntry, ShowcaseEntry, WeeklyEventConfig, FarmDecorationsState, WeatherState, WeatherType, SurpriseVisitorState } from '../types/game';
 import { DEFAULT_FARM_DECORATIONS } from '../data/decorationsConfig';
 import { createDailyQuestsState, DAILY_CHEST_REWARD } from './dailyQuestGenerator';
 import { CROPS_CONFIG, ANIMALS_CONFIG, INITIAL_MISSIONS, INITIAL_ACHIEVEMENTS, TOTAL_PLOTS, FISH_CONFIG, POND_UNLOCK_LEVEL, getXpForNextLevel, getMaxEnergyForLevel, ENERGY_REGEN_MS, MAX_DAILY_SNACK_ENERGY, SNACK_ENERGY_BONUS, SNACK_ENERGY_UNLOCK_LEVEL, ENERGY_REFILL_GEMS, POND_CAPACITY_TIERS, POND_DECOR_CONFIG, POND_THEMES_CONFIG, getPondThemeConfig, FISH_VARIANTS_CONFIG, getFishVariant, rollFishVariant, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN, MAX_DAILY_FISH_BREEDS, MAX_DAILY_FRIEND_BUBBLE_STEALS, MAX_DAILY_FRIEND_INTRUDER_HELPS, DOG_BREEDS, DOG_FEED_COST, DOG_STEAL_PENALTY, PROCESSING_RECIPES, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, normalizeSoilTier, getSoilTierLevel, getNextSoilTier, getSoilTierByLevel, DAILY_CHECKIN_REWARDS, DailyRewardConfig, PET_ITEMS_CONFIG, PET_DECOR_CONFIG, DEFAULT_PET_ROOM_DECOR, PET_MINIGAME_DAILY_LIMIT, COLLECTION_MILESTONES, FEEDS_CONFIG, DEFAULT_FEED_INVENTORY, getRequiredFeedForAnimal, BARN_CAPACITY_TIERS, BARN_BREED_CONFIG, getBarnCapacityForLevel, getBarnZoneForAnimal, getAnimalVariant, getAnimalVariantsForZone, rollAnimalVariant, TOWN_NPC_CUSTOMERS, TownNpcCustomer, LUCKY_WHEEL_PRIZES, ORDER_BATCH_DURATION_MS, MAX_NORMAL_ORDERS, getCurrentVipWindowKey, getNextVipSlotTimestamp, getAnimalMaxHarvests, calculateAnimalSellPrice, ANIMAL_MEAT_PRICE_MAP, getAnimalAdultFeedsRequired, getAnimalMarketPayout, FACTORY_LEVELS_CONFIG, getFactoryLevelConfig, getRecipeStageDurations, getRecipeSteps, FEED_MILL_RECIPES, getFeedMillSlotsForLevel } from '../data/gameConfig';
@@ -198,7 +197,6 @@ export interface GameState {
   decorations?: FarmDecorationsState;
   weather?: WeatherState;
   surpriseVisitor?: SurpriseVisitorState | null;
-  restaurantState?: RestaurantState;
 }
 
 export const MAX_DAILY_FRIEND_HELPS_REWARDED = 10;
@@ -1858,7 +1856,6 @@ export class GameStore {
       decorations: { ...DEFAULT_FARM_DECORATIONS },
       weather: { type: 'sunny', expiresAt: Date.now() + 2.5 * 3600 * 1000 },
       surpriseVisitor: null,
-      restaurantState: createDefaultRestaurantState(),
       lastSaved: Date.now(),
     };
   }
@@ -8186,165 +8183,6 @@ export class GameStore {
       this.syncPondAchievement();
     }
     this.save();
-  }
-
-  // --- Restaurant City-Inspired Persistent Operations ---
-
-  public getRestaurantState(): RestaurantState {
-    const normalized = normalizeRestaurantState(this.state.restaurantState);
-    if (!this.state.restaurantState) {
-      this.state.restaurantState = normalized;
-    }
-    return normalized;
-  }
-
-  public syncRestaurantState(next: RestaurantState, syncCloud = false, persistLocal = true) {
-    this.state.restaurantState = normalizeRestaurantState(next);
-    this.save(syncCloud, persistLocal);
-  }
-
-  public processRestaurantOfflineProgress(): RestaurantOfflineReport | null {
-    const current = this.getRestaurantState();
-    const { updatedState, report } = computeRestaurantOfflineProgress(current, Date.now());
-    this.state.restaurantState = updatedState;
-    if (report) {
-      this.save(true, true);
-    } else {
-      this.save(false, true);
-    }
-    return report;
-  }
-
-  public clearRestaurantOfflineReport() {
-    const current = this.getRestaurantState();
-    if (!current.lastOfflineReport) return;
-    this.state.restaurantState = {
-      ...current,
-      lastOfflineReport: null,
-      lastRestaurantTickAt: Date.now(),
-    };
-    this.save(true, true);
-  }
-
-  public claimRestaurantOfflineReport(): { coins: number; xp: number } {
-    const current = this.getRestaurantState();
-    const report = current.lastOfflineReport;
-    if (!report) {
-      return { coins: 0, xp: 0 };
-    }
-    const coins = Math.max(0, Math.floor(report.coinsEarned || 0));
-    const xp = Math.max(0, Math.floor(report.xpEarned || 0));
-    if (coins > 0) {
-      this.state.profile.coins += coins;
-    }
-    if (xp > 0) {
-      this.addXp(xp);
-    }
-    this.state.restaurantState = {
-      ...current,
-      lastOfflineReport: null,
-      lastRestaurantTickAt: Date.now(),
-    };
-    this.save(true, true);
-    return { coins, xp };
-  }
-
-  public collectRestaurantCoins(): { coins: number; xp: number } {
-    const current = this.getRestaurantState();
-    const coins = Math.max(0, Math.floor(current.pendingCoins || 0));
-    const xp = Math.max(0, Math.floor(current.pendingXp || 0));
-    if (coins <= 0 && xp <= 0) {
-      return { coins: 0, xp: 0 };
-    }
-    this.state.profile.coins += coins;
-    if (xp > 0) {
-      this.addXp(xp);
-    }
-    this.state.restaurantState = {
-      ...current,
-      pendingCoins: 0,
-      pendingXp: 0,
-      lastRestaurantTickAt: Date.now(),
-    };
-    this.save(true, true);
-    return { coins, xp };
-  }
-
-  public saveRestaurantFurnitureLayout(payload: {
-    furnitureLayout: RestaurantFurnitureItem[];
-    furnitureInventory: Record<string, number>;
-    coinsDelta: number;
-  }): { ok: boolean; coins: number; layout: RestaurantFurnitureItem[]; inventory: Record<string, number> } {
-    const current = this.getRestaurantState();
-    const gridSize = normalizeGridSize(current.gridSize, current.furnitureLayout);
-    const delta = Math.round(Number(payload.coinsDelta) || 0);
-    const nextCoins = this.state.profile.coins + delta;
-    if (nextCoins < 0) {
-      return {
-        ok: false,
-        coins: this.state.profile.coins,
-        layout: normalizeFurnitureLayout(current.furnitureLayout, gridSize),
-        inventory: normalizeFurnitureInventory(current.furnitureInventory),
-      };
-    }
-
-    const layout = normalizeFurnitureLayout(payload.furnitureLayout, gridSize);
-    const inventory = normalizeFurnitureInventory(payload.furnitureInventory);
-
-    this.state.profile.coins = nextCoins;
-    this.state.restaurantState = {
-      ...current,
-      gridSize,
-      furnitureLayout: layout,
-      furnitureInventory: inventory,
-      lastRestaurantTickAt: Date.now(),
-    };
-    this.save(true, true);
-    return { ok: true, coins: nextCoins, layout, inventory };
-  }
-
-  public expandRestaurantGrid(targetSize: RestaurantGridSize): {
-    ok: boolean;
-    reason?: string;
-    gridSize: RestaurantGridSize;
-    coins: number;
-  } {
-    const current = this.getRestaurantState();
-    const currentSize = normalizeGridSize(current.gridSize, current.furnitureLayout);
-    if (targetSize <= currentSize) {
-      return { ok: false, reason: 'Nhà hàng đã đạt diện tích này rồi!', gridSize: currentSize, coins: this.state.profile.coins };
-    }
-    const tier = RESTAURANT_GRID_TIERS.find((t) => t.size === targetSize);
-    if (!tier) {
-      return { ok: false, reason: 'Mốc mở rộng không hợp lệ.', gridSize: currentSize, coins: this.state.profile.coins };
-    }
-    if (this.state.profile.level < tier.requiredLevel) {
-      return {
-        ok: false,
-        reason: `Cần đạt Cấp ${tier.requiredLevel} để mở rộng lên ${tier.label}!`,
-        gridSize: currentSize,
-        coins: this.state.profile.coins,
-      };
-    }
-    if (this.state.profile.coins < tier.costCoins) {
-      return {
-        ok: false,
-        reason: `Cần ${tier.costCoins.toLocaleString('vi-VN')} Vàng để mở rộng lên ${tier.label}!`,
-        gridSize: currentSize,
-        coins: this.state.profile.coins,
-      };
-    }
-
-    this.state.profile.coins -= tier.costCoins;
-    // Preserve ALL existing furniture (x, y) coordinates intact on the expanded grid
-    this.state.restaurantState = {
-      ...current,
-      gridSize: targetSize,
-      furnitureLayout: normalizeFurnitureLayout(current.furnitureLayout, targetSize),
-      lastRestaurantTickAt: Date.now(),
-    };
-    this.save(true, true);
-    return { ok: true, gridSize: targetSize, coins: this.state.profile.coins };
   }
 }
 

@@ -7,7 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { GAME_DATA_VERSION, ensureGameDataVersion } from './data/dataVersion';
 import { GameState, gameStore } from './services/gameStore';
 import { ActiveTab, SoilPlot } from './types/game';
-import { CROPS_CONFIG, COLLECTION_MILESTONES, getXpForNextLevel } from './data/gameConfig';
+import { CROPS_CONFIG, COLLECTION_MILESTONES } from './data/gameConfig';
 import { soundService } from './services/sound';
 import { ambientMusic } from './services/ambientMusic';
 import { getUrlStudentParams, loadFromGoogleSheets, clearAdminCheckCache } from './services/cloudSync';
@@ -319,20 +319,11 @@ export default function App() {
             factoryQueue={state.factoryQueue ?? []}
             inventory={state.inventory}
             playerLevel={state.profile.level}
-            playerXp={state.profile.xp}
-            playerXpNext={getXpForNextLevel(state.profile.level)}
             playerCoins={state.profile.coins}
             playerGems={state.profile.gems}
-            restaurantState={state.restaurantState}
-            onSyncRestaurantState={(next, syncCloud) =>
-              gameStore.syncRestaurantState(next, syncCloud)
-            }
-            onProcessRestaurantOffline={() => gameStore.processRestaurantOfflineProgress()}
-            onClearRestaurantOfflineReport={() => gameStore.clearRestaurantOfflineReport()}
-            onClaimRestaurantOfflineReport={() => gameStore.claimRestaurantOfflineReport()}
-            onCollectRestaurantCoins={() => gameStore.collectRestaurantCoins()}
-            onSaveRestaurantLayout={payload => gameStore.saveRestaurantFurnitureLayout(payload)}
-            onExpandRestaurantGrid={targetSize => gameStore.expandRestaurantGrid(targetSize)}
+            onCollectRestaurantCoins={(amount) => {
+  setCoins((prev) => prev + amount);
+}}
             visitingFriend={visitingFriend}
             onLeaveFriend={() => {
               setVisitingFriendUid(null);
