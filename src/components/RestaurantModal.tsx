@@ -231,6 +231,36 @@ const [guests, setGuests] = useState<Guest[]>([
     },
   ]);
   const [nextGuestId, setNextGuestId] = useState<number>(2);
+  // Chế độ Admin kéo thả, lật hướng & chỉnh kích thước đồ vật
+  const [isAdminEdit, setIsAdminEdit] = useState(false);
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<keyof typeof decorPos | null>(null);
+  const [decorPos, setDecorPos] = useState({
+    door: { x: 34, y: 44, flip: true, size: 76 },
+    mailbox: { x: 26, y: 48, flip: false, size: 60 },
+    counter: { x: 39, y: 50, flip: false, size: 112 },
+    stove1: { x: 46, y: 39, flip: true, size: 76 },
+    stove2: { x: 54, y: 35, flip: true, size: 76 },
+  });
+
+  const toggleFlip = (key: keyof typeof decorPos) => {
+    setDecorPos((prev) => ({
+      ...prev,
+      [key]: { ...prev[key], flip: !prev[key].flip },
+    }));
+  };
+
+  const changeSize = (key: keyof typeof decorPos, newSize: number) => {
+    setDecorPos((prev) => ({
+      ...prev,
+      [key]: { ...prev[key], size: Math.max(24, Math.min(220, newSize)) },
+    }));
+  };
+
+  const handleCopyLayout = () => {
+    navigator.clipboard.writeText(JSON.stringify(decorPos, null, 2));
+    alert('Đã copy tọa độ & kích thước! Bạn gửi vào chat để lưu cố định nhé.');
+  };
   const activeDish = useMemo(
     () => MENU_DISHES.find((d) => d.id === selectedDishId) ?? MENU_DISHES[0],
     [selectedDishId]
@@ -561,17 +591,105 @@ const [guests, setGuests] = useState<Guest[]>([
 
           {/* Full-bleed Outdoor Background + Positioned Sprites */}
           <div
-            className="flex-1 relative overflow-hidden bg-cover bg-center"
-            style={{ backgroundImage: `url(${RESTAURANT_ASSETS.bg})` }}
-          >
+          className="flex-1 relative overflow-hidden bg-cover bg-center select-none"
+          style={{ backgroundImage: `url(${RESTAURANT_ASSETS.bg})` }}
+          onPointerMove={(e) => {
+            if (!isAdminEdit || !draggingKey) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+            const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+            setDecorPos((prev) => ({
+              ...prev,
+              [draggingKey]: { ...prev[draggingKey as keyof typeof prev], x, y },
+            }));
+          }}
+          onPointerUp={() => setDraggingKey(null)}
+        >
+            {/* Thanh công cụ Admin chỉnh bố cục */}
+          <div className="absolute top-2 right-2 z-50 flex gap-2">
+            <button
+              onClick={() => setIsAdminEdit((v) => !v)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold border-2 shadow-sm transition ${
+                isAdminEdit
+                  ? 'bg-amber-400 border-[#6c4732] text-[#4a2f20]'
+                  : 'bg-[#fffaf0]/90 border-[#6c4732] text-[#6c4732]'
+              }`}
+            >
+              {isAdminEdit ? '✅ Xong' : '🛠 Sửa bố cục'}
+            </button>
+            {isAdminEdit && (
+              <button
+                onClick={handleCopyLayout}
+                className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-white border-2 border-[#6c4732] shadow-sm"
+              >
+                📋 Copy tọa độ
+              </button>
+            )}
+          </div>
+
+          {isAdminEdit && selectedKey && (
+            <div className="absolute top-12 right-2 z-50 bg-[#fffaf0]/95 border-2 border-[#6c4732] rounded-xl px-3 py-2 shadow-md flex items-center gap-2 text-xs font-bold text-[#4a2f20]">
+              <span>{selectedKey}:</span>
+              <button
+                onClick={() => changeSize(selectedKey, decorPos[selectedKey].size - 4)}
+                className="w-6 h-6 rounded bg-amber-200 border border-[#6c4732] hover:bg-amber-300"
+              >
+                -
+              </button>
+              <input
+                type="range"
+                min={24}
+                max={220}
+                value={decorPos[selectedKey].size}
+                onChange={(e) => changeSize(selectedKey, Number(e.target.value))}
+                className="w-24 accent-[#6c4732]"
+              />
+              <button
+                onClick={() => changeSize(selectedKey, decorPos[selectedKey].size + 4)}
+                className="w-6 h-6 rounded bg-amber-200 border border-[#6c4732] hover:bg-amber-300"
+              >
+                +
+              </button>
+              <span className="w-9 text-right">{decorPos[selectedKey].size}px</span>
+            </div>
+          )}
             {/* Exterior Door & Mailbox */}
+            <div
+            className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
+              isAdminEdit
+                ? `cursor-move rounded-lg ${
+                    selectedKey === 'door'
+                      ? 'ring-2 ring-emerald-500 bg-emerald-100/30'
+                      : 'ring-2 ring-amber-400 bg-amber-100/20'
+                  }`
+                : 'pointer-events-none'
+            }`}
+            style={{ left: `${decorPos.door.x}%`, top: `${decorPos.door.y}%`, zIndex: 15 }}
+            onPointerDown={() => {
+              if (!isAdminEdit) return;
+              setSelectedKey('door');
+              setDraggingKey('door');
+            }}
+          >
+            {isAdminEdit && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFlip('door');
+                }}
+                className="mb-1 px-1.5 py-0.5 text-[10px] font-bold bg-white border border-[#6c4732] rounded shadow"
+              >
+                🔄 Lật ({decorPos.door.x},{decorPos.door.y})
+              </button>
+            )}
             <img
-  src={RESTAURANT_ASSETS.door}
-  alt="Cửa chính"
-  draggable={false}
-  className="absolute w-16 sm:w-20 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-md scale-x-[-1]"
-  style={{ left: '34%', top: '44%', zIndex: 15 }}
-/>
+              src={RESTAURANT_ASSETS.door}
+              alt="Cửa chính"
+              draggable={false}
+              style={{ width: `${decorPos.door.size}px` }}
+              className={`h-auto drop-shadow-md ${decorPos.door.flip ? 'scale-x-[-1]' : ''}`}
+            />
+          </div>
             <img
               src={RESTAURANT_ASSETS.mailboxTrash}
               alt="Hộp thư và thùng rác"
