@@ -57,7 +57,7 @@ function mixColors(hexA: string, hexB: string, ratioB: number): string {
  * - Soft crown/chest fluff tufts and tiny pink paw pads
  * - 3 growth stages (`baby` 0.72, `teen` 0.92, `adult` 1.12 + golden star aura) scaled together with accessories so outfits always hug cleanly
  */
-const PET_SPRITES = import.meta.glob('../assets/pets/*.png', {
+const PET_SPRITES = import.meta.glob('../assets/pets/*.{png,PNG,webp,WEBP,jpg,JPG}', {
   eager: true,
   import: 'default',
 }) as Record<string, string>;
