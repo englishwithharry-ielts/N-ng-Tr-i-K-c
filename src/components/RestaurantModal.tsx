@@ -69,7 +69,37 @@ interface DiningTable {
   dishId: string;
   dishEmoji: string;
 }
+type GuestState =
+  | 'queuing'
+  | 'ordering'
+  | 'walking_to_table'
+  | 'waiting_food'
+  | 'eating'
+  | 'leaving';
 
+interface Guest {
+  id: number;
+  avatarIndex: number;
+  state: GuestState;
+  x: number;
+  y: number;
+  targetTableId: number | null;
+  dishId: string;
+  dishEmoji: string;
+  timer: number;
+}
+
+// 3 vị trí xếp hàng nối tiếp từ cửa chính (28, 72) ra vỉa hè
+const QUEUE_SPOTS = [
+  { x: 25, y: 76 },
+  { x: 20, y: 80 },
+  { x: 15, y: 84 },
+];
+
+// Vị trí khách đứng gọi món trước quầy giao đồ (39, 50)
+const ORDER_SPOT = { x: 43, y: 55 };
+// Cửa ra vào
+const DOOR_SPOT = { x: 28, y: 72 };
 interface MenuDish {
   id: string;
   name: string;
@@ -187,7 +217,20 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
   const [selectedDishId, setSelectedDishId] = useState<string>(MENU_DISHES[0].id);
   const [servedCount, setServedCount] = useState<number>(4);
   const [stoveProgress, setStoveProgress] = useState<[number, number]>([45, 78]);
-
+const [guests, setGuests] = useState<Guest[]>([
+    {
+      id: 1,
+      avatarIndex: 0,
+      state: 'queuing',
+      x: QUEUE_SPOTS[0].x,
+      y: QUEUE_SPOTS[0].y,
+      targetTableId: null,
+      dishId: MENU_DISHES[0].id,
+      dishEmoji: MENU_DISHES[0].emoji,
+      timer: 1,
+    },
+  ]);
+  const [nextGuestId, setNextGuestId] = useState<number>(2);
   const activeDish = useMemo(
     () => MENU_DISHES.find((d) => d.id === selectedDishId) ?? MENU_DISHES[0],
     [selectedDishId]
@@ -300,7 +343,119 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
       });
     }, 2400);
 
+    return {
+            ...s,
+            energy: nextEnergy,
+            x: targetX,
+            y: targetY,
+          };
+        });
+      });
+
+      setGuests((prevGuests) => {
+        // 1. Xử lý chuyển trạng thái cho từng khách đang có trong quán
+        let updated = prevGuests.map((g) => {
+          if (g.state === 'ordering') {
+            if (g.timer <= 1) {
+              const emptyTable = tables.find((t) => t.status === 'empty');
+              if (emptyTable) {
+                return {
+                  ...g,
+                  state: 'walking_to_table' as GuestState,
+                  targetTableId: emptyTable.id,
+                  x: emptyTable.x - 3,
+                  y: emptyTable.y - 2,
+                  timer: 1,
+                };
+              }
+              return g;
+            }
+            return { ...g, timer: g.timer - 1 };
+          }
+
+          if (g.state === 'walking_to_table') {
+            return { ...g, state: 'waiting_food' as GuestState, timer: 2 };
+          }
+
+          if (g.state === 'waiting_food') {
+            if (g.timer <= 1) {
+              return { ...g, state: 'eating' as GuestState, timer: 3 };
+            }
+            return { ...g, timer: g.timer - 1 };
+          }
+
+          if (g.state === 'eating') {
+            if (g.timer <= 1) {
+              setServedCount((c) => c + 1);
+              return {
+                ...g,
+                state: 'leaving' as GuestState,
+                x: DOOR_SPOT.x,
+                y: DOOR_SPOT.y,
+                timer: 1,
+              };
+            }
+            return { ...g, timer: g.timer - 1 };
+          }
+
+          if (g.state === 'leaving') {
+            return { ...g, timer: g.timer - 1 };
+          }
+
+          return g;
+        });
+
+        // Xóa khách đã đi khuất ra cửa
+        updated = updated.filter((g) => !(g.state === 'leaving' && g.timer <= 0));
+
+        // 2. Cho khách đầu hàng bước vào quầy Order nếu quầy đang trống
+        const someoneOrdering = updated.some((g) => g.state === 'ordering');
+        const hasEmptyTable = tables.some((t) => t.status === 'empty');
+        if (!someoneOrdering && hasEmptyTable) {
+          const firstInQueue = updated.find((g) => g.state === 'queuing');
+          if (firstInQueue) {
+            firstInQueue.state = 'ordering';
+            firstInQueue.x = ORDER_SPOT.x;
+            firstInQueue.y = ORDER_SPOT.y;
+            firstInQueue.timer = 1;
+          }
+        }
+
+        // 3. Dồn hàng chờ tiến lên đúng vị trí QUEUE_SPOTS
+        let qIdx = 0;
+        updated = updated.map((g) => {
+          if (g.state === 'queuing') {
+            const spot = QUEUE_SPOTS[Math.min(qIdx, QUEUE_SPOTS.length - 1)];
+            qIdx += 1;
+            return { ...g, x: spot.x, y: spot.y };
+          }
+          return g;
+        });
+
+        // 4. Sinh thêm khách mới nếu hàng chờ chưa đủ 3 người
+        const queueCount = updated.filter((g) => g.state === 'queuing').length;
+        if (queueCount < 3 && Math.random() > 0.35) {
+          const spot = QUEUE_SPOTS[queueCount];
+          updated.push({
+            id: nextGuestId,
+            avatarIndex: nextGuestId % RESTAURANT_ASSETS.customers.length,
+            state: 'queuing',
+            x: spot.x,
+            y: spot.y,
+            targetTableId: null,
+            dishId: activeDish.id,
+            dishEmoji: activeDish.emoji,
+            timer: 1,
+          });
+          setNextGuestId((id) => id + 1);
+        }
+
+        return updated;
+      });
+    }, 2400);
+
     return () => window.clearInterval(interval);
+  }, [activeDish.id, activeDish.emoji, servedCount, tables, nextGuestId]);
   }, [activeDish.id, activeDish.emoji, servedCount]);
 
   const handleRestStaff = (staffId: string) => {
@@ -581,6 +736,46 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
                 />
               </div>
             ))}
+            ))}
+
+            {/* 👇👇👇 DÁN VÀO NGAY CHỖ NÀY 👇👇👇 */}
+            {guests.map((g) => {
+              const dishImg = RESTAURANT_ASSETS.dishes[g.dishId];
+              return (
+                <div
+                  key={g.id}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none transition-all duration-[1800ms] ease-in-out"
+                  style={{ left: `${g.x}%`, top: `${g.y}%`, zIndex: 35 + Math.round(g.y) }}
+                >
+                  {g.state === 'ordering' && (
+                    <div className="mb-0.5 px-1.5 py-0.5 rounded-full bg-[#fef3c7] border-2 border-[#6c4732] text-[10px] font-black shadow-sm">
+                      📋 Order
+                    </div>
+                  )}
+
+                  {g.state === 'waiting_food' && (
+                    <div className="mb-0.5 px-1.5 py-0.5 rounded-full bg-[#fffaf0] border-2 border-[#6c4732] shadow-sm flex items-center justify-center">
+                      {dishImg ? (
+                        <img src={dishImg} alt="Món ăn" className="w-4 h-4 object-contain" />
+                      ) : (
+                        <span className="text-[10px] leading-none">{g.dishEmoji}</span>
+                      )}
+                    </div>
+                  )}
+
+                  <img
+                    src={RESTAURANT_ASSETS.customers[g.avatarIndex]}
+                    alt="Khách hàng"
+                    draggable={false}
+                    className="w-11 sm:w-12 h-auto object-contain drop-shadow-sm"
+                  />
+                </div>
+              );
+            })}
+            {/* 👆👆👆 KẾT THÚC ĐOẠN DÁN 👆👆👆 */}
+
+          </div>
+        </section>
           </div>
         </section>
 
