@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { RestaurantProp } from './RestaurantProp';
 import { RestaurantModal } from './RestaurantModal';
 import { MAP_LAYOUT_CONFIG } from '../data/openWorldConfig';
-import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose, ActiveMiniEvent, FarmDecorationsState, FenceStyle, HouseRoofStyle, WeatherState, SurpriseVisitorState } from '../types/game';
+import { SoilPlot, InventoryItem, FarmAnimal, PondFish, FriendFarmSnapshot, CareEventType, GuardDogState, ActiveProcessingJob, SoilTier, AvatarConfig, EquippedOutfitState, FarmerActionPose, ActiveMiniEvent, FarmDecorationsState, FenceStyle, HouseRoofStyle, WeatherState, SurpriseVisitorState, RestaurantState, RestaurantOfflineReport } from '../types/game';
+import { createDefaultRestaurantState } from '../data/restaurantConfig';
 import { CROPS_CONFIG, SOIL_TIERS_CONFIG, getEffectiveGrowthTime, normalizeSoilTier, getSoilTierLevel, getNextSoilTier, getSoilTierByLevel, CARE_ALL_COOLDOWN_SEC, getPondThemeConfig, FISH_BREED_FEE_COINS, FISH_BREED_DURATION_MIN } from '../data/gameConfig';
 import { getCropSprite, getSoilSprite } from '../utils/sprites';
 import { DEFAULT_AVATAR_CONFIG } from '../data/avatarConfig';
@@ -136,9 +137,27 @@ interface CozyFarmViewProps {
   factoryQueue?: ActiveProcessingJob[];
   inventory: InventoryItem[];
   playerLevel: number;
+  playerXp?: number;
+  playerXpNext?: number;
   playerCoins: number;
   playerGems: number;
-  onCollectRestaurantCoins?: (amount: number) => void;
+  restaurantState?: RestaurantState;
+  onSyncRestaurantState?: (next: RestaurantState, syncCloud?: boolean) => void;
+  onProcessRestaurantOffline?: () => RestaurantOfflineReport | null;
+  onClearRestaurantOfflineReport?: () => void;
+  onClaimRestaurantOfflineReport?: () => { coins: number; xp: number };
+  onCollectRestaurantCoins?: () => { coins: number; xp: number };
+  onSaveRestaurantLayout?: (payload: {
+    furnitureLayout: NonNullable<RestaurantState['furnitureLayout']>;
+    furnitureInventory: Record<string, number>;
+    coinsDelta: number;
+  }) => { ok: boolean; coins: number; layout: NonNullable<RestaurantState['furnitureLayout']>; inventory: Record<string, number> };
+  onExpandRestaurantGrid?: (targetSize: NonNullable<RestaurantState['gridSize']>) => {
+    ok: boolean;
+    reason?: string;
+    gridSize: NonNullable<RestaurantState['gridSize']>;
+    coins: number;
+  };
   visitingFriend?: FriendFarmSnapshot | null;
   onLeaveFriend?: () => void;
   onHelpFriendPlot?: (plotId: number) => { event: CareEventType; xp: number; coins: number; label: string } | null;
@@ -1647,9 +1666,18 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   factoryQueue = [],
   inventory,
   playerLevel,
+  playerXp = 0,
+  playerXpNext = 100,
   playerCoins,
   playerGems,
+  restaurantState,
+  onSyncRestaurantState,
+  onProcessRestaurantOffline,
+  onClearRestaurantOfflineReport,
+  onClaimRestaurantOfflineReport,
   onCollectRestaurantCoins,
+  onSaveRestaurantLayout,
+  onExpandRestaurantGrid,
   visitingFriend = null,
   onLeaveFriend,
   onHelpFriendPlot,
@@ -1766,8 +1794,11 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   const [mapLayout, setMapLayout] = useState<MapLayoutConfig>(DEFAULT_MAP_LAYOUT);
   const mapLayoutRef = React.useRef<MapLayoutConfig>(DEFAULT_MAP_LAYOUT);
   mapLayoutRef.current = mapLayout;
-const [showRestaurant, setShowRestaurant] = useState(false);
-const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
+  const [showRestaurant, setShowRestaurant] = useState(false);
+  const [offlineRestaurantReport, setOfflineRestaurantReport] = useState<RestaurantOfflineReport | null>(null);
+  const fallbackRestaurantState = React.useMemo(() => createDefaultRestaurantState(), []);
+  const activeRestaurantState = restaurantState ?? fallbackRestaurantState;
+  const restaurantPendingCoins = activeRestaurantState.pendingCoins ?? 0;
   // Admin editor UI state (strictly inert when !isSheetAdmin || isVisiting)
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
   const [editorMode, setEditorMode] = useState<AdminEditorMode>('select');
@@ -5184,7 +5215,11 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                             restaurantLocalY + 70,
                             'wave',
                             '🍽️',
-                            () => setShowRestaurant(true),
+                            () => {
+                              const rep = onProcessRestaurantOffline?.() ?? null;
+                              setOfflineRestaurantReport(rep);
+                              setShowRestaurant(true);
+                            },
                             320
                           );
                         }
@@ -6671,21 +6706,34 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
         />
       )}
       {showRestaurant && (
-  <RestaurantModal
-    playerCoins={playerCoins}
-    pendingCoins={restaurantPendingCoins}
-    onConsumeEnergy={onConsumeEnergy}
-    onCollectCoins={() => {
-  if (restaurantPendingCoins <= 0) return;
-  const collected = restaurantPendingCoins;
-  onCollectRestaurantCoins?.(collected);
-  onShowToast?.(`Đã thu ${collected.toLocaleString('vi-VN')} xu từ Nhà Hàng!`, 'success');
-  setRestaurantPendingCoins(0);
-}}
-    onShowToast={(msg, type) => onShowToast?.(msg, type)}
-    onClose={() => setShowRestaurant(false)}
-  />
-)}
+        <RestaurantModal
+          playerLevel={playerLevel}
+          playerXp={playerXp}
+          playerXpNext={playerXpNext}
+          playerCoins={playerCoins}
+          initialState={activeRestaurantState}
+          offlineReport={offlineRestaurantReport ?? activeRestaurantState.lastOfflineReport ?? null}
+          onSyncState={(next, syncCloud) => onSyncRestaurantState?.(next, syncCloud)}
+          onClearOfflineReport={() => {
+            setOfflineRestaurantReport(null);
+            onClearRestaurantOfflineReport?.();
+          }}
+          onClaimOfflineReport={() => {
+            setOfflineRestaurantReport(null);
+            return onClaimRestaurantOfflineReport
+              ? onClaimRestaurantOfflineReport()
+              : { coins: 0, xp: 0 };
+          }}
+          onConsumeEnergy={onConsumeEnergy}
+          onCollectCoins={() =>
+            onCollectRestaurantCoins ? onCollectRestaurantCoins() : { coins: 0, xp: 0 }
+          }
+          onSaveLayout={onSaveRestaurantLayout}
+          onExpandGrid={onExpandRestaurantGrid}
+          onShowToast={(msg, type) => onShowToast?.(msg, type)}
+          onClose={() => setShowRestaurant(false)}
+        />
+      )}
       {showFloatingToolCursor && toolCursor.visible && (() => {
         const hotspot = TOOL_CURSOR_HOTSPOTS[activeTool];
         return (
