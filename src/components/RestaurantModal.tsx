@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpCircle,
   ChefHat,
   Coins,
   Flame,
@@ -65,10 +66,20 @@ interface DiningTable {
   y: number;
   status: TableStatus;
   timer: number;
+  patience: number; // 0..100
+  pendingTip: number;
   guestIndex: number;
   dishId: string;
   dishEmoji: string;
 }
+
+interface FloatingCoin {
+  id: number;
+  x: number;
+  y: number;
+  text: string;
+}
+
 type GuestState =
   | 'queuing'
   | 'ordering'
@@ -87,19 +98,21 @@ interface Guest {
   dishId: string;
   dishEmoji: string;
   timer: number;
+  patience: number; // 0..100
 }
 
-// 3 vị trí xếp hàng nối tiếp từ cửa chính (28, 72) ra vỉa hè
+// 3 vị trí xếp hàng nối tiếp từ cửa chính ra vỉa hè
 const QUEUE_SPOTS = [
   { x: 30, y: 39 },
   { x: 25, y: 33 },
   { x: 20, y: 27 },
 ];
 
-// Vị trí khách đứng gọi món trước quầy giao đồ (39, 50)
+// Vị trí khách đứng gọi món trước quầy giao đồ
 const ORDER_SPOT = { x: 43, y: 55 };
 // Cửa ra vào
 const DOOR_SPOT = { x: 34, y: 44 };
+
 interface MenuDish {
   id: string;
   name: string;
@@ -190,19 +203,27 @@ const MENU_DISHES: MenuDish[] = [
 
 // Tọa độ (%) đặt trên nền bg-outdoor-street.png
 const INITIAL_STAFF: StaffMember[] = [
-  { id: 'staff_chef', name: 'Bác Ba Bếp', role: 'chef', roleLabel: 'Đầu bếp', energy: 86, drainPerTick: 4, x: 30, y: 40 },
-  { id: 'staff_waiter', name: 'Bé Na', role: 'waiter', roleLabel: 'Phục vụ', energy: 78, drainPerTick: 3, x: 47, y: 54 },
-  { id: 'staff_cleaner', name: 'Anh Tí', role: 'cleaner', roleLabel: 'Dọn dẹp', energy: 90, drainPerTick: 2.5, x: 64, y: 69 },
+  { id: 'staff_chef', name: 'Bác Ba Bếp', role: 'chef', roleLabel: 'Đầu bếp', energy: 86, drainPerTick: 3.5, x: 47, y: 40 },
+  { id: 'staff_waiter', name: 'Bé Na', role: 'waiter', roleLabel: 'Phục vụ', energy: 78, drainPerTick: 2.8, x: 47, y: 54 },
+  { id: 'staff_cleaner', name: 'Anh Tí', role: 'cleaner', roleLabel: 'Dọn dẹp', energy: 90, drainPerTick: 2.2, x: 64, y: 69 },
 ];
 
 const INITIAL_TABLES: DiningTable[] = [
-  { id: 1, x: 43, y: 66, status: 'eating', timer: 3, guestIndex: 0, dishId: 'carrot_soup', dishEmoji: '🥕' },
-  { id: 2, x: 55, y: 56, status: 'waiting', timer: 2, guestIndex: 1, dishId: 'berry_salad', dishEmoji: '🥗' },
-  { id: 3, x: 67, y: 46, status: 'dirty', timer: 0, guestIndex: 0, dishId: 'grilled_fish', dishEmoji: '🐟' },
-  { id: 4, x: 54, y: 76, status: 'empty', timer: 2, guestIndex: 1, dishId: 'cheese_toast', dishEmoji: '🧀' },
-  { id: 5, x: 66, y: 66, status: 'eating', timer: 4, guestIndex: 0, dishId: 'herb_steak', dishEmoji: '🥩' },
-  { id: 6, x: 77, y: 56, status: 'waiting', timer: 1, guestIndex: 1, dishId: 'farm_hotpot', dishEmoji: '🍲' },
+  { id: 1, x: 43, y: 66, status: 'eating', timer: 3, patience: 100, pendingTip: 0, guestIndex: 0, dishId: 'carrot_soup', dishEmoji: '🥕' },
+  { id: 2, x: 55, y: 56, status: 'waiting', timer: 2, patience: 85, pendingTip: 0, guestIndex: 1, dishId: 'berry_salad', dishEmoji: '🥗' },
+  { id: 3, x: 67, y: 46, status: 'dirty', timer: 0, patience: 100, pendingTip: 85, guestIndex: 0, dishId: 'grilled_fish', dishEmoji: '🐟' },
+  { id: 4, x: 54, y: 76, status: 'empty', timer: 2, patience: 100, pendingTip: 0, guestIndex: 1, dishId: 'cheese_toast', dishEmoji: '🧀' },
+  { id: 5, x: 66, y: 66, status: 'eating', timer: 4, patience: 100, pendingTip: 0, guestIndex: 0, dishId: 'herb_steak', dishEmoji: '🥩' },
+  { id: 6, x: 77, y: 56, status: 'waiting', timer: 1, patience: 92, pendingTip: 0, guestIndex: 1, dishId: 'farm_hotpot', dishEmoji: '🍲' },
 ];
+
+function getDishPriceAtLevel(basePrice: number, lv: number): number {
+  return Math.round(basePrice * (1 + (lv - 1) * 0.25));
+}
+
+function getUpgradeCost(basePrice: number, lv: number): number {
+  return Math.round(basePrice * 4 * lv);
+}
 
 export const RestaurantModal: React.FC<RestaurantModalProps> = ({
   playerCoins,
@@ -215,9 +236,16 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
   const [staff, setStaff] = useState<StaffMember[]>(INITIAL_STAFF);
   const [tables, setTables] = useState<DiningTable[]>(INITIAL_TABLES);
   const [selectedDishId, setSelectedDishId] = useState<string>(MENU_DISHES[0].id);
+  const [dishLevels, setDishLevels] = useState<Record<string, number>>(() =>
+    Object.fromEntries(MENU_DISHES.map((d) => [d.id, 1]))
+  );
+  const [localCoinsEarned, setLocalCoinsEarned] = useState<number>(0);
   const [servedCount, setServedCount] = useState<number>(4);
+  const [missedCount, setMissedCount] = useState<number>(0);
   const [stoveProgress, setStoveProgress] = useState<[number, number]>([45, 78]);
-const [guests, setGuests] = useState<Guest[]>([
+  const [floatingCoins, setFloatingCoins] = useState<FloatingCoin[]>([]);
+
+  const [guests, setGuests] = useState<Guest[]>([
     {
       id: 1,
       avatarIndex: 0,
@@ -228,9 +256,11 @@ const [guests, setGuests] = useState<Guest[]>([
       dishId: MENU_DISHES[0].id,
       dishEmoji: MENU_DISHES[0].emoji,
       timer: 1,
+      patience: 100,
     },
   ]);
   const [nextGuestId, setNextGuestId] = useState<number>(2);
+
   // Chế độ Admin kéo thả, lật hướng & chỉnh kích thước đồ vật
   const [isAdminEdit, setIsAdminEdit] = useState(false);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
@@ -242,6 +272,21 @@ const [guests, setGuests] = useState<Guest[]>([
     stove1: { x: 46, y: 39, flip: true, size: 76 },
     stove2: { x: 54, y: 35, flip: true, size: 76 },
   });
+
+  const activeDish = useMemo(
+    () => MENU_DISHES.find((d) => d.id === selectedDishId) ?? MENU_DISHES[0],
+    [selectedDishId]
+  );
+  const activeDishLv = dishLevels[activeDish.id] ?? 1;
+  const activeDishPrice = getDishPriceAtLevel(activeDish.price, activeDishLv);
+
+  const spawnFloatingCoin = (x: number, y: number, text: string) => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setFloatingCoins((prev) => [...prev.slice(-10), { id, x, y, text }]);
+    window.setTimeout(() => {
+      setFloatingCoins((prev) => prev.filter((c) => c.id !== id));
+    }, 1100);
+  };
 
   const toggleFlip = (key: keyof typeof decorPos) => {
     setDecorPos((prev) => ({
@@ -263,12 +308,8 @@ const [guests, setGuests] = useState<Guest[]>([
       tables: tables.map((t) => ({ id: t.id, x: t.x, y: t.y })),
     };
     navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-    alert('Đã copy toàn bộ tọa độ nội thất & bàn ăn! Bạn gửi vào chat để lưu cố định nhé.');
+    onShowToast('Đã copy toàn bộ tọa độ nội thất & bàn ăn!', 'success');
   };
-  const activeDish = useMemo(
-    () => MENU_DISHES.find((d) => d.id === selectedDishId) ?? MENU_DISHES[0],
-    [selectedDishId]
-  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -278,7 +319,7 @@ const [guests, setGuests] = useState<Guest[]>([
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-// Vòng lặp mô phỏng nhà hàng (nấu ăn, nhân viên di chuyển, khách xếp hàng)
+  // Vòng lặp mô phỏng nhà hàng (nấu ăn, kiên nhẫn khách, tiền rơi trên bàn, nhân viên di chuyển)
   useEffect(() => {
     const interval = window.setInterval(() => {
       setStaff((prevStaff) => {
@@ -288,13 +329,19 @@ const [guests, setGuests] = useState<Guest[]>([
 
         setStoveProgress(([p1, p2]) => {
           if (chefEnergy <= 0) return [p1, p2];
-          return [(p1 + 18) % 100, (p2 + 14) % 100];
+          return [(p1 + 22) % 100, (p2 + 17) % 100];
         });
 
         setTables((prevTables) =>
           prevTables.map((t, idx) => {
             if (t.status === 'eating') {
-              if (t.timer <= 1) return { ...t, status: 'dirty', timer: 0 };
+              if (t.timer <= 1) {
+                const earned = getDishPriceAtLevel(
+                  MENU_DISHES.find((d) => d.id === t.dishId)?.price ?? activeDishPrice,
+                  dishLevels[t.dishId] ?? 1
+                );
+                return { ...t, status: 'dirty', timer: 0, patience: 100, pendingTip: earned };
+              }
               return { ...t, timer: t.timer - 1 };
             }
             if (t.status === 'waiting') {
@@ -305,16 +352,34 @@ const [guests, setGuests] = useState<Guest[]>([
                     ...t,
                     status: 'eating',
                     timer: 4,
+                    patience: 100,
                     dishId: activeDish.id,
                     dishEmoji: activeDish.emoji,
                   };
                 }
-                return { ...t, timer: t.timer - 1 };
+                return {
+                  ...t,
+                  timer: t.timer - 1,
+                  patience: Math.max(0, t.patience - 10),
+                };
               }
-              return t;
+              // Khách đợi lâu bị tụt kiên nhẫn
+              const nextPatience = t.patience - 18;
+              if (nextPatience <= 0) {
+                setMissedCount((m) => m + 1);
+                spawnFloatingCoin(t.x, t.y - 6, '😡 Bỏ đi!');
+                return { ...t, status: 'empty', timer: 2, patience: 100, pendingTip: 0 };
+              }
+              return { ...t, patience: nextPatience };
             }
             if (t.status === 'dirty') {
-              if (cleanerEnergy > 0) return { ...t, status: 'empty', timer: 2 };
+              if (cleanerEnergy > 0) {
+                if (t.pendingTip > 0) {
+                  setLocalCoinsEarned((c) => c + t.pendingTip);
+                  spawnFloatingCoin(t.x, t.y - 5, `+${t.pendingTip} 🪙`);
+                }
+                return { ...t, status: 'empty', timer: 2, patience: 100, pendingTip: 0 };
+              }
               return t;
             }
             if (t.timer <= 1) {
@@ -322,6 +387,7 @@ const [guests, setGuests] = useState<Guest[]>([
                 ...t,
                 status: 'waiting',
                 timer: 2,
+                patience: 100,
                 guestIndex: (idx + servedCount + 1) % RESTAURANT_ASSETS.customers.length,
                 dishId: activeDish.id,
                 dishEmoji: activeDish.emoji,
@@ -339,13 +405,12 @@ const [guests, setGuests] = useState<Guest[]>([
           let targetY = s.y;
 
           if (s.role === 'chef') {
-           // Di chuyển qua lại giữa Bếp 1 (46, 39) và Bếp 2 (54, 35)
-  const atStove1 = s.x < 50;
-  targetX = atStove1 ? 53 : 47;
-  targetY = atStove1 ? 39 : 43;
+            const atStove1 = s.x < 50;
+            targetX = atStove1 ? 53 : 47;
+            targetY = atStove1 ? 39 : 43;
           } else if (s.role === 'waiter') {
             const activeTables = tables.filter((t) => t.status === 'waiting' || t.status === 'eating');
-            if (activeTables.length > 0 && Math.random() > 0.35) {
+            if (activeTables.length > 0 && Math.random() > 0.3) {
               const pick = activeTables[Math.floor(Math.random() * activeTables.length)];
               targetX = pick.x - 4;
               targetY = pick.y + 3;
@@ -387,9 +452,16 @@ const [guests, setGuests] = useState<Guest[]>([
                   x: emptyTable.x - 3,
                   y: emptyTable.y - 2,
                   timer: 1,
+                  patience: 100,
                 };
               }
-              return g;
+              const nextP = g.patience - 15;
+              if (nextP <= 0) {
+                setMissedCount((m) => m + 1);
+                spawnFloatingCoin(g.x, g.y - 6, '😡 Hết bàn!');
+                return { ...g, state: 'leaving' as GuestState, x: DOOR_SPOT.x, y: DOOR_SPOT.y, timer: 1 };
+              }
+              return { ...g, patience: nextP };
             }
             return { ...g, timer: g.timer - 1 };
           }
@@ -402,7 +474,7 @@ const [guests, setGuests] = useState<Guest[]>([
             if (g.timer <= 1) {
               return { ...g, state: 'eating' as GuestState, timer: 3 };
             }
-            return { ...g, timer: g.timer - 1 };
+            return { ...g, timer: g.timer - 1, patience: Math.max(0, g.patience - 12) };
           }
 
           if (g.state === 'eating') {
@@ -437,6 +509,7 @@ const [guests, setGuests] = useState<Guest[]>([
             firstInQueue.x = ORDER_SPOT.x;
             firstInQueue.y = ORDER_SPOT.y;
             firstInQueue.timer = 1;
+            firstInQueue.patience = 100;
           }
         }
 
@@ -463,16 +536,17 @@ const [guests, setGuests] = useState<Guest[]>([
             dishId: activeDish.id,
             dishEmoji: activeDish.emoji,
             timer: 1,
+            patience: 100,
           });
           setNextGuestId((id) => id + 1);
         }
 
         return updated;
       });
-    }, 2400);
+    }, 2200);
 
     return () => window.clearInterval(interval);
-  }, [activeDish.id, activeDish.emoji, servedCount, tables, nextGuestId]);
+  }, [activeDish.id, activeDish.emoji, activeDishPrice, dishLevels, servedCount, tables, nextGuestId]);
 
   const handleRestStaff = (staffId: string) => {
     const member = staff.find((s) => s.id === staffId);
@@ -490,27 +564,63 @@ const [guests, setGuests] = useState<Guest[]>([
   const handleSelectDish = (dish: MenuDish) => {
     if (onConsumeEnergy && !onConsumeEnergy(2)) return;
     setSelectedDishId(dish.id);
-    onShowToast(`Đã chọn nấu món chính: ${dish.emoji} ${dish.name} (+${dish.price} xu/phần · -2 ⚡)`, 'info');
+    const lv = dishLevels[dish.id] ?? 1;
+    const price = getDishPriceAtLevel(dish.price, lv);
+    onShowToast(`Đã chọn nấu: ${dish.emoji} ${dish.name} Lv.${lv} (+${price} xu/phần · -2 ⚡)`, 'info');
+  };
+
+  const handleUpgradeDish = (e: React.MouseEvent, dish: MenuDish) => {
+    e.stopPropagation();
+    const curLv = dishLevels[dish.id] ?? 1;
+    if (curLv >= 5) {
+      onShowToast(`${dish.name} đã đạt cấp tối đa (Lv.5)!`, 'info');
+      return;
+    }
+    const cost = getUpgradeCost(dish.price, curLv);
+    if (playerCoins + localCoinsEarned < cost) {
+      onShowToast(`Cần ${cost.toLocaleString('vi-VN')} xu để nâng cấp ${dish.name}!`, 'error');
+      return;
+    }
+    setDishLevels((prev) => ({ ...prev, [dish.id]: curLv + 1 }));
+    setLocalCoinsEarned((c) => Math.max(0, c - cost));
+    const newPrice = getDishPriceAtLevel(dish.price, curLv + 1);
+    onShowToast(`🎉 Đã nâng ${dish.name} lên Lv.${curLv + 1}! Giá bán tăng thành +${newPrice} xu!`, 'success');
   };
 
   const handleQuickCleanTable = (tableId: number) => {
+    const tbl = tables.find((t) => t.id === tableId);
+    if (!tbl || tbl.status !== 'dirty') return;
+    const tip = tbl.pendingTip > 0 ? tbl.pendingTip : activeDishPrice;
+    setLocalCoinsEarned((c) => c + tip);
+    spawnFloatingCoin(tbl.x, tbl.y - 6, `+${tip} 🪙`);
     setTables((prev) =>
-      prev.map((t) => (t.id === tableId && t.status === 'dirty' ? { ...t, status: 'empty', timer: 1 } : t))
+      prev.map((t) =>
+        t.id === tableId ? { ...t, status: 'empty', timer: 1, patience: 100, pendingTip: 0 } : t
+      )
     );
-    onShowToast(`Đã phụ dọn sạch bàn số ${tableId}!`, 'success');
+    onShowToast(`Đã dọn bàn số ${tableId} & thu nhanh +${tip} xu!`, 'success');
   };
 
+  const totalPendingCoins = pendingCoins + localCoinsEarned;
+
   const handleCollect = () => {
-    if (pendingCoins <= 0) {
+    if (totalPendingCoins <= 0) {
       onShowToast('Chưa có tiền chờ thu lúc này.', 'info');
       return;
     }
+    setLocalCoinsEarned(0);
     onCollectCoins();
   };
 
   const renderEnergyBarColor = (energy: number) => {
     if (energy > 55) return 'bg-emerald-500';
     if (energy > 25) return 'bg-amber-400';
+    return 'bg-rose-500';
+  };
+
+  const renderPatienceColor = (patience: number) => {
+    if (patience > 60) return 'bg-emerald-400';
+    if (patience > 30) return 'bg-amber-400';
     return 'bg-rose-500';
   };
 
@@ -538,7 +648,8 @@ const [guests, setGuests] = useState<Guest[]>([
               <span className="truncate">Nhà Hàng Vui Vẻ</span>
             </h2>
             <p className="text-[10px] sm:text-xs font-bold text-[#8c6248] truncate">
-              Đang nấu: {activeDish.emoji} {activeDish.name} · Đã phục vụ {servedCount} lượt
+              Đang nấu: {activeDish.emoji} {activeDish.name} Lv.{activeDishLv} · Phục vụ {servedCount} lượt
+              {missedCount > 0 ? ` · Bỏ đi ${missedCount}` : ''}
             </p>
           </div>
         </div>
@@ -555,14 +666,14 @@ const [guests, setGuests] = useState<Guest[]>([
             type="button"
             onClick={handleCollect}
             className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full border-2 font-black text-xs sm:text-sm shadow-sm transition cursor-pointer ${
-              pendingCoins > 0
+              totalPendingCoins > 0
                 ? 'bg-[#ef4444] hover:bg-[#dc2626] text-[#fffaf0] border-[#6c4732] animate-pulse'
                 : 'bg-[#efe4d0] text-[#9b7a64] border-[#c4a890]'
             }`}
           >
             <Sparkles className="w-4 h-4 shrink-0" />
             <span>
-              Thu tiền{pendingCoins > 0 ? ` (+${pendingCoins.toLocaleString('vi-VN')})` : ''}
+              Thu tiền{totalPendingCoins > 0 ? ` (+${totalPendingCoins.toLocaleString('vi-VN')})` : ''}
             </span>
           </button>
         </div>
@@ -589,119 +700,121 @@ const [guests, setGuests] = useState<Guest[]>([
               </span>
             </div>
             <span className="text-[11px] font-bold text-[#8c6248]">
-              Mẹo: Bấm vào bàn bẩn để phụ dọn nhanh
+              Mẹo: Bấm thẳng vào bàn bẩn để dọn & thu tiền nhanh!
             </span>
           </div>
 
           {/* Full-bleed Outdoor Background + Positioned Sprites */}
           <div
-          className="flex-1 relative overflow-hidden bg-cover bg-center select-none"
-          style={{ backgroundImage: `url(${RESTAURANT_ASSETS.bg})` }}
-         onPointerMove={(e) => {
-            if (!isAdminEdit || !draggingKey) return;
-            const rect = e.currentTarget.getBoundingClientRect();
-            const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
-            const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+            className="flex-1 relative overflow-hidden bg-cover bg-center select-none"
+            style={{ backgroundImage: `url(${RESTAURANT_ASSETS.bg})` }}
+            onPointerMove={(e) => {
+              if (!isAdminEdit || !draggingKey) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+              const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
 
-            if (draggingKey.startsWith('table-')) {
-              const tableId = Number(draggingKey.replace('table-', ''));
-              setTables((prev) =>
-                prev.map((t) => (t.id === tableId ? { ...t, x, y } : t))
-              );
-            } else {
-              setDecorPos((prev) => ({
-                ...prev,
-                [draggingKey]: { ...prev[draggingKey as keyof typeof prev], x, y },
-              }));
-            }
-          }}
-          onPointerUp={() => setDraggingKey(null)}
-        >
+              if (draggingKey.startsWith('table-')) {
+                const tableId = Number(draggingKey.replace('table-', ''));
+                setTables((prev) =>
+                  prev.map((t) => (t.id === tableId ? { ...t, x, y } : t))
+                );
+              } else {
+                setDecorPos((prev) => ({
+                  ...prev,
+                  [draggingKey]: { ...prev[draggingKey as keyof typeof prev], x, y },
+                }));
+              }
+            }}
+            onPointerUp={() => setDraggingKey(null)}
+          >
             {/* Thanh công cụ Admin chỉnh bố cục */}
-          <div className="absolute top-2 right-2 z-50 flex gap-2">
-            <button
-              onClick={() => setIsAdminEdit((v) => !v)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold border-2 shadow-sm transition ${
-                isAdminEdit
-                  ? 'bg-amber-400 border-[#6c4732] text-[#4a2f20]'
-                  : 'bg-[#fffaf0]/90 border-[#6c4732] text-[#6c4732]'
-              }`}
-            >
-              {isAdminEdit ? '✅ Xong' : '🛠 Sửa bố cục'}
-            </button>
-            {isAdminEdit && (
+            <div className="absolute top-2 right-2 z-50 flex gap-2">
               <button
-                onClick={handleCopyLayout}
-                className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-white border-2 border-[#6c4732] shadow-sm"
+                onClick={() => setIsAdminEdit((v) => !v)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold border-2 shadow-sm transition cursor-pointer ${
+                  isAdminEdit
+                    ? 'bg-amber-400 border-[#6c4732] text-[#4a2f20]'
+                    : 'bg-[#fffaf0]/90 border-[#6c4732] text-[#6c4732]'
+                }`}
               >
-                📋 Copy tọa độ
+                {isAdminEdit ? '✅ Xong' : '🛠 Sửa bố cục'}
               </button>
-            )}
-          </div>
-
-          {isAdminEdit && selectedKey && (
-            <div className="absolute top-12 right-2 z-50 bg-[#fffaf0]/95 border-2 border-[#6c4732] rounded-xl px-3 py-2 shadow-md flex items-center gap-2 text-xs font-bold text-[#4a2f20]">
-              <span>{selectedKey}:</span>
-              <button
-                onClick={() => changeSize(selectedKey, decorPos[selectedKey].size - 4)}
-                className="w-6 h-6 rounded bg-amber-200 border border-[#6c4732] hover:bg-amber-300"
-              >
-                -
-              </button>
-              <input
-                type="range"
-                min={24}
-                max={220}
-                value={decorPos[selectedKey].size}
-                onChange={(e) => changeSize(selectedKey, Number(e.target.value))}
-                className="w-24 accent-[#6c4732]"
-              />
-              <button
-                onClick={() => changeSize(selectedKey, decorPos[selectedKey].size + 4)}
-                className="w-6 h-6 rounded bg-amber-200 border border-[#6c4732] hover:bg-amber-300"
-              >
-                +
-              </button>
-              <span className="w-9 text-right">{decorPos[selectedKey].size}px</span>
+              {isAdminEdit && (
+                <button
+                  onClick={handleCopyLayout}
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500 text-white border-2 border-[#6c4732] shadow-sm cursor-pointer"
+                >
+                  📋 Copy tọa độ
+                </button>
+              )}
             </div>
-          )}
+
+            {isAdminEdit && selectedKey && (
+              <div className="absolute top-12 right-2 z-50 bg-[#fffaf0]/95 border-2 border-[#6c4732] rounded-xl px-3 py-2 shadow-md flex items-center gap-2 text-xs font-bold text-[#4a2f20]">
+                <span>{selectedKey}:</span>
+                <button
+                  onClick={() => changeSize(selectedKey, decorPos[selectedKey].size - 4)}
+                  className="w-6 h-6 rounded bg-amber-200 border border-[#6c4732] hover:bg-amber-300"
+                >
+                  -
+                </button>
+                <input
+                  type="range"
+                  min={24}
+                  max={220}
+                  value={decorPos[selectedKey].size}
+                  onChange={(e) => changeSize(selectedKey, Number(e.target.value))}
+                  className="w-24 accent-[#6c4732]"
+                />
+                <button
+                  onClick={() => changeSize(selectedKey, decorPos[selectedKey].size + 4)}
+                  className="w-6 h-6 rounded bg-amber-200 border border-[#6c4732] hover:bg-amber-300"
+                >
+                  +
+                </button>
+                <span className="w-9 text-right">{decorPos[selectedKey].size}px</span>
+              </div>
+            )}
+
             {/* Exterior Door & Mailbox */}
             <div
-            className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
-              isAdminEdit
-                ? `cursor-move rounded-lg ${
-                    selectedKey === 'door'
-                      ? 'ring-2 ring-emerald-500 bg-emerald-100/30'
-                      : 'ring-2 ring-amber-400 bg-amber-100/20'
-                  }`
-                : 'pointer-events-none'
-            }`}
-            style={{ left: `${decorPos.door.x}%`, top: `${decorPos.door.y}%`, zIndex: 15 }}
-            onPointerDown={() => {
-              if (!isAdminEdit) return;
-              setSelectedKey('door');
-              setDraggingKey('door');
-            }}
-          >
-            {isAdminEdit && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleFlip('door');
-                }}
-                className="mb-1 px-1.5 py-0.5 text-[10px] font-bold bg-white border border-[#6c4732] rounded shadow"
-              >
-                🔄 Lật ({decorPos.door.x},{decorPos.door.y})
-              </button>
-            )}
-            <img
-              src={RESTAURANT_ASSETS.door}
-              alt="Cửa chính"
-              draggable={false}
-              style={{ width: `${decorPos.door.size}px` }}
-              className={`h-auto drop-shadow-md ${decorPos.door.flip ? 'scale-x-[-1]' : ''}`}
-            />
-          </div>
+              className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
+                isAdminEdit
+                  ? `cursor-move rounded-lg ${
+                      selectedKey === 'door'
+                        ? 'ring-2 ring-emerald-500 bg-emerald-100/30'
+                        : 'ring-2 ring-amber-400 bg-amber-100/20'
+                    }`
+                  : 'pointer-events-none'
+              }`}
+              style={{ left: `${decorPos.door.x}%`, top: `${decorPos.door.y}%`, zIndex: 15 }}
+              onPointerDown={() => {
+                if (!isAdminEdit) return;
+                setSelectedKey('door');
+                setDraggingKey('door');
+              }}
+            >
+              {isAdminEdit && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleFlip('door');
+                  }}
+                  className="mb-1 px-1.5 py-0.5 text-[10px] font-bold bg-white border border-[#6c4732] rounded shadow"
+                >
+                  🔄 Lật ({decorPos.door.x},{decorPos.door.y})
+                </button>
+              )}
+              <img
+                src={RESTAURANT_ASSETS.door}
+                alt="Cửa chính"
+                draggable={false}
+                style={{ width: `${decorPos.door.size}px` }}
+                className={`h-auto drop-shadow-md ${decorPos.door.flip ? 'scale-x-[-1]' : ''}`}
+              />
+            </div>
+
             <img
               src={RESTAURANT_ASSETS.mailboxTrash}
               alt="Hộp thư và thùng rác"
@@ -727,66 +840,65 @@ const [guests, setGuests] = useState<Guest[]>([
             ))}
 
             {/* 2 Cooking Stoves */}
-           {[
-  { id: 1, x: 46, y: 39, pct: stoveProgress[0] },
-  { id: 2, x: 54, y: 35, pct: stoveProgress[1] },
-].map((stove) => (
-  <div
-    key={stove.id}
-    className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none"
-    style={{ left: `${stove.x}%`, top: `${stove.y}%`, zIndex: 20 + stove.id }}
-  >
-    {/* Thanh tiến độ nấu */}
-    <div className="w-12 h-2 bg-[#4a2f20] rounded-full p-0.5 mb-1 shadow-sm">
-      <div
-        className="h-full bg-amber-400 rounded-full transition-all duration-500"
-        style={{ width: `${stove.pct}%` }}
-      />
-    </div>
-    <img
-      src={RESTAURANT_ASSETS.stove}
-      alt={`Bếp ${stove.id}`}
-      draggable={false}
-      className="w-16 sm:w-20 h-auto object-contain drop-shadow-md scale-x-[-1]"
-    />
-  </div>
-))}
+            {[
+              { id: 1, x: 46, y: 39, pct: stoveProgress[0] },
+              { id: 2, x: 54, y: 35, pct: stoveProgress[1] },
+            ].map((stove) => (
+              <div
+                key={stove.id}
+                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none"
+                style={{ left: `${stove.x}%`, top: `${stove.y}%`, zIndex: 20 + stove.id }}
+              >
+                <div className="w-12 h-2 bg-[#4a2f20] rounded-full p-0.5 mb-1 shadow-sm">
+                  <div
+                    className="h-full bg-amber-400 rounded-full transition-all duration-500"
+                    style={{ width: `${stove.pct}%` }}
+                  />
+                </div>
+                <img
+                  src={RESTAURANT_ASSETS.stove}
+                  alt={`Bếp ${stove.id}`}
+                  draggable={false}
+                  className="w-16 sm:w-20 h-auto object-contain drop-shadow-md scale-x-[-1]"
+                />
+              </div>
+            ))}
 
             {/* 1 Service Counter */}
-           <img
-  src={RESTAURANT_ASSETS.counter}
-  alt="Quầy giao đồ"
-  draggable={false}
-  className="absolute w-24 sm:w-28 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-md scale-x-[-1]"
-  style={{ left: '39%', top: '50%', zIndex: 25 }}
-/>
+            <img
+              src={RESTAURANT_ASSETS.counter}
+              alt="Quầy giao đồ"
+              draggable={false}
+              className="absolute w-24 sm:w-28 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-md scale-x-[-1]"
+              style={{ left: '39%', top: '50%', zIndex: 25 }}
+            />
 
-            {/* 6 Dining Tables + Guests + Status */}
+            {/* 6 Dining Tables + Guests + Patience Bar + Coins */}
             {tables.map((t) => {
               const dishImg = RESTAURANT_ASSETS.dishes[t.dishId];
               return (
                 <div
-                key={t.id}
-                onClick={() => !isAdminEdit && handleCleanTable(t.id)}
-                onPointerDown={(e) => {
-                  if (!isAdminEdit) return;
-                  e.stopPropagation();
-                  setDraggingKey(`table-${t.id}`);
-                }}
-                style={{ left: `${t.x}%`, top: `${t.y}%`, zIndex: 25 + Math.round(t.y) }}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
-                  isAdminEdit
-                    ? 'cursor-move ring-2 ring-amber-400 rounded-lg bg-amber-100/20'
-                    : t.status === 'dirty'
-                    ? 'cursor-pointer'
-                    : 'pointer-events-none'
-                }`}
-              >
-                {isAdminEdit && (
-                  <div className="mb-0.5 px-1.5 py-0.5 text-[10px] font-bold bg-white border border-[#6c4732] rounded shadow">
-                    Bàn {t.id} ({t.x},{t.y})
-                  </div>
-                )}
+                  key={t.id}
+                  onClick={() => !isAdminEdit && handleQuickCleanTable(t.id)}
+                  onPointerDown={(e) => {
+                    if (!isAdminEdit) return;
+                    e.stopPropagation();
+                    setDraggingKey(`table-${t.id}`);
+                  }}
+                  style={{ left: `${t.x}%`, top: `${t.y}%`, zIndex: 25 + Math.round(t.y) }}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
+                    isAdminEdit
+                      ? 'cursor-move ring-2 ring-amber-400 rounded-lg bg-amber-100/20'
+                      : t.status === 'dirty'
+                        ? 'cursor-pointer hover:scale-105 transition-transform'
+                        : 'pointer-events-none'
+                  }`}
+                >
+                  {isAdminEdit && (
+                    <div className="mb-0.5 px-1.5 py-0.5 text-[10px] font-bold bg-white border border-[#6c4732] rounded shadow">
+                      Bàn {t.id} ({t.x},{t.y})
+                    </div>
+                  )}
 
                   {/* Table Sprite */}
                   <img
@@ -796,14 +908,22 @@ const [guests, setGuests] = useState<Guest[]>([
                     className="w-16 sm:w-20 h-auto object-contain drop-shadow-md pointer-events-none"
                   />
 
-                  {/* Waiting Bubble */}
+                  {/* Waiting Bubble + Patience Bar */}
                   {t.status === 'waiting' && (
-                    <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-[#fffaf0] border-2 border-[#6c4732] rounded-full px-1.5 py-0.5 shadow-md flex items-center justify-center">
-                      {dishImg ? (
-                        <img src={dishImg} alt="Món ăn" className="w-5 h-5 object-contain" />
-                      ) : (
-                        <span className="text-xs leading-none">{t.dishEmoji}</span>
-                      )}
+                    <div className="absolute -top-11 left-1/2 -translate-x-1/2 flex flex-col items-center gap-0.5">
+                      <div className="bg-[#fffaf0] border-2 border-[#6c4732] rounded-full px-1.5 py-0.5 shadow-md flex items-center justify-center">
+                        {dishImg ? (
+                          <img src={dishImg} alt="Món ăn" className="w-5 h-5 object-contain" />
+                        ) : (
+                          <span className="text-xs leading-none">{t.dishEmoji}</span>
+                        )}
+                      </div>
+                      <div className="w-10 h-1.5 bg-[#4a2f20] rounded-full overflow-hidden border border-[#6c4732]">
+                        <div
+                          className={`h-full transition-all duration-300 ${renderPatienceColor(t.patience)}`}
+                          style={{ width: `${Math.max(0, Math.min(100, t.patience))}%` }}
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -818,9 +938,14 @@ const [guests, setGuests] = useState<Guest[]>([
                     </div>
                   )}
 
-                  {/* Dirty Dishes */}
+                  {/* Dirty Dishes + Floating Tip Coin */}
                   {t.status === 'dirty' && (
                     <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[70%] pointer-events-none flex flex-col items-center">
+                      {t.pendingTip > 0 && (
+                        <span className="mb-0.5 px-1.5 py-0.2 rounded-full bg-amber-300 border border-[#6c4732] text-[9px] font-black text-[#4a2f20] shadow animate-bounce">
+                          +{t.pendingTip}🪙
+                        </span>
+                      )}
                       <img
                         src={RESTAURANT_ASSETS.dirtyDishes}
                         alt="Bàn bẩn"
@@ -833,7 +958,7 @@ const [guests, setGuests] = useState<Guest[]>([
             })}
 
             {/* 3 Staff Avatars */}
-           {staff.map((s) => (
+            {staff.map((s) => (
               <div
                 key={s.id}
                 className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none transition-all duration-[1800ms] ease-in-out"
@@ -854,7 +979,8 @@ const [guests, setGuests] = useState<Guest[]>([
                 />
               </div>
             ))}
-     {/* Luồng khách xếp hàng -> Order -> Ngồi bàn -> Rời quán */}
+
+            {/* Luồng khách xếp hàng -> Order -> Ngồi bàn -> Rời quán */}
             {guests.map((g) => {
               const dishImg = RESTAURANT_ASSETS.dishes[g.dishId];
               return (
@@ -863,14 +989,20 @@ const [guests, setGuests] = useState<Guest[]>([
                   className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none transition-all duration-[1800ms] ease-in-out"
                   style={{ left: `${g.x}%`, top: `${g.y}%`, zIndex: 35 + Math.round(g.y) }}
                 >
-                  {/* Bong bóng gọi món khi đứng trước quầy */}
                   {g.state === 'ordering' && (
-                    <div className="mb-0.5 px-1.5 py-0.5 rounded-full bg-[#fef3c7] border-2 border-[#6c4732] text-[10px] font-black shadow-sm">
-                      📋 Order
+                    <div className="mb-0.5 flex flex-col items-center gap-0.5">
+                      <div className="px-1.5 py-0.5 rounded-full bg-[#fef3c7] border-2 border-[#6c4732] text-[10px] font-black shadow-sm">
+                        📋 Order
+                      </div>
+                      <div className="w-10 h-1.5 bg-[#4a2f20] rounded-full overflow-hidden border border-[#6c4732]">
+                        <div
+                          className={`h-full transition-all duration-300 ${renderPatienceColor(g.patience)}`}
+                          style={{ width: `${Math.max(0, Math.min(100, g.patience))}%` }}
+                        />
+                      </div>
                     </div>
                   )}
 
-                  {/* Bong bóng chờ món khi đã ngồi vào bàn */}
                   {g.state === 'waiting_food' && (
                     <div className="mb-0.5 px-1.5 py-0.5 rounded-full bg-[#fffaf0] border-2 border-[#6c4732] shadow-sm flex items-center justify-center">
                       {dishImg ? (
@@ -881,7 +1013,6 @@ const [guests, setGuests] = useState<Guest[]>([
                     </div>
                   )}
 
-                  {/* Ảnh khách hàng */}
                   <img
                     src={RESTAURANT_ASSETS.customers[g.avatarIndex]}
                     alt="Khách hàng"
@@ -891,6 +1022,17 @@ const [guests, setGuests] = useState<Guest[]>([
                 </div>
               );
             })}
+
+            {/* Floating +Coin / Missed Popups */}
+            {floatingCoins.map((fc) => (
+              <div
+                key={fc.id}
+                className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-50 px-2 py-0.5 rounded-full bg-amber-300/95 border border-[#6c4732] text-xs font-black text-[#4a2f20] shadow-md animate-bounce"
+                style={{ left: `${fc.x}%`, top: `${fc.y}%` }}
+              >
+                {fc.text}
+              </div>
+            ))}
           </div>
         </section>
 
@@ -971,23 +1113,25 @@ const [guests, setGuests] = useState<Guest[]>([
             </div>
           </div>
 
-          {/* Menu Panel */}
+          {/* Menu Panel with Dish Leveling */}
           <div className="bg-[#fffaf0] rounded-3xl border-[3px] border-[#6c4732] p-3.5 shadow-sm flex-1 min-h-0 flex flex-col">
             <div className="flex items-center justify-between mb-2.5">
               <h3 className="text-sm font-black flex items-center gap-1.5 text-[#6c4732]">
                 <Flame className="w-4 h-4 text-[#f97316]" />
                 Thực đơn nhà hàng
               </h3>
-              <span className="text-[10px] font-black text-[#8c6248]">Chọn món chính</span>
+              <span className="text-[10px] font-black text-[#8c6248]">Chọn món & nâng cấp</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2 overflow-y-auto pr-0.5">
               {MENU_DISHES.map((dish) => {
                 const isActive = dish.id === selectedDishId;
+                const lv = dishLevels[dish.id] ?? 1;
+                const price = getDishPriceAtLevel(dish.price, lv);
+                const upCost = getUpgradeCost(dish.price, lv);
                 return (
-                  <button
+                  <div
                     key={dish.id}
-                    type="button"
                     onClick={() => handleSelectDish(dish)}
                     className={`w-full text-left p-2.5 rounded-2xl border-2 flex items-center gap-2.5 transition cursor-pointer ${
                       isActive
@@ -1004,22 +1148,38 @@ const [guests, setGuests] = useState<Guest[]>([
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-black text-[#6c4732] truncate">{dish.name}</span>
-                        <span className="text-[11px] font-black text-amber-700 shrink-0">+{dish.price}🪙</span>
+                        <span className="text-xs font-black text-[#6c4732] truncate">
+                          {dish.name} <span className="text-amber-700">Lv.{lv}</span>
+                        </span>
+                        <span className="text-[11px] font-black text-amber-700 shrink-0">+{price}🪙</span>
                       </div>
                       <div className="text-[10px] font-bold text-[#8c6248] truncate">
                         {dish.ingredients} · {dish.cookSec}s
                       </div>
-                      <div className="mt-1 flex items-center gap-1.5">
-                        <span className={`px-1.5 py-0.5 rounded-md border text-[9px] font-black ${dish.badgeColor}`}>
-                          {dish.category}
-                        </span>
-                        {isActive && (
-                          <span className="text-[9px] font-black text-[#d96b52]">· Đang phục vụ</span>
+                      <div className="mt-1 flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`px-1.5 py-0.5 rounded-md border text-[9px] font-black ${dish.badgeColor}`}>
+                            {dish.category}
+                          </span>
+                          {isActive && (
+                            <span className="text-[9px] font-black text-[#d96b52]">· Đang phục vụ</span>
+                          )}
+                        </div>
+                        {lv < 5 ? (
+                          <button
+                            type="button"
+                            onClick={(e) => handleUpgradeDish(e, dish)}
+                            className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 hover:bg-emerald-200 border border-emerald-700 text-[9px] font-black text-emerald-900 cursor-pointer shrink-0"
+                          >
+                            <ArrowUpCircle className="w-2.5 h-2.5" />
+                            <span>Lên Lv.{lv + 1} ({upCost}🪙)</span>
+                          </button>
+                        ) : (
+                          <span className="text-[9px] font-black text-amber-700">MAX</span>
                         )}
                       </div>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
