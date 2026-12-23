@@ -49,6 +49,12 @@ export interface RestaurantModalProps {
 type StaffRole = 'chef' | 'waiter' | 'cleaner';
 type TableStatus = 'empty' | 'waiting' | 'eating' | 'dirty';
 
+const ROLE_META: Record<StaffRole, { label: string; shortLabel: string; drainPerTick: number }> = {
+  chef: { label: 'Đầu bếp', shortLabel: 'Bếp', drainPerTick: 3.5 },
+  waiter: { label: 'Phục vụ', shortLabel: 'Bưng', drainPerTick: 2.8 },
+  cleaner: { label: 'Dọn dẹp', shortLabel: 'Dọn', drainPerTick: 2.2 },
+};
+
 interface StaffMember {
   id: string;
   name: string;
@@ -203,9 +209,9 @@ const MENU_DISHES: MenuDish[] = [
 
 // Tọa độ (%) đặt trên nền bg-outdoor-street.png
 const INITIAL_STAFF: StaffMember[] = [
-  { id: 'staff_chef', name: 'Bác Ba Bếp', role: 'chef', roleLabel: 'Đầu bếp', energy: 86, drainPerTick: 3.5, x: 47, y: 40 },
-  { id: 'staff_waiter', name: 'Bé Na', role: 'waiter', roleLabel: 'Phục vụ', energy: 78, drainPerTick: 2.8, x: 47, y: 54 },
-  { id: 'staff_cleaner', name: 'Anh Tí', role: 'cleaner', roleLabel: 'Dọn dẹp', energy: 90, drainPerTick: 2.2, x: 64, y: 69 },
+  { id: 'staff_chef', name: 'Bác Ba Bếp', role: 'chef', roleLabel: ROLE_META.chef.label, energy: 86, drainPerTick: ROLE_META.chef.drainPerTick, x: 47, y: 40 },
+  { id: 'staff_waiter', name: 'Bé Na', role: 'waiter', roleLabel: ROLE_META.waiter.label, energy: 78, drainPerTick: ROLE_META.waiter.drainPerTick, x: 47, y: 54 },
+  { id: 'staff_cleaner', name: 'Anh Tí', role: 'cleaner', roleLabel: ROLE_META.cleaner.label, energy: 90, drainPerTick: ROLE_META.cleaner.drainPerTick, x: 64, y: 69 },
 ];
 
 const INITIAL_TABLES: DiningTable[] = [
@@ -323,9 +329,9 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
   useEffect(() => {
     const interval = window.setInterval(() => {
       setStaff((prevStaff) => {
-        const chefEnergy = prevStaff.find((s) => s.role === 'chef')?.energy ?? 0;
-        const waiterEnergy = prevStaff.find((s) => s.role === 'waiter')?.energy ?? 0;
-        const cleanerEnergy = prevStaff.find((s) => s.role === 'cleaner')?.energy ?? 0;
+        const chefEnergy = prevStaff.filter((s) => s.role === 'chef').reduce((acc, s) => Math.max(acc, s.energy), 0);
+        const waiterEnergy = prevStaff.filter((s) => s.role === 'waiter').reduce((acc, s) => Math.max(acc, s.energy), 0);
+        const cleanerEnergy = prevStaff.filter((s) => s.role === 'cleaner').reduce((acc, s) => Math.max(acc, s.energy), 0);
 
         setStoveProgress(([p1, p2]) => {
           if (chefEnergy <= 0) return [p1, p2];
@@ -363,7 +369,6 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
                   patience: Math.max(0, t.patience - 10),
                 };
               }
-              // Khách đợi lâu bị tụt kiên nhẫn
               const nextPatience = t.patience - 18;
               if (nextPatience <= 0) {
                 setMissedCount((m) => m + 1);
@@ -547,6 +552,26 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
 
     return () => window.clearInterval(interval);
   }, [activeDish.id, activeDish.emoji, activeDishPrice, dishLevels, servedCount, tables, nextGuestId]);
+
+  const handleChangeRole = (staffId: string, newRole: StaffRole) => {
+    const meta = ROLE_META[newRole];
+    let targetName = '';
+    setStaff((prev) =>
+      prev.map((s) => {
+        if (s.id !== staffId) return s;
+        targetName = s.name;
+        return {
+          ...s,
+          role: newRole,
+          roleLabel: meta.label,
+          drainPerTick: meta.drainPerTick,
+        };
+      })
+    );
+    if (targetName) {
+      onShowToast(`Đã chuyển ${targetName} sang vai trò ${meta.label}!`, 'info');
+    }
+  };
 
   const handleRestStaff = (staffId: string) => {
     const member = staff.find((s) => s.id === staffId);
@@ -1037,14 +1062,14 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
           </div>
         </section>
 
-        {/* RIGHT: Staff Energy & Menu Controls */}
+        {/* RIGHT: Staff Energy, Flexible Role Switcher & Menu Controls */}
         <aside className="lg:col-span-4 flex flex-col gap-3 min-h-0 lg:overflow-y-auto pr-0.5">
           {/* Staff Panel */}
           <div className="bg-[#fffaf0] rounded-3xl border-[3px] border-[#6c4732] p-3.5 shadow-sm">
             <div className="flex items-center justify-between mb-2.5">
               <h3 className="text-sm font-black flex items-center gap-1.5 text-[#6c4732]">
                 <ChefHat className="w-4 h-4 text-[#d96b52]" />
-                Nhân viên (3 vai trò)
+                Nhân viên (đổi vai trò linh hoạt)
               </h3>
               <button
                 type="button"
@@ -1095,6 +1120,27 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
                         <Zap className="w-3 h-3 text-amber-500" />
                         <span>Hồi sức</span>
                       </button>
+                    </div>
+
+                    {/* Nút đổi vai trò linh hoạt */}
+                    <div className="flex items-center gap-1 mb-1.5">
+                      {(['chef', 'waiter', 'cleaner'] as StaffRole[]).map((roleKey) => {
+                        const active = s.role === roleKey;
+                        return (
+                          <button
+                            key={roleKey}
+                            type="button"
+                            onClick={() => handleChangeRole(s.id, roleKey)}
+                            className={`flex-1 py-0.5 rounded-lg text-[10px] font-black border transition cursor-pointer ${
+                              active
+                                ? 'bg-[#6c4732] text-[#fffaf0] border-[#6c4732]'
+                                : 'bg-[#fffaf0] text-[#6c4732] border-[#6c4732]/35 hover:bg-amber-100'
+                            }`}
+                          >
+                            {ROLE_META[roleKey].shortLabel}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <div className="flex items-center gap-2">
