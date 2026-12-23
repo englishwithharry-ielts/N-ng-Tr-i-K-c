@@ -343,14 +343,6 @@ const [guests, setGuests] = useState<Guest[]>([
       });
     }, 2400);
 
-    return {
-            ...s,
-            energy: nextEnergy,
-            x: targetX,
-            y: targetY,
-          };
-        });
-      });
 
       setGuests((prevGuests) => {
         // 1. Xử lý chuyển trạng thái cho từng khách đang có trong quán
