@@ -41,7 +41,7 @@ export interface RestaurantModalProps {
   playerCoins: number;
   pendingCoins: number;
   onConsumeEnergy?: (amount: number) => boolean;
-  onCollectCoins: () => void;
+  onCollectCoins: (extraAmount?: number) => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -608,8 +608,9 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
       onShowToast('Chưa có tiền chờ thu lúc này.', 'info');
       return;
     }
+    const extra = localCoinsEarned;
     setLocalCoinsEarned(0);
-    onCollectCoins();
+    onCollectCoins(extra);
   };
 
   const renderEnergyBarColor = (energy: number) => {
