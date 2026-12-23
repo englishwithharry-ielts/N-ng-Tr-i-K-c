@@ -448,7 +448,6 @@ const [guests, setGuests] = useState<Guest[]>([
 
     return () => window.clearInterval(interval);
   }, [activeDish.id, activeDish.emoji, servedCount, tables, nextGuestId]);
-  }, [activeDish.id, activeDish.emoji, servedCount]);
 
   const handleRestStaff = (staffId: string) => {
     const member = staff.find((s) => s.id === staffId);
