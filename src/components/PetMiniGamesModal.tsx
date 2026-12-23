@@ -1027,17 +1027,17 @@ export const PetMiniGamesModal: React.FC<PetMiniGamesModalProps> = ({
                   )}
 
                   {bathStep === 'rinse' && (
-                   <button
-  type="button"
-  onPointerDown={(e) => e.stopPropagation()}
-  onClick={(e) => {
-    e.stopPropagation();
-    handleRinse(); // Giữ nguyên tên hàm xử lý xả nước cũ trong code của bạn
-  }}
-  className="relative z-50 pointer-events-auto ..." // Giữ nguyên các class màu sắc/bo góc cũ
->
-  🚿 Xả nước ngay!
-</button>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRinseWater();
+                      }}
+                      className="absolute bottom-3 left-1/2 -translate-x-1/2 z-50 pointer-events-auto px-5 py-2.5 rounded-2xl border-2 border-sky-700 bg-gradient-to-b from-sky-400 to-sky-600 text-white font-black text-sm shadow-[0_3px_0_#0369a1] hover:brightness-105 active:translate-y-0.5 transition cursor-pointer whitespace-nowrap"
+                    >
+                      🚿 Xả nước ngay!
+                    </button>
                   )}
                 </div>
               )}
