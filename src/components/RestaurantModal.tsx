@@ -18,7 +18,7 @@ const RESTAURANT_ASSETS = {
   stove: asset('furniture-stove.png'),
   counter: asset('furniture-counter.png'),
   table: asset('furniture-table.png'),
-  decor: asset('furniture-decor-plant.png'),
+  decor: asset('furniture-decor.png'),
   door: asset('restaurant-door.png'),
   mailboxTrash: asset('exterior-mailbox-trash.png'),
   dirtyDishes: asset('status-dirty-dishes.png'),
@@ -253,10 +253,50 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
           })
         );
 
-        return prevStaff.map((s) => ({
-          ...s,
-          energy: Math.max(0, Math.round((s.energy - s.drainPerTick) * 10) / 10),
-        }));
+        return prevStaff.map((s) => {
+          const nextEnergy = Math.max(0, Math.round((s.energy - s.drainPerTick) * 10) / 10);
+          // Hết sức thì đứng im ngủ gật
+          if (nextEnergy <= 0) return { ...s, energy: nextEnergy };
+
+          let targetX = s.x;
+          let targetY = s.y;
+
+          if (s.role === 'chef') {
+            // Di chuyển qua lại giữa Bếp 1 (24, 44) và Bếp 2 (34, 36)
+            const atStove1 = s.x < 30;
+            targetX = atStove1 ? 33 : 27;
+            targetY = atStove1 ? 39 : 45;
+          } else if (s.role === 'waiter') {
+            // Đi giữa Quầy giao đồ và bàn đang chờ/đang ăn
+            const activeTables = tables.filter((t) => t.status === 'waiting' || t.status === 'eating');
+            if (activeTables.length > 0 && Math.random() > 0.35) {
+              const pick = activeTables[Math.floor(Math.random() * activeTables.length)];
+              targetX = pick.x - 4;
+              targetY = pick.y + 3;
+            } else {
+              targetX = 42;
+              targetY = 53;
+            }
+          } else if (s.role === 'cleaner') {
+            // Ưu tiên đi tới bàn bẩn, nếu sạch hết thì đi tuần giữa quán
+            const dirtyTables = tables.filter((t) => t.status === 'dirty');
+            if (dirtyTables.length > 0) {
+              const pick = dirtyTables[0];
+              targetX = pick.x + 4;
+              targetY = pick.y + 3;
+            } else {
+              targetX = 52 + Math.floor(Math.random() * 14);
+              targetY = 60 + Math.floor(Math.random() * 10);
+            }
+          }
+
+          return {
+            ...s,
+            energy: nextEnergy,
+            x: targetX,
+            y: targetY,
+          };
+        });
       });
     }, 2400);
 
@@ -520,10 +560,10 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
             })}
 
             {/* 3 Staff Avatars */}
-            {staff.map((s) => (
+           {staff.map((s) => (
               <div
                 key={s.id}
-                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none"
+                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none transition-all duration-[1800ms] ease-in-out"
                 style={{ left: `${s.x}%`, top: `${s.y}%`, zIndex: 40 + s.y }}
               >
                 {s.energy <= 0 && (
