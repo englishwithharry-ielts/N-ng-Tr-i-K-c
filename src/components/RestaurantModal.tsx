@@ -566,12 +566,12 @@ const [guests, setGuests] = useState<Guest[]>([
           >
             {/* Exterior Door & Mailbox */}
             <img
-              src={RESTAURANT_ASSETS.door}
-              alt="Cửa chính"
-              draggable={false}
-              className="absolute w-16 sm:w-20 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-md"
-              style={{ left: '34%', top: '44%', zIndex: 15 }}
-            />
+  src={RESTAURANT_ASSETS.door}
+  alt="Cửa chính"
+  draggable={false}
+  className="absolute w-16 sm:w-20 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-md scale-x-[-1]"
+  style={{ left: '34%', top: '44%', zIndex: 15 }}
+/>
             <img
               src={RESTAURANT_ASSETS.mailboxTrash}
               alt="Hộp thư và thùng rác"
@@ -597,38 +597,39 @@ const [guests, setGuests] = useState<Guest[]>([
             ))}
 
             {/* 2 Cooking Stoves */}
-            {[
-                 { id: 1, x: 46, y: 39, pct: stoveProgress[0] },
-                { id: 2, x: 54, y: 35, pct: stoveProgress[1] },
-            ].map((stove) => (
-              <div
-                key={stove.id}
-                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none"
-                style={{ left: `${stove.x}%`, top: `${stove.y}%`, zIndex: 20 + stove.y }}
-              >
-                <div className="w-12 h-2 rounded-full bg-[#fffaf0] border border-[#6c4732] overflow-hidden mb-0.5 shadow-sm">
-                  <div
-                    className="h-full bg-orange-500 transition-all duration-500"
-                    style={{ width: `${stove.pct}%` }}
-                  />
-                </div>
-                <img
-                  src={RESTAURANT_ASSETS.stove}
-                  alt={`Bếp ${stove.id}`}
-                  draggable={false}
-                  className="w-16 sm:w-20 h-auto object-contain drop-shadow-md"
-                />
-              </div>
-            ))}
+           {[
+  { id: 1, x: 46, y: 39, pct: stoveProgress[0] },
+  { id: 2, x: 54, y: 35, pct: stoveProgress[1] },
+].map((stove) => (
+  <div
+    key={stove.id}
+    className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none"
+    style={{ left: `${stove.x}%`, top: `${stove.y}%`, zIndex: 20 + stove.id }}
+  >
+    {/* Thanh tiến độ nấu */}
+    <div className="w-12 h-2 bg-[#4a2f20] rounded-full p-0.5 mb-1 shadow-sm">
+      <div
+        className="h-full bg-amber-400 rounded-full transition-all duration-500"
+        style={{ width: `${stove.pct}%` }}
+      />
+    </div>
+    <img
+      src={RESTAURANT_ASSETS.stove}
+      alt={`Bếp ${stove.id}`}
+      draggable={false}
+      className="w-16 sm:w-20 h-auto object-contain drop-shadow-md scale-x-[-1]"
+    />
+  </div>
+))}
 
             {/* 1 Service Counter */}
-            <img
-              src={RESTAURANT_ASSETS.counter}
-              alt="Quầy giao đồ"
-              draggable={false}
-              className="absolute w-24 sm:w-28 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-md"
-              style={{ left: '39%', top: '50%', zIndex: 50 }}
-            />
+           <img
+  src={RESTAURANT_ASSETS.counter}
+  alt="Quầy giao đồ"
+  draggable={false}
+  className="absolute w-24 sm:w-28 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-md scale-x-[-1]"
+  style={{ left: '39%', top: '50%', zIndex: 25 }}
+/>
 
             {/* 6 Dining Tables + Guests + Status */}
             {tables.map((t) => {
