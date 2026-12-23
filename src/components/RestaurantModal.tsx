@@ -91,15 +91,15 @@ interface Guest {
 
 // 3 vị trí xếp hàng nối tiếp từ cửa chính (28, 72) ra vỉa hè
 const QUEUE_SPOTS = [
-  { x: 25, y: 76 },
-  { x: 20, y: 80 },
-  { x: 15, y: 84 },
+  { x: 30, y: 39 },
+  { x: 25, y: 33 },
+  { x: 20, y: 27 },
 ];
 
 // Vị trí khách đứng gọi món trước quầy giao đồ (39, 50)
 const ORDER_SPOT = { x: 43, y: 55 };
 // Cửa ra vào
-const DOOR_SPOT = { x: 28, y: 72 };
+const DOOR_SPOT = { x: 34, y: 44 };
 interface MenuDish {
   id: string;
   name: string;
@@ -305,9 +305,10 @@ const [guests, setGuests] = useState<Guest[]>([
           let targetY = s.y;
 
           if (s.role === 'chef') {
-            const atStove1 = s.x < 30;
-            targetX = atStove1 ? 33 : 27;
-            targetY = atStove1 ? 39 : 45;
+           // Di chuyển qua lại giữa Bếp 1 (46, 39) và Bếp 2 (54, 35)
+  const atStove1 = s.x < 50;
+  targetX = atStove1 ? 53 : 47;
+  targetY = atStove1 ? 39 : 43;
           } else if (s.role === 'waiter') {
             const activeTables = tables.filter((t) => t.status === 'waiting' || t.status === 'eating');
             if (activeTables.length > 0 && Math.random() > 0.35) {
@@ -569,14 +570,14 @@ const [guests, setGuests] = useState<Guest[]>([
               alt="Cửa chính"
               draggable={false}
               className="absolute w-16 sm:w-20 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-md"
-              style={{ left: '28%', top: '72%', zIndex: 15 }}
+              style={{ left: '34%', top: '44%', zIndex: 15 }}
             />
             <img
               src={RESTAURANT_ASSETS.mailboxTrash}
               alt="Hộp thư và thùng rác"
               draggable={false}
               className="absolute w-14 sm:w-16 h-auto -translate-x-1/2 -translate-y-1/2 pointer-events-none drop-shadow-sm"
-              style={{ left: '19%', top: '80%', zIndex: 16 }}
+              style={{ left: '26%', top: '48%', zIndex: 16 }}
             />
 
             {/* Corner Potted Plants */}
@@ -597,8 +598,8 @@ const [guests, setGuests] = useState<Guest[]>([
 
             {/* 2 Cooking Stoves */}
             {[
-              { id: 1, x: 24, y: 44, pct: stoveProgress[0] },
-              { id: 2, x: 34, y: 36, pct: stoveProgress[1] },
+                 { id: 1, x: 46, y: 39, pct: stoveProgress[0] },
+                { id: 2, x: 54, y: 35, pct: stoveProgress[1] },
             ].map((stove) => (
               <div
                 key={stove.id}
