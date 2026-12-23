@@ -258,8 +258,12 @@ const [guests, setGuests] = useState<Guest[]>([
   };
 
   const handleCopyLayout = () => {
-    navigator.clipboard.writeText(JSON.stringify(decorPos, null, 2));
-    alert('Đã copy tọa độ & kích thước! Bạn gửi vào chat để lưu cố định nhé.');
+    const payload = {
+      decorPos,
+      tables: tables.map((t) => ({ id: t.id, x: t.x, y: t.y })),
+    };
+    navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+    alert('Đã copy toàn bộ tọa độ nội thất & bàn ăn! Bạn gửi vào chat để lưu cố định nhé.');
   };
   const activeDish = useMemo(
     () => MENU_DISHES.find((d) => d.id === selectedDishId) ?? MENU_DISHES[0],
@@ -593,15 +597,23 @@ const [guests, setGuests] = useState<Guest[]>([
           <div
           className="flex-1 relative overflow-hidden bg-cover bg-center select-none"
           style={{ backgroundImage: `url(${RESTAURANT_ASSETS.bg})` }}
-          onPointerMove={(e) => {
+         onPointerMove={(e) => {
             if (!isAdminEdit || !draggingKey) return;
             const rect = e.currentTarget.getBoundingClientRect();
             const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
             const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
-            setDecorPos((prev) => ({
-              ...prev,
-              [draggingKey]: { ...prev[draggingKey as keyof typeof prev], x, y },
-            }));
+
+            if (draggingKey.startsWith('table-')) {
+              const tableId = Number(draggingKey.replace('table-', ''));
+              setTables((prev) =>
+                prev.map((t) => (t.id === tableId ? { ...t, x, y } : t))
+              );
+            } else {
+              setDecorPos((prev) => ({
+                ...prev,
+                [draggingKey]: { ...prev[draggingKey as keyof typeof prev], x, y },
+              }));
+            }
           }}
           onPointerUp={() => setDraggingKey(null)}
         >
@@ -754,22 +766,27 @@ const [guests, setGuests] = useState<Guest[]>([
               const dishImg = RESTAURANT_ASSETS.dishes[t.dishId];
               return (
                 <div
-                  key={t.id}
-                  onClick={() => t.status === 'dirty' && handleQuickCleanTable(t.id)}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center ${
-                    t.status === 'dirty' ? 'cursor-pointer hover:scale-105 transition-transform' : ''
-                  }`}
-                  style={{ left: `${t.x}%`, top: `${t.y}%`, zIndex: 30 + t.y }}
-                >
-                  {/* Guest Sprite */}
-                  {(t.status === 'waiting' || t.status === 'eating') && (
-                    <img
-                      src={RESTAURANT_ASSETS.customers[t.guestIndex % RESTAURANT_ASSETS.customers.length]}
-                      alt="Khách hàng"
-                      draggable={false}
-                      className="absolute -left-5 -top-5 w-11 sm:w-12 h-auto object-contain pointer-events-none drop-shadow-sm"
-                    />
-                  )}
+                key={t.id}
+                onClick={() => !isAdminEdit && handleCleanTable(t.id)}
+                onPointerDown={(e) => {
+                  if (!isAdminEdit) return;
+                  e.stopPropagation();
+                  setDraggingKey(`table-${t.id}`);
+                }}
+                style={{ left: `${t.x}%`, top: `${t.y}%`, zIndex: 25 + Math.round(t.y) }}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
+                  isAdminEdit
+                    ? 'cursor-move ring-2 ring-amber-400 rounded-lg bg-amber-100/20'
+                    : t.status === 'dirty'
+                    ? 'cursor-pointer'
+                    : 'pointer-events-none'
+                }`}
+              >
+                {isAdminEdit && (
+                  <div className="mb-0.5 px-1.5 py-0.5 text-[10px] font-bold bg-white border border-[#6c4732] rounded shadow">
+                    Bàn {t.id} ({t.x},{t.y})
+                  </div>
+                )}
 
                   {/* Table Sprite */}
                   <img
