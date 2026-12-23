@@ -244,6 +244,7 @@ const [guests, setGuests] = useState<Guest[]>([
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+// Vòng lặp mô phỏng nhà hàng (nấu ăn, nhân viên di chuyển, khách xếp hàng)
   useEffect(() => {
     const interval = window.setInterval(() => {
       setStaff((prevStaff) => {
@@ -298,19 +299,16 @@ const [guests, setGuests] = useState<Guest[]>([
 
         return prevStaff.map((s) => {
           const nextEnergy = Math.max(0, Math.round((s.energy - s.drainPerTick) * 10) / 10);
-          // Hết sức thì đứng im ngủ gật
           if (nextEnergy <= 0) return { ...s, energy: nextEnergy };
 
           let targetX = s.x;
           let targetY = s.y;
 
           if (s.role === 'chef') {
-            // Di chuyển qua lại giữa Bếp 1 (24, 44) và Bếp 2 (34, 36)
             const atStove1 = s.x < 30;
             targetX = atStove1 ? 33 : 27;
             targetY = atStove1 ? 39 : 45;
           } else if (s.role === 'waiter') {
-            // Đi giữa Quầy giao đồ và bàn đang chờ/đang ăn
             const activeTables = tables.filter((t) => t.status === 'waiting' || t.status === 'eating');
             if (activeTables.length > 0 && Math.random() > 0.35) {
               const pick = activeTables[Math.floor(Math.random() * activeTables.length)];
@@ -321,7 +319,6 @@ const [guests, setGuests] = useState<Guest[]>([
               targetY = 53;
             }
           } else if (s.role === 'cleaner') {
-            // Ưu tiên đi tới bàn bẩn, nếu sạch hết thì đi tuần giữa quán
             const dirtyTables = tables.filter((t) => t.status === 'dirty');
             if (dirtyTables.length > 0) {
               const pick = dirtyTables[0];
@@ -341,11 +338,8 @@ const [guests, setGuests] = useState<Guest[]>([
           };
         });
       });
-    }, 2400);
-
 
       setGuests((prevGuests) => {
-        // 1. Xử lý chuyển trạng thái cho từng khách đang có trong quán
         let updated = prevGuests.map((g) => {
           if (g.state === 'ordering') {
             if (g.timer <= 1) {
@@ -397,10 +391,8 @@ const [guests, setGuests] = useState<Guest[]>([
           return g;
         });
 
-        // Xóa khách đã đi khuất ra cửa
         updated = updated.filter((g) => !(g.state === 'leaving' && g.timer <= 0));
 
-        // 2. Cho khách đầu hàng bước vào quầy Order nếu quầy đang trống
         const someoneOrdering = updated.some((g) => g.state === 'ordering');
         const hasEmptyTable = tables.some((t) => t.status === 'empty');
         if (!someoneOrdering && hasEmptyTable) {
@@ -413,7 +405,6 @@ const [guests, setGuests] = useState<Guest[]>([
           }
         }
 
-        // 3. Dồn hàng chờ tiến lên đúng vị trí QUEUE_SPOTS
         let qIdx = 0;
         updated = updated.map((g) => {
           if (g.state === 'queuing') {
@@ -424,7 +415,6 @@ const [guests, setGuests] = useState<Guest[]>([
           return g;
         });
 
-        // 4. Sinh thêm khách mới nếu hàng chờ chưa đủ 3 người
         const queueCount = updated.filter((g) => g.state === 'queuing').length;
         if (queueCount < 3 && Math.random() > 0.35) {
           const spot = QUEUE_SPOTS[queueCount];
