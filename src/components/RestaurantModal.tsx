@@ -736,9 +736,7 @@ const [guests, setGuests] = useState<Guest[]>([
                 />
               </div>
             ))}
-            ))}
-
-            {/* 👇👇👇 DÁN VÀO NGAY CHỖ NÀY 👇👇👇 */}
+     {/* Luồng khách xếp hàng -> Order -> Ngồi bàn -> Rời quán */}
             {guests.map((g) => {
               const dishImg = RESTAURANT_ASSETS.dishes[g.dishId];
               return (
@@ -747,12 +745,14 @@ const [guests, setGuests] = useState<Guest[]>([
                   className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none transition-all duration-[1800ms] ease-in-out"
                   style={{ left: `${g.x}%`, top: `${g.y}%`, zIndex: 35 + Math.round(g.y) }}
                 >
+                  {/* Bong bóng gọi món khi đứng trước quầy */}
                   {g.state === 'ordering' && (
                     <div className="mb-0.5 px-1.5 py-0.5 rounded-full bg-[#fef3c7] border-2 border-[#6c4732] text-[10px] font-black shadow-sm">
                       📋 Order
                     </div>
                   )}
 
+                  {/* Bong bóng chờ món khi đã ngồi vào bàn */}
                   {g.state === 'waiting_food' && (
                     <div className="mb-0.5 px-1.5 py-0.5 rounded-full bg-[#fffaf0] border-2 border-[#6c4732] shadow-sm flex items-center justify-center">
                       {dishImg ? (
@@ -763,6 +763,7 @@ const [guests, setGuests] = useState<Guest[]>([
                     </div>
                   )}
 
+                  {/* Ảnh khách hàng */}
                   <img
                     src={RESTAURANT_ASSETS.customers[g.avatarIndex]}
                     alt="Khách hàng"
@@ -772,10 +773,6 @@ const [guests, setGuests] = useState<Guest[]>([
                 </div>
               );
             })}
-            {/* 👆👆👆 KẾT THÚC ĐOẠN DÁN 👆👆👆 */}
-
-          </div>
-        </section>
           </div>
         </section>
 
