@@ -34,6 +34,12 @@ const MAP_SPRITE_FILES = {
   boat: 'thuyen-buom.png',
   well: 'gieng-nuoc.png',
   pierPost: 'cot-cau-tau.png',
+
+  // 4 công trình vẽ lại đồng bộ màu nước
+  windmill: 'windmill.png',
+  restaurant: 'restaurant.png',
+  coop: 'coop.png',
+  pond: 'pond.png',
 } as const;
 
 export type MapSpriteKey = keyof typeof MAP_SPRITE_FILES | 'roundTree' | 'warehouse' | 'hayCart';
