@@ -6670,22 +6670,22 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
           onLogout={onLogout}
         />
       )}
-      {showRestaurant && (
-  <RestaurantModal
-    playerCoins={playerCoins}
-    pendingCoins={restaurantPendingCoins}
-    onConsumeEnergy={onConsumeEnergy}
-    onCollectCoins={() => {
-  if (restaurantPendingCoins <= 0) return;
-  const collected = restaurantPendingCoins;
-  onCollectRestaurantCoins?.(collected);
-  onShowToast?.(`Đã thu ${collected.toLocaleString('vi-VN')} xu từ Nhà Hàng!`, 'success');
-  setRestaurantPendingCoins(0);
-}}
-    onShowToast={(msg, type) => onShowToast?.(msg, type)}
-    onClose={() => setShowRestaurant(false)}
-  />
-)}
+     {showRestaurant && (
+        <RestaurantModal
+          playerCoins={playerCoins}
+          pendingCoins={restaurantPendingCoins}
+          onConsumeEnergy={onConsumeEnergy}
+          onCollectCoins={(extraAmount = 0) => {
+            const collected = restaurantPendingCoins + extraAmount;
+            if (collected <= 0) return;
+            onCollectRestaurantCoins?.(collected);
+            onShowToast?.(`Đã thu ${collected.toLocaleString('vi-VN')} xu từ Nhà Hàng!`, 'success');
+            setRestaurantPendingCoins(0);
+          }}
+          onShowToast={(msg, type) => onShowToast?.(msg, type)}
+          onClose={() => setShowRestaurant(false)}
+        />
+      )}
       {showFloatingToolCursor && toolCursor.visible && (() => {
         const hotspot = TOOL_CURSOR_HOTSPOTS[activeTool];
         return (
