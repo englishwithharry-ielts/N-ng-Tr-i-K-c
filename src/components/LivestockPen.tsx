@@ -2,6 +2,7 @@ import React from 'react';
 import { FarmAnimal } from '../types/game';
 import { ANIMALS_CONFIG } from '../data/gameConfig';
 import { soundService } from '../services/sound';
+import { getMapSprite } from './OpenWorldScenery';
 
 interface LivestockPenProps {
   animals: FarmAnimal[];
@@ -76,6 +77,7 @@ const ReadyProductIcon: React.FC<{ animalId: string }> = ({ animalId }) => {
       return <circle cx="0" cy="0" r="5" fill="#fde047" stroke="#c49421" strokeWidth="1.2" />;
   }
 };
+
 const LIVESTOCK_SPRITES = import.meta.glob('../assets/livestock/*.png', {
   eager: true,
   import: 'default',
@@ -185,6 +187,7 @@ function resolveLocalLivestockSprite(animalId: string): string | undefined {
   );
   return found ? found[1] : undefined;
 }
+
 // Cozy Hay-Day / Adorable-Home 2.5D SVG sprites for all 12 farm animals with gradients & visible mood states
 const AnimalSprite: React.FC<{
   animalId: string;
@@ -218,7 +221,7 @@ const AnimalSprite: React.FC<{
     </g>
   ) : null;
 
- const imageUrl =
+  const imageUrl =
     resolveLocalLivestockSprite(animalId) ??
     ANIMALS_CONFIG.find(a => a.id === animalId)?.imageUrl;
   const [imgFailed, setImgFailed] = React.useState(false);
@@ -464,6 +467,7 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
   const left = { x: centerX - PW, y: centerY };
 
   const readyCount = animals.filter(a => a.readyToCollect).length;
+  const coopSprite = getMapSprite('coop');
 
   const visibleAnimals = animals
     .slice(0, 10)
@@ -632,19 +636,33 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
       <PenPost x={(top.x + right.x) * 0.5} y={(top.y + right.y) * 0.5} />
       <PenPost x={right.x} y={right.y} />
 
-      {/* Cozy Wooden Animal Coop / Thatched Straw Shed */}
-      <g transform={`translate(${centerX - 6}, ${centerY - 58}) scale(1.12)`}>
-        <ellipse cx="4" cy="24" rx="46" ry="16" fill="rgba(55,35,14,0.22)" />
-        <polygon points="8,24 38,10 38,-18 8,-4" fill="url(#penCoopWallRight)" stroke="#683e1d" strokeWidth="1.6" strokeLinejoin="round" />
-        <polygon points="-34,10 8,24 8,-4 -34,-18" fill="url(#penCoopWallLeft)" stroke="#683e1d" strokeWidth="1.6" strokeLinejoin="round" />
-        <path d="M-20 14 V-1 C-20 -8 -6 -8 -6 -1 V19 Z" fill="#4f2d14" stroke="#683e1d" strokeWidth="1.4" />
-        {/* Straw Roof */}
-        <polygon points="-42,-14 -6,-42 46,-16 8,2" fill="url(#penCoopRoofRight)" stroke="#8c5a18" strokeWidth="1.6" strokeLinejoin="round" />
-        <polygon points="-42,-14 -6,-42 12,-28 8,2" fill="url(#penCoopRoofLeft)" stroke="#8c5a18" strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M-26,-16 L-10,-32 M-14,-10 L2,-28 M-2,-4 L14,-22 M18,-26 L34,-14 M26,-20 L40,-12" stroke="#a66f1c" strokeWidth="1.6" strokeLinecap="round" opacity="0.55" />
-        <line x1="-6" y1="-42" x2="26" y2="-26" stroke="#996419" strokeWidth="3.6" strokeLinecap="round" />
-        <line x1="-6" y1="-42.8" x2="26" y2="-26.8" stroke="#fde68a" strokeWidth="1" strokeLinecap="round" opacity="0.65" />
-      </g>
+      {/* Cozy Wooden Animal Coop / Thatched Straw Shed (uses coop.png when available, SVG fallback intact) */}
+      {coopSprite ? (
+        <g transform={`translate(${centerX - 6}, ${centerY - 40})`}>
+          <ellipse cx="4" cy="18" rx="64" ry="20" fill="rgba(55,35,14,0.22)" />
+          <image
+            href={coopSprite}
+            x={-84}
+            y={-86}
+            width={168}
+            height={138}
+            preserveAspectRatio="xMidYMax meet"
+          />
+        </g>
+      ) : (
+        <g transform={`translate(${centerX - 6}, ${centerY - 58}) scale(1.12)`}>
+          <ellipse cx="4" cy="24" rx="46" ry="16" fill="rgba(55,35,14,0.22)" />
+          <polygon points="8,24 38,10 38,-18 8,-4" fill="url(#penCoopWallRight)" stroke="#683e1d" strokeWidth="1.6" strokeLinejoin="round" />
+          <polygon points="-34,10 8,24 8,-4 -34,-18" fill="url(#penCoopWallLeft)" stroke="#683e1d" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M-20 14 V-1 C-20 -8 -6 -8 -6 -1 V19 Z" fill="#4f2d14" stroke="#683e1d" strokeWidth="1.4" />
+          {/* Straw Roof */}
+          <polygon points="-42,-14 -6,-42 46,-16 8,2" fill="url(#penCoopRoofRight)" stroke="#8c5a18" strokeWidth="1.6" strokeLinejoin="round" />
+          <polygon points="-42,-14 -6,-42 12,-28 8,2" fill="url(#penCoopRoofLeft)" stroke="#8c5a18" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M-26,-16 L-10,-32 M-14,-10 L2,-28 M-2,-4 L14,-22 M18,-26 L34,-14 M26,-20 L40,-12" stroke="#a66f1c" strokeWidth="1.6" strokeLinecap="round" opacity="0.55" />
+          <line x1="-6" y1="-42" x2="26" y2="-26" stroke="#996419" strokeWidth="3.6" strokeLinecap="round" />
+          <line x1="-6" y1="-42.8" x2="26" y2="-26.8" stroke="#fde68a" strokeWidth="1" strokeLinecap="round" opacity="0.65" />
+        </g>
+      )}
 
       {/* Feeding Trough */}
       <g transform={`translate(${centerX - 102}, ${centerY - 4}) scale(1.08)`}>
