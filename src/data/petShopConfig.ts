@@ -293,7 +293,31 @@ export function getSignatureSetsForSpecies(petId: string): PetSignatureSetConfig
 export function findSignatureSetById(setId: string): PetSignatureSetConfig | undefined {
   return SIGNATURE_SET_BY_ID.get(setId);
 }
+export function findSignatureSetById(setId: string): PetSignatureSetConfig | undefined {
+  return SIGNATURE_SET_BY_ID.get(setId);
+}
 
+const SIGNATURE_FILE_PET_SLUG_MAP: Record<string, string> = {
+  // Điền thêm nếu petId trong petsConfig.ts khác tên file sig_<slug>_<theme>.png
+};
+
+export function getPetSignatureImageUrl(setId: string, petId?: string): string {
+  const raw = setId.trim();
+  if (petId && SIGNATURE_FILE_PET_SLUG_MAP[petId]) {
+    const prefix = `sig_${petId}_`;
+    if (raw.startsWith(prefix)) {
+      const theme = raw.slice(prefix.length);
+      return `./assets/pets/signatures/sig_${SIGNATURE_FILE_PET_SLUG_MAP[petId]}_${theme}.png`;
+    }
+  }
+  return `./assets/pets/signatures/${raw}.png`;
+}
+
+/**
+- Single universal quick pet food sold in Shop (short-term fullness).
+- Processed full-day foods are crafted in the Processing Mill instead.
+ */
+export const UNIVERSAL_PET_FOOD_ID = 'pet_universal_kibble';
 /**
  * Single universal quick pet food sold in Shop (short-term fullness).
  * Processed full-day foods are crafted in the Processing Mill instead.
