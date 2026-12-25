@@ -16,10 +16,12 @@ import { NavbarHUD } from './components/NavbarHUD';
 import { BottomNav } from './components/BottomNav';
 import { CozyFarmView } from './components/CozyFarmView';
 import { ShopModal, ShopTab } from './components/ShopModal';
+import { FashionShopModal } from './components/FashionShopModal';
 import { InventoryModal } from './components/InventoryModal';
 import { AnimalsModal } from './components/AnimalsModal';
 import { FishPondModal } from './components/FishPondModal';
 import { GuardDogModal } from './components/GuardDogModal';
+import { PetShopModal } from './components/PetShopModal';
 import { PlayerHouseModal } from './components/PlayerHouseModal';
 import { ProcessingMillModal } from './components/ProcessingMillModal';
 import { FriendsModal } from './components/FriendsModal';
@@ -64,6 +66,8 @@ export default function App() {
   const [showMailbox, setShowMailbox] = useState<boolean>(false);
   const [showEvents, setShowEvents] = useState<boolean>(false);
   const [showMerchant, setShowMerchant] = useState<boolean>(false);
+  const [showPetShop, setShowPetShop] = useState<boolean>(false);
+  const [showFashionShop, setShowFashionShop] = useState<boolean>(false);
   const [shopInitialTab, setShopInitialTab] = useState<ShopTab>('seeds');
   const [millInitialTab, setMillInitialTab] = useState<'recipes' | 'feed'>('recipes');
   const [plantingPlot, setPlantingPlot] = useState<SoilPlot | null>(null);
@@ -254,7 +258,9 @@ export default function App() {
     !showWardrobe &&
     !showAvatarCreator &&
     !showAdmin &&
-    !showMerchant;
+    !showMerchant &&
+    !showPetShop &&
+    !showFashionShop;
 
   if (needsLogin || !authReady) {
     return (
@@ -314,6 +320,12 @@ export default function App() {
             fishPond={state.fishPond}
             pondCapacity={state.pondCapacity ?? 6}
             guardDog={state.guardDog}
+            ownedPets={state.ownedPets}
+            petFollowsOwner={Boolean(gameStore.getFollowingPetId())}
+            followingPetId={gameStore.getFollowingPetId()}
+            guardingPetId={gameStore.getGuardingPetId()}
+            petShop={state.petShop}
+            activePetId={state.activePetId}
             processingJob={state.processingJob}
             factoryLevel={state.factoryLevel ?? 1}
             factoryQueue={state.factoryQueue ?? []}
@@ -398,9 +410,14 @@ export default function App() {
             equippedOutfit={state.equippedOutfit}
             onOpenAvatarEditor={() => setShowAvatarCreator(true)}
             onOpenShop={(tab = 'seeds') => {
+              if (tab === 'fashion') {
+                setShowFashionShop(true);
+                return;
+              }
               setShopInitialTab(tab);
               setActiveTab('shop');
             }}
+            onOpenPetShop={() => setShowPetShop(true)}
             onOpenLeaderboard={() => setShowLeaderboard(true)}
             claimedForageIds={gameStore.getClaimedForageIds()}
             onClaimForage={spotId => gameStore.claimForestForage(spotId)}
@@ -521,30 +538,44 @@ export default function App() {
           pondFishCount={state.fishPond.length}
           pondCapacity={state.pondCapacity ?? 6}
           ownedPetAccessoryIds={state.guardDog.ownedAccessoryIds ?? []}
+          ownedPets={state.ownedPets}
+          petFoods={state.petItems?.foods ?? {}}
           petRoomDecor={state.petRoomDecor}
           feedInventory={state.feedInventory ?? {}}
-          avatarConfig={state.avatarConfig}
-          ownedOutfits={state.ownedOutfits}
-          equippedOutfit={state.equippedOutfit}
           initialTab={shopInitialTab}
           onBuySeed={(cropId, qty) => gameStore.buySeed(cropId, qty)}
           onBuyAnimal={animalId => gameStore.buyAnimal(animalId)}
           onBuyFish={fishId => gameStore.buyAndReleaseFish(fishId)}
           onBuyPetItem={itemId => gameStore.buyPetItem(itemId)}
+          onAdoptOrSelectPet={petId => gameStore.adoptOrSelectPet(petId)}
+          onBuyUniversalPetFood={qty => gameStore.buyUniversalPetFood(qty)}
           onBuyDecor={decorId => gameStore.buyPetDecor(decorId)}
           onToggleDecor={decorId => gameStore.togglePetDecor(decorId)}
           onBuyFeed={(feedId, payWith) => gameStore.buyFeed(feedId, payWith)}
-          onBuyFashion={(itemId, payWith) => gameStore.buyFashionItem(itemId, payWith)}
-          onEquipFashion={itemId => gameStore.equipFashionItem(itemId)}
-          onOpenWardrobe={() => {
-            setActiveTab('farm');
-            setShowWardrobe(true);
-          }}
           onShowToast={showToast}
           onClose={() => {
             setShopInitialTab('seeds');
             setActiveTab('farm');
           }}
+        />
+      )}
+
+      {showFashionShop && (
+        <FashionShopModal
+          playerCoins={state.profile.coins}
+          playerGems={state.profile.gems}
+          playerLevel={state.profile.level}
+          avatarConfig={state.avatarConfig}
+          ownedOutfits={state.ownedOutfits}
+          equippedOutfit={state.equippedOutfit}
+          onBuyFashion={(itemId, payWith) => gameStore.buyFashionItem(itemId, payWith)}
+          onEquipFashion={itemId => gameStore.equipFashionItem(itemId)}
+          onOpenWardrobe={() => {
+            setShowFashionShop(false);
+            setShowWardrobe(true);
+          }}
+          onShowToast={showToast}
+          onClose={() => setShowFashionShop(false)}
         />
       )}
 
@@ -649,16 +680,32 @@ export default function App() {
           ownedPets={state.ownedPets}
           petProgress={state.petProgress ?? {}}
           activePetId={state.activePetId}
+          mainPetId={gameStore.getMainPetId()}
           petItems={state.petItems}
           petHappiness={state.petHappiness}
           houseDecor={state.houseDecor}
           petRugStyle={gameStore.getDecorations().petRugStyle}
+          petFollowsOwner={Boolean(gameStore.getFollowingPetId())}
+          followingPetId={gameStore.getFollowingPetId()}
+          guardingPetId={gameStore.getGuardingPetId()}
+          petRoomAssignments={gameStore.getPetRoomAssignments()}
+          petCustomNames={gameStore.getPetCustomNames()}
+          roomCustomNames={gameStore.getRoomCustomNames()}
+          migrationNoticeCount={gameStore.getPendingPetRoomMigrationCount()}
+          petShop={state.petShop}
+          petRoomDecor={state.petRoomDecor}
           playerCoins={state.profile.coins}
           playerGems={state.profile.gems}
           playerLevel={state.profile.level}
           effectiveBiteChance={gameStore.getEffectivePetBiteChance()}
           petMiniGameRemaining={gameStore.getAllPetMiniGameRemaining()}
           onAdoptOrSelectPet={petId => gameStore.adoptOrSelectPet(petId)}
+          onSetFollowingPet={petId => gameStore.setFollowingPet(petId)}
+          onSetGuardingPet={petId => gameStore.setGuardingPet(petId)}
+          onAssignPetRoom={(petId, roomNumber) => gameStore.assignPetToRoom(petId, roomNumber)}
+          onSetPetCustomName={(petId, rawName) => gameStore.setPetCustomName(petId, rawName)}
+          onSetRoomCustomName={(roomNumber, rawName) => gameStore.setRoomCustomName(roomNumber, rawName)}
+          onConsumeMigrationNotice={() => gameStore.consumePetRoomMigrationNotice()}
           onBuyOrUseFood={(foodId, mode) =>
             mode === 'use' ? gameStore.usePetFood(foodId) : gameStore.buyPetFood(foodId, true)
           }
@@ -670,6 +717,15 @@ export default function App() {
               ? { ok: gameStore.togglePetAccessoryV2(accId) }
               : gameStore.buyPetAccessory(accId)
           }
+          onToggleFollowOwner={() => gameStore.togglePetFollowsOwner()}
+          onFeedFromTray={() => gameStore.feedActivePetFromTray()}
+          onBuyDecor={decorId => gameStore.buyPetDecor(decorId)}
+          onToggleDecor={decorId => gameStore.togglePetDecor(decorId)}
+          onOpenPetShop={() => setShowPetShop(true)}
+          onOpenShopPets={() => {
+            setShopInitialTab('pets');
+            setActiveTab('shop');
+          }}
           onPetTap={() => gameStore.petInteractTap()}
           onCompleteMiniGame={(gameId, difficulty, rank) =>
             gameStore.completePetMiniGame(gameId, difficulty, rank)
@@ -730,6 +786,7 @@ export default function App() {
           onCollectFeedMillJob={jobId => gameStore.collectFeedMillJobById(jobId)}
           onCollectAllFeedMillJobs={() => gameStore.collectAllReadyFeedMillJobs()}
           getFeedMillDurationSec={recipeId => gameStore.getFeedMillDurationSec(recipeId)}
+          ownedPets={state.ownedPets}
           onShowToast={showToast}
           onClose={() => {
             setMillInitialTab('recipes');
@@ -910,8 +967,7 @@ export default function App() {
           onUnequipSlot={cat => gameStore.unequipFashionSlot(cat)}
           onOpenFashionShop={() => {
             setShowWardrobe(false);
-            setShopInitialTab('fashion');
-            setActiveTab('shop');
+            setShowFashionShop(true);
           }}
           onShowToast={showToast}
           onClose={() => setShowWardrobe(false)}
@@ -1048,6 +1104,28 @@ export default function App() {
           />
         );
       })()}
+
+      {showPetShop && (
+        <PetShopModal
+          ownedPets={state.ownedPets}
+          activePetId={state.activePetId}
+          petShop={state.petShop}
+          playerCoins={state.profile.coins}
+          playerGems={state.profile.gems}
+          onBuyOrEquipOutfit={(petId, itemId, colorHex) =>
+            gameStore.buyPetShopOutfitItem(petId, itemId, colorHex)
+          }
+          onUnequipSlot={(petId, slot) => gameStore.equipPetShopOutfitItem(petId, slot, null)}
+          onSetSlotColor={(petId, slot, colorHex) => gameStore.setPetShopItemColor(petId, slot, colorHex)}
+          onBuyOrSelectHairstyle={(petId, hairId, hairColor) =>
+            gameStore.buyOrSelectPetHairstyle(petId, hairId, hairColor)
+          }
+          onBuyOrSelectFurColor={(petId, colorHex) => gameStore.buyOrSelectPetFurColor(petId, colorHex)}
+          onEquipSignatureSet={(petId, setId) => gameStore.equipPetSignatureSet(petId, setId)}
+          onShowToast={showToast}
+          onClose={() => setShowPetShop(false)}
+        />
+      )}
 
       {/* Brief sync guard while loading initial cloud save on URL auto-login */}
       {isLoadingCloud && (

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FORAGE_SPOTS, ForageSpotConfig, WORLD_H, WORLD_LANDMARKS, WORLD_W } from '../data/openWorldConfig';
 import { MapItemOverride } from '../services/cloudSync';
+import { MapProximityLabel } from './MapProximityLabel';
 
 const MAP_SPRITES = import.meta.glob('../assets/map/*.png', {
   eager: true,
@@ -199,6 +200,7 @@ export const SCENERY_DEFAULT_ITEMS: EditableDefaultItemMeta[] = [
   { id: 'fountain', label: 'Đài phun nước', icon: '⛲', category: 'Quảng trường', x: WORLD_LANDMARKS.fountain.x, y: WORLD_LANDMARKS.fountain.y, scaleX: 1, scaleY: 1, zIndex: 10, group: 'scenery' },
   { id: 'seedShop', label: 'Shop Hạt Giống', icon: '🌱', category: 'Công trình', x: WORLD_LANDMARKS.seedShop.x, y: WORLD_LANDMARKS.seedShop.y, scaleX: 1, scaleY: 1, zIndex: 12, group: 'scenery' },
   { id: 'fashionShop', label: 'Shop Thời Trang', icon: '👗', category: 'Công trình', x: WORLD_LANDMARKS.fashionShop.x, y: WORLD_LANDMARKS.fashionShop.y, scaleX: 1, scaleY: 1, zIndex: 12, group: 'scenery' },
+  { id: 'petShop', label: 'Pet Shop', icon: '🎀', category: 'Công trình', x: WORLD_LANDMARKS.petShop.x, y: WORLD_LANDMARKS.petShop.y, scaleX: 1, scaleY: 1, zIndex: 13, group: 'scenery' },
   { id: 'contestBoard', label: 'Bảng Cuộc Thi', icon: '🏆', category: 'Quảng trường', x: WORLD_LANDMARKS.contestBoard.x, y: WORLD_LANDMARKS.contestBoard.y, scaleX: 1, scaleY: 1, zIndex: 14, group: 'scenery' },
   { id: 'englishSchool', label: 'Lớp Học Tiếng Anh', icon: '📚', category: 'Công trình', x: WORLD_LANDMARKS.englishSchool.x, y: WORLD_LANDMARKS.englishSchool.y, scaleX: 1, scaleY: 1, zIndex: 12, group: 'scenery' },
   { id: 'beachPier', label: 'Cầu tàu Bến Biển', icon: '🎣', category: 'Bến biển', x: WORLD_LANDMARKS.beachPier.x, y: WORLD_LANDMARKS.beachPier.y, scaleX: 1, scaleY: 1, zIndex: 8, group: 'scenery' },
@@ -239,9 +241,12 @@ interface OpenWorldSceneryProps {
   hiddenIds?: string[];
   editorActive?: boolean;
   selectedItemId?: string | null;
+  zoom?: number;
+  proximityLandmarkId?: string | null;
   onEditorItemPointerDown?: (id: string, defaultX: number, defaultY: number, e: React.PointerEvent<SVGGElement>) => void;
   onClickSeedShop: () => void;
   onClickFashionShop: () => void;
+  onClickPetShop?: () => void;
   onClickContestBoard: () => void;
   onClickBeachPier: () => void;
   onClickEnglishSchool: () => void;
@@ -421,14 +426,18 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
   hiddenIds = [],
   editorActive = false,
   selectedItemId = null,
+  zoom = 1,
+  proximityLandmarkId = null,
   onEditorItemPointerDown,
   onClickSeedShop,
   onClickFashionShop,
+  onClickPetShop,
   onClickContestBoard,
   onClickBeachPier,
   onClickEnglishSchool,
   onClickForage,
 }) => {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const lit = isNight || isSunset;
   const worldMapBg = MAP_SPRITES['../assets/map/world-map.png'];
   const hiddenSet = new Set(hiddenIds);
@@ -503,6 +512,8 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
                 }
               : undefined
           }
+          onMouseEnter={!editorActive && opts?.onClick ? () => setHoveredId(id) : undefined}
+          onMouseLeave={!editorActive && opts?.onClick ? () => setHoveredId(prev => (prev === id ? null : prev)) : undefined}
           onClick={
             editorActive
               ? (e) => {
@@ -618,12 +629,14 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
         ) : (
           <rect x="-62" y="-12" width="124" height="40" rx="5" fill="#b4753d" stroke="#451a03" strokeWidth="3" />
         )}
-        <g transform="translate(0, -86)" pointerEvents="none">
-          <rect x="-66" y="-12" width="132" height="23" rx="11" fill="#ecfdf5" stroke="#065f46" strokeWidth="2.2" />
-          <text x="0" y="3.5" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#065f46">
-            🌱 Shop Hạt Giống
-          </text>
-        </g>
+        <MapProximityLabel
+          text="🌱 Shop Hạt Giống"
+          y={-86}
+          zoom={zoom}
+          isHovered={hoveredId === 'seedShop'}
+          isInProximity={proximityLandmarkId === 'seedShop'}
+          editorActive={editorActive}
+        />
       </>
     ),
     {
@@ -664,12 +677,14 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
         ) : (
           <rect x="-60" y="-14" width="120" height="42" rx="5" fill="#fdf2f8" stroke="#831843" strokeWidth="3" />
         )}
-        <g transform="translate(0, -86)" pointerEvents="none">
-          <rect x="-62" y="-12" width="124" height="23" rx="11" fill="#fdf2f8" stroke="#9d174d" strokeWidth="2.2" />
-          <text x="0" y="3.5" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#9d174d">
-            👗 Shop Thời Trang
-          </text>
-        </g>
+        <MapProximityLabel
+          text="👗 Shop Thời Trang"
+          y={-86}
+          zoom={zoom}
+          isHovered={hoveredId === 'fashionShop'}
+          isInProximity={proximityLandmarkId === 'fashionShop'}
+          editorActive={editorActive}
+        />
       </>
     ),
     {
@@ -684,6 +699,71 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
       highlightY: -28,
     }
   );
+
+  // Shop 3: Pet Shop (chỉ dành cho thời trang & kiểu tóc thú cưng)
+  if (!isVisiting || editorActive) {
+    pushEditable(
+      'petShop',
+      'Pet Shop',
+      WORLD_LANDMARKS.petShop.x,
+      WORLD_LANDMARKS.petShop.y,
+      1,
+      1,
+      13,
+      () => (
+        <>
+          <ellipse cx="0" cy="14" rx="46" ry="13" fill="rgba(0,0,0,0.16)" />
+          {/* Cozy pastel Pet Shop boutique stall */}
+          <g style={{ filter: isNight ? 'brightness(0.76)' : undefined }}>
+            {/* Base deck */}
+            <rect x="-42" y="2" width="84" height="12" rx="4" fill="#d9a679" stroke="#6b3e26" strokeWidth="2.2" />
+            {/* Walls */}
+            <rect x="-36" y="-34" width="72" height="38" rx="4" fill="#fff1f4" stroke="#9d174d" strokeWidth="2.4" />
+            {/* Showcase window */}
+            <rect x="-26" y="-22" width="28" height="20" rx="4" fill="#e0f2fe" stroke="#9d174d" strokeWidth="1.8" />
+            <text x="-12" y="-7.5" textAnchor="middle" fontSize="13">🎀</text>
+            {/* Door */}
+            <rect x="8" y="-22" width="18" height="26" rx="4" fill="#f9a8d4" stroke="#831843" strokeWidth="1.8" />
+            <circle cx="21" cy="-9" r="2" fill="#fef08a" />
+            {/* Striped awning */}
+            <path d="M-44 -34 L44 -34 L38 -52 L-38 -52 Z" fill="#fb7185" stroke="#881337" strokeWidth="2.4" strokeLinejoin="round" />
+            {[-28, -8, 12, 32].map((ax, i) => (
+              <path
+                key={i}
+                d={`M${ax} -52 L${ax - 3} -34 L${ax + 7} -34 L${ax + 6} -52 Z`}
+                fill="#fff1f2"
+                opacity="0.92"
+              />
+            ))}
+            {/* Sign badge */}
+            <rect x="-26" y="-68" width="52" height="16" rx="8" fill="#fffbeb" stroke="#be185d" strokeWidth="1.8" />
+            <text x="0" y="-56.5" textAnchor="middle" fontSize="8.8" fontWeight="900" fill="#9d174d">
+              🐾 PET
+            </text>
+          </g>
+          <MapProximityLabel
+            text="🎀 Pet Shop"
+            y={-76}
+            zoom={zoom}
+            isHovered={hoveredId === 'petShop'}
+            isInProximity={proximityLandmarkId === 'petShop'}
+            editorActive={editorActive}
+          />
+        </>
+      ),
+      {
+        onClick: (e) => {
+          e.stopPropagation();
+          onClickPetShop?.();
+        },
+        className: 'cursor-pointer hover:brightness-105 transition',
+        role: 'button',
+        ariaLabel: 'Pet Shop - Thời trang thú cưng',
+        highlightR: 54,
+        highlightY: -22,
+      }
+    );
+  }
 
   // Bảng Cuộc Thi
   pushEditable(
@@ -710,12 +790,14 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
         ) : (
           <rect x="-38" y="-44" width="76" height="48" rx="6" fill="#fef3c7" stroke="#92400e" strokeWidth="3.2" />
         )}
-        <g transform="translate(0, -68)" pointerEvents="none">
-          <rect x="-46" y="-11" width="92" height="21" rx="10" fill="#fef9c3" stroke="#92400e" strokeWidth="2" />
-          <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="900" fill="#78350f">
-            🏆 Cuộc Thi
-          </text>
-        </g>
+        <MapProximityLabel
+          text="🏆 Cuộc Thi"
+          y={-68}
+          zoom={zoom}
+          isHovered={hoveredId === 'contestBoard'}
+          isInProximity={proximityLandmarkId === 'contestBoard'}
+          editorActive={editorActive}
+        />
       </>
     ),
     {
@@ -756,12 +838,14 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
         ) : (
           <rect x="-78" y="-34" width="156" height="68" rx="6" fill="#fef3c7" stroke="#5c3515" strokeWidth="3.2" />
         )}
-        <g transform="translate(0, -104)" pointerEvents="none">
-          <rect x="-74" y="-13" width="148" height="25" rx="12" fill="#eff6ff" stroke="#1e40af" strokeWidth="2.4" />
-          <text x="0" y="3.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#1e3a8a">
-            📚 Lớp Học Tiếng Anh
-          </text>
-        </g>
+        <MapProximityLabel
+          text="📚 Lớp Học Tiếng Anh"
+          y={-104}
+          zoom={zoom}
+          isHovered={hoveredId === 'englishSchool'}
+          isInProximity={proximityLandmarkId === 'englishSchool'}
+          editorActive={editorActive}
+        />
       </>
     ),
     {
@@ -850,7 +934,7 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
     });
   }
 
-  // Plaza label pill
+  // Plaza label pill (proximity/hover in play mode, faint in Admin Map Calibrator)
   pushEditable(
     'plazaLabel',
     'Nhãn Quảng Trường',
@@ -858,13 +942,17 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
     92,
     1,
     1,
-    18,
+    28,
     () => (
       <g pointerEvents={editorActive ? 'auto' : 'none'}>
-        <rect x="-104" y="-14" width="208" height="28" rx="14" fill="#fffbeb" stroke="#b45309" strokeWidth="2.8" />
-        <text x="0" y="4" textAnchor="middle" fontSize="12" fontWeight="900" fill="#92400e">
-          🏘️ Quảng Trường Làng
-        </text>
+        <MapProximityLabel
+          text="🏘️ Quảng Trường Làng"
+          y={0}
+          zoom={zoom}
+          isHovered={hoveredId === 'plazaLabel'}
+          isInProximity={proximityLandmarkId === 'plazaLabel' || proximityLandmarkId === 'fountain'}
+          editorActive={editorActive}
+        />
       </g>
     ),
     { highlightR: 40, highlightY: 0 }
@@ -967,12 +1055,14 @@ export const OpenWorldScenery: React.FC<OpenWorldSceneryProps> = ({
           <circle cx="0" cy="-2" r="6" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.6" />
           <path d="M-6 -2 A6 6 0 0 0 6 -2 Z" fill="#fef2f2" />
         </g>
-        <g transform="translate(0, -116)" pointerEvents="none">
-          <rect x="-74" y="-12" width="148" height="24" rx="12" fill="#e0f2fe" stroke="#0369a1" strokeWidth="2.4" />
-          <text x="0" y="3.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#0c4a6e">
-            🎣 Bến Câu Cá & Hải Sản
-          </text>
-        </g>
+        <MapProximityLabel
+          text="🎣 Bến Câu Cá"
+          y={-116}
+          zoom={zoom}
+          isHovered={hoveredId === 'beachPier'}
+          isInProximity={proximityLandmarkId === 'beachPier'}
+          editorActive={editorActive}
+        />
       </>
     ),
     {

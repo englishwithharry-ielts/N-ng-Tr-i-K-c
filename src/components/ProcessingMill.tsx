@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActiveProcessingJob } from '../types/game';
 import { formatDurationVi, PROCESSING_RECIPES } from '../data/gameConfig';
 import { soundService } from '../services/sound';
 import { getMapSprite } from './OpenWorldScenery';
+import { MapProximityLabel } from './MapProximityLabel';
 
 interface ProcessingMillProps {
   job: ActiveProcessingJob | null;
@@ -13,6 +14,9 @@ interface ProcessingMillProps {
   readOnly?: boolean;
   isNight?: boolean;
   isWinter?: boolean;
+  zoom?: number;
+  hideLabel?: boolean;
+  editorActive?: boolean;
   onClick: () => void;
 }
 
@@ -25,8 +29,12 @@ export const ProcessingMill: React.FC<ProcessingMillProps> = ({
   readOnly = false,
   isNight = false,
   isWinter = false,
+  zoom = 1,
+  hideLabel = false,
+  editorActive = false,
   onClick,
 }) => {
+  const [isHovered, setIsHovered] = useState(false);
   const now = Date.now();
   const jobs: ActiveProcessingJob[] =
     factoryQueue && factoryQueue.length > 0 ? factoryQueue : job ? [job] : [];
@@ -70,6 +78,8 @@ export const ProcessingMill: React.FC<ProcessingMillProps> = ({
       className="iso-prop-group"
       role="button"
       aria-label="Mở Nhà Máy Chế Biến"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();
@@ -194,22 +204,15 @@ export const ProcessingMill: React.FC<ProcessingMillProps> = ({
           </g>
         )}
 
-        {!readOnly && (
-          <g transform="translate(2, 24)" pointerEvents="none">
-            <rect
-              x="-36"
-              y="-8"
-              width="72"
-              height="15"
-              rx="7.5"
-              fill="rgba(146,84,36,0.9)"
-              stroke="#fde68a"
-              strokeWidth="1.3"
-            />
-            <text x="0" y="2.5" textAnchor="middle" fontSize="8" fontWeight="900" fill="#fffbeb">
-              Nhà Máy Lv.{factoryLevel}
-            </text>
-          </g>
+        {(!readOnly || editorActive) && (
+          <MapProximityLabel
+            text={`🏭 Nhà Máy Lv.${factoryLevel}`}
+            x={2}
+            y={24}
+            zoom={zoom}
+            isHovered={isHovered && !hideLabel}
+            editorActive={editorActive}
+          />
         )}
       </g>
     </g>

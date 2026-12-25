@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { getMapSprite } from './OpenWorldScenery';
+import { MapProximityLabel } from './MapProximityLabel';
 
 export interface RestaurantPropProps {
   centerX?: number;
   centerY?: number;
   level?: number;
   pendingCoins?: number;
+  zoom?: number;
+  hideLabel?: boolean;
+  editorActive?: boolean;
   onOpenRestaurant: () => void;
 }
 
@@ -24,8 +28,12 @@ export const RestaurantProp: React.FC<RestaurantPropProps> = ({
   centerY = 0,
   level = 1,
   pendingCoins = 0,
+  zoom = 1,
+  hideLabel = false,
+  editorActive = false,
   onOpenRestaurant,
 }) => {
+  const [isHovered, setIsHovered] = useState(false);
   const hasPending = pendingCoins > 0;
   const safeLevel = Math.max(1, Math.floor(level));
   const restaurantSprite = getMapSprite('restaurant');
@@ -37,6 +45,8 @@ export const RestaurantProp: React.FC<RestaurantPropProps> = ({
       role="button"
       tabIndex={0}
       aria-label={`Mở Nhà Hàng cấp ${safeLevel}${hasPending ? `, có ${pendingCoins} xu chờ thu` : ''}`}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onClick={(e) => {
         e.stopPropagation();
         onOpenRestaurant();
@@ -156,29 +166,13 @@ export const RestaurantProp: React.FC<RestaurantPropProps> = ({
         </>
       )}
 
-      {/* Wooden Signboard: "Nhà Hàng" */}
-      <g transform="translate(0, -124)">
-        <rect x="-48" y="-13" width="96" height="25" rx="11" fill="#fffaf0" stroke="#6c4732" strokeWidth="2.6" />
-        <rect x="-44" y="-9.5" width="88" height="18" rx="8" fill="#fef3c7" stroke="#dca97b" strokeWidth="1.4" />
-        <text
-          x="0"
-          y="3.5"
-          textAnchor="middle"
-          fontSize="11.5"
-          fontWeight="900"
-          fill="#6c4732"
-        >
-          🍽️ Nhà Hàng
-        </text>
-
-        {/* Tiny level chip on top-left corner of signboard */}
-        <g transform="translate(-44, -12)">
-          <rect x="-14" y="-8" width="28" height="16" rx="8" fill="#f4a261" stroke="#6c4732" strokeWidth="1.8" />
-          <text x="0" y="3" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#fffaf0">
-            C{safeLevel}
-          </text>
-        </g>
-      </g>
+      <MapProximityLabel
+        text={`🍽️ Nhà Hàng · C${safeLevel}`}
+        y={-124}
+        zoom={zoom}
+        isHovered={isHovered && !hideLabel}
+        editorActive={editorActive}
+      />
 
       {/* Red circular notification badge when pendingCoins > 0 */}
       {hasPending && (

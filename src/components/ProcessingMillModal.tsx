@@ -20,6 +20,7 @@ import {
   groupItemsByTier,
 } from '../data/gameConfig';
 import { soundService } from '../services/sound';
+import { PET_MILL_RECIPE_META, doesPetMillRecipeMatchOwnedPets } from '../data/petShopConfig';
 import { ProgressionFilterBar, TierSectionHeader, UnlockFilterMode } from './ProgressionFilterBar';
 import { FactoryMiniGame } from './ProcessingMiniGames';
 import {
@@ -100,6 +101,7 @@ interface ProcessingMillModalProps {
     items: Array<{ name: string; icon: string; qty: number }>;
   };
   getFeedMillDurationSec?: (recipeId: string) => number;
+  ownedPets?: string[];
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onClose: () => void;
 }
@@ -226,10 +228,12 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
   onCollectFeedMillJob,
   onCollectAllFeedMillJobs,
   getFeedMillDurationSec,
+  ownedPets = [],
   onShowToast,
   onClose,
 }) => {
   const [millMode, setMillMode] = useState<'recipes' | 'feed'>(initialMode);
+  const [showAllPetRecipes, setShowAllPetRecipes] = useState(false);
   const [selectedMachine, setSelectedMachine] = useState<ProcessingMachineCategory>('bakery');
   const [unlockMode, setUnlockMode] = useState<UnlockFilterMode>('unlocked');
   const [showUpgradePanel, setShowUpgradePanel] = useState(false);
@@ -787,19 +791,91 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                 </div>
               </section>
 
-              {/* 4 Feed Mill Recipes */}
+              {/* Feed Mill Recipes (highlights/filters pet foods matching owned pets) */}
+              {(() => {
+                const matchedPetRecipes = FEED_MILL_RECIPES.filter(
+                  r => r.outputTarget === 'petFood' && doesPetMillRecipeMatchOwnedPets(r.id, ownedPets)
+                );
+                const visibleFeedRecipes = FEED_MILL_RECIPES.filter(r => {
+                  if (r.outputTarget !== 'petFood') return true;
+                  if (showAllPetRecipes || ownedPets.length === 0) return true;
+                  return doesPetMillRecipeMatchOwnedPets(r.id, ownedPets);
+                });
+                const neededIngredientsMap = new Map<
+                  string,
+                  { itemId: string; itemType: 'crop' | 'product'; name: string; icon: string; qty: number; owned: number }
+                >();
+                matchedPetRecipes.forEach(rec => {
+                  rec.ingredients.forEach(ing => {
+                    const key = `${ing.itemType}:${ing.itemId}`;
+                    const owned = getIngredientCount(ing.itemType, ing.itemId, ing.name);
+                    const prev = neededIngredientsMap.get(key);
+                    if (prev) {
+                      prev.qty = Math.max(prev.qty, ing.quantity);
+                    } else {
+                      neededIngredientsMap.set(key, {
+                        itemId: ing.itemId,
+                        itemType: ing.itemType,
+                        name: ing.name,
+                        icon: ing.icon,
+                        qty: ing.quantity,
+                        owned,
+                      });
+                    }
+                  });
+                });
+                const neededIngredients = Array.from(neededIngredientsMap.values());
+                const hiddenPetRecipeCount = FEED_MILL_RECIPES.length - visibleFeedRecipes.length;
+
+                return (
               <section className="space-y-2.5 pt-2 border-t border-emerald-200">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wide">
-                    Công thức xay thức ăn ({FEED_MILL_RECIPES.length})
+                    Công thức xay thức ăn ({visibleFeedRecipes.length}/{FEED_MILL_RECIPES.length})
                   </h4>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
-                    Nâng cấp Nhà Máy để mở thêm ô chờ (2 → 4 ô)
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {ownedPets.length > 0 && (hiddenPetRecipeCount > 0 || showAllPetRecipes) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllPetRecipes(v => !v)}
+                        className="text-[10px] font-black text-emerald-900 bg-white hover:bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-400 cursor-pointer"
+                      >
+                        {showAllPetRecipes ? 'Chỉ hiện thú đang nuôi' : `Xem thêm ${hiddenPetRecipeCount} công thức khác`}
+                      </button>
+                    )}
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
+                      Nâng cấp Nhà Máy để mở thêm ô chờ (2 → 4 ô)
+                    </span>
+                  </div>
                 </div>
 
+                {ownedPets.length > 0 && neededIngredients.length > 0 && (
+                  <div className="rounded-2xl bg-gradient-to-r from-amber-50 to-emerald-50 border-2 border-emerald-300 px-3 py-2 space-y-1.5">
+                    <div className="text-[10.5px] font-black text-emerald-950 flex items-center gap-1.5">
+                      <span>🌱</span>
+                      <span>Nguyên liệu cần trồng cho thú cưng đang nuôi ({ownedPets.length} bé):</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {neededIngredients.map(ing => (
+                        <span
+                          key={`${ing.itemType}-${ing.itemId}`}
+                          className={`text-[10px] font-black px-2 py-0.5 rounded-lg border inline-flex items-center gap-1 tabular-nums ${
+                            ing.owned >= ing.qty
+                              ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                              : 'bg-white text-rose-700 border-rose-300'
+                          }`}
+                        >
+                          <span>{ing.icon}</span>
+                          <span>{ing.name}</span>
+                          <span>{ing.owned}/{ing.qty}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {FEED_MILL_RECIPES.map(recipe => {
+                  {visibleFeedRecipes.map(recipe => {
                     const meetsLevel = playerLevel >= recipe.requiredLevel;
                     const ingChecks = recipe.ingredients.map(ing => {
                       const owned = getIngredientCount(ing.itemType, ing.itemId, ing.name);
@@ -811,17 +887,25 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                       j => j.status !== 'done' && !j.readyToCollect && now < (j.finishAt ?? j.readyAt)
                     );
                     const canMill = Boolean(onStartFeedMill) && meetsLevel && hasAll && !feedQueueFull;
+                    const petMeta = recipe.outputTarget === 'petFood'
+                      ? PET_MILL_RECIPE_META.find(m => m.recipeId === recipe.id)
+                      : undefined;
+                    const isMatchedPet = recipe.outputTarget === 'petFood' && doesPetMillRecipeMatchOwnedPets(recipe.id, ownedPets);
 
                     return (
                       <div
                         key={recipe.id}
                         className={`rounded-2xl border-2 p-3 flex flex-col justify-between bg-white shadow-sm ${
-                          meetsLevel ? 'border-emerald-300' : 'border-stone-300 opacity-85'
+                          isMatchedPet
+                            ? 'border-amber-500 ring-2 ring-amber-200/70 bg-amber-50/20'
+                            : meetsLevel
+                            ? 'border-emerald-300'
+                            : 'border-stone-300 opacity-85'
                         }`}
                       >
                         <div className="space-y-2">
                           <div className="flex items-start gap-2.5">
-                            <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-2xl shrink-0">
+                            <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center text-2xl shrink-0 ${isMatchedPet ? 'bg-amber-100 border-amber-400' : 'bg-emerald-50 border-emerald-200'}`}>
                               {recipe.icon}
                             </div>
                             <div className="min-w-0 flex-1">
@@ -831,6 +915,11 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                                   ⏱ {formatDurationVi(durSec)}
                                 </span>
                               </div>
+                              {isMatchedPet && petMeta && (
+                                <span className="inline-block mt-0.5 text-[9.5px] font-black px-1.5 py-0.5 rounded bg-amber-500 text-white">
+                                  🐾 Đang nuôi · {petMeta.fullDayLabel}
+                                </span>
+                              )}
                               <p className="text-[10.5px] font-extrabold text-emerald-700 mt-0.5">
                                 {recipe.benefitTag}
                               </p>
@@ -901,6 +990,8 @@ export const ProcessingMillModal: React.FC<ProcessingMillModalProps> = ({
                   })}
                 </div>
               </section>
+                );
+              })()}
             </div>
           ) : (
             <>

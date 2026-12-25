@@ -138,7 +138,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 50,
     growthTime: 60,
     xpReward: 30,
-    requiredLevel: 1,
+    requiredLevel: 3,
     requiredSoilLevel: 1,
     description: 'Loại củ giàu dinh dưỡng và phổ biến ở mọi miền nông trại.'
   },
@@ -151,7 +151,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 44,
     growthTime: 50,
     xpReward: 26,
-    requiredLevel: 1,
+    requiredLevel: 5,
     requiredSoilLevel: 1,
     description: 'Rau cải xanh mướt mát lành, lớn nhanh cực hợp người mới.'
   },
@@ -164,7 +164,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 90,
     growthTime: 120,
     xpReward: 55,
-    requiredLevel: 2,
+    requiredLevel: 7,
     requiredSoilLevel: 1,
     description: 'Những bắp ngô vàng óng dùng làm bánh mì bắp thơm lừng.'
   },
@@ -177,7 +177,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 98,
     growthTime: 140,
     xpReward: 62,
-    requiredLevel: 3,
+    requiredLevel: 9,
     requiredSoilLevel: 1,
     description: 'Hạt ngọc trời dẻo thơm, nguyên liệu nấu sushi cá hồi hảo hạng.'
   },
@@ -190,7 +190,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 110,
     growthTime: 150,
     xpReward: 65,
-    requiredLevel: 4,
+    requiredLevel: 11,
     requiredSoilLevel: 1,
     description: 'Dưa leo xanh mát giòn tan, hái ăn ngay giữa trưa nắng.'
   },
@@ -205,7 +205,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 140,
     growthTime: 180,
     xpReward: 80,
-    requiredLevel: 5,
+    requiredLevel: 13,
     requiredSoilLevel: 2,
     description: 'Cà chua mọng đỏ, dùng làm pizza nông trại và mứt thơm ngon.'
   },
@@ -218,7 +218,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 230,
     growthTime: 300,
     xpReward: 130,
-    requiredLevel: 5,
+    requiredLevel: 15,
     requiredSoilLevel: 2,
     description: 'Quả dâu tây ngọt lịm, nguyên liệu pha sinh tố dâu nổi tiếng.'
   },
@@ -231,7 +231,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 360,
     growthTime: 480,
     xpReward: 200,
-    requiredLevel: 6,
+    requiredLevel: 17,
     requiredSoilLevel: 2,
     description: 'Dưa hấu mát lạnh giải khát mùa hè, biểu tượng của sự sung túc.'
   },
@@ -244,7 +244,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 390,
     growthTime: 520,
     xpReward: 215,
-    requiredLevel: 7,
+    requiredLevel: 19,
     requiredSoilLevel: 2,
     description: 'Hoa hướng dương rực rỡ dùng bó hoa quà tặng tuyệt đẹp.'
   },
@@ -257,7 +257,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 375,
     growthTime: 480,
     xpReward: 165,
-    requiredLevel: 7,
+    requiredLevel: 21,
     requiredSoilLevel: 2,
     description: 'Củ hành tây thơm nồng, bí quyết món sò điệp nướng mỡ hành.'
   },
@@ -270,7 +270,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 420,
     growthTime: 540,
     xpReward: 195,
-    requiredLevel: 8,
+    requiredLevel: 23,
     requiredSoilLevel: 2,
     description: 'Ớt chuông giòn ngọt sắc màu, hợp chế biến tôm rim mặn.'
   },
@@ -283,7 +283,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 410,
     growthTime: 540,
     xpReward: 225,
-    requiredLevel: 9,
+    requiredLevel: 25,
     requiredSoilLevel: 2,
     description: 'Bông cải xanh giàu vitamin được các nhà hàng săn đón.'
   },
@@ -298,7 +298,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 485,
     growthTime: 600,
     xpReward: 260,
-    requiredLevel: 10,
+    requiredLevel: 27,
     requiredSoilLevel: 3,
     description: 'Chùm nho tím mọng nước ngọt thanh dùng nấu mứt nho hảo hạng.'
   },
@@ -311,7 +311,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 550,
     growthTime: 660,
     xpReward: 295,
-    requiredLevel: 11,
+    requiredLevel: 29,
     requiredSoilLevel: 3,
     description: 'Trái dứa vàng ươm thơm lừng ép nước giải nhiệt cực đã.'
   },
@@ -324,7 +324,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 620,
     growthTime: 720,
     xpReward: 340,
-    requiredLevel: 12,
+    requiredLevel: 31,
     requiredSoilLevel: 3,
     description: 'Bí ngô khổng lồ vàng rực, dùng nướng bánh bí ngô thơm bùi.'
   },
@@ -337,7 +337,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 640,
     growthTime: 720,
     xpReward: 320,
-    requiredLevel: 12,
+    requiredLevel: 33,
     requiredSoilLevel: 3,
     description: 'Bông lúa mì vàng óng làm bột nướng bánh quy & pizza nông trại.'
   },
@@ -350,7 +350,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 685,
     growthTime: 780,
     xpReward: 380,
-    requiredLevel: 13,
+    requiredLevel: 35,
     requiredSoilLevel: 3,
     description: 'Khoai lang tím bùi ngọt dẻo thơm đặc sản cao nguyên.'
   },
@@ -363,7 +363,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 770,
     growthTime: 840,
     xpReward: 420,
-    requiredLevel: 14,
+    requiredLevel: 37,
     requiredSoilLevel: 3,
     description: 'Đóa tulip kiêu sa rực rỡ sắc xuân mang lại lợi nhuận ổn định.'
   },
@@ -376,7 +376,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 890,
     growthTime: 960,
     xpReward: 490,
-    requiredLevel: 15,
+    requiredLevel: 39,
     requiredSoilLevel: 3,
     description: 'Thanh long ruột đỏ mọng nước đặc sản vùng nắng gió.'
   },
@@ -391,7 +391,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 1200,
     growthTime: 1800,
     xpReward: 640,
-    requiredLevel: 16,
+    requiredLevel: 41,
     requiredSoilLevel: 4,
     description: 'Dưa lưới ruột cam thơm lừng, đặc sản trung bình cực được giá (30 phút).'
   },
@@ -404,7 +404,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 1360,
     growthTime: 2100,
     xpReward: 720,
-    requiredLevel: 17,
+    requiredLevel: 43,
     requiredSoilLevel: 4,
     description: 'Nữ hoàng trái cây miền nhiệt đới, vị chua ngọt thanh tao (35 phút).'
   },
@@ -417,7 +417,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 1480,
     growthTime: 2400,
     xpReward: 790,
-    requiredLevel: 18,
+    requiredLevel: 45,
     requiredSoilLevel: 4,
     description: 'Sắc tím thư giãn dùng pha trà oải hương & chưng cất tinh dầu (40 phút).'
   },
@@ -430,7 +430,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 1600,
     growthTime: 2700,
     xpReward: 850,
-    requiredLevel: 19,
+    requiredLevel: 47,
     requiredSoilLevel: 4,
     description: 'Búp trà xanh tươi non, pha trà xanh sữa thơm dịu cực chạy (45 phút).'
   },
@@ -443,7 +443,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 1920,
     growthTime: 3600,
     xpReward: 1020,
-    requiredLevel: 20,
+    requiredLevel: 49,
     requiredSoilLevel: 4,
     description: 'Hạt cà phê rang đậm đà, làm nên ly cà phê sữa đá trứ danh (1 giờ).'
   },
@@ -456,7 +456,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 2160,
     growthTime: 4200,
     xpReward: 1120,
-    requiredLevel: 21,
+    requiredLevel: 51,
     requiredSoilLevel: 4,
     description: 'Hạt đậu nành giàu đạm bổ dưỡng, phối cùng bột nhân sâm thượng hạng (70 phút).'
   },
@@ -469,7 +469,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 2680,
     growthTime: 5400,
     xpReward: 1320,
-    requiredLevel: 22,
+    requiredLevel: 53,
     requiredSoilLevel: 4,
     description: 'Đóa hồng xanh huyền bí tượng trưng cho điều kỳ diệu (90 phút).'
   },
@@ -484,7 +484,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 5800,
     growthTime: 14400,
     xpReward: 2400,
-    requiredLevel: 23,
+    requiredLevel: 55,
     requiredSoilLevel: 5,
     description: 'Quốc bảo sâm quý hiếm (4 giờ), lãi tổng cực lớn khi trồng qua đêm!'
   },
@@ -497,7 +497,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 7000,
     growthTime: 16200,
     xpReward: 2950,
-    requiredLevel: 25,
+    requiredLevel: 57,
     requiredSoilLevel: 5,
     description: 'Hạt đậu phép màu (4,5 giờ), thu hoạch cực khủng khi quay lại!'
   },
@@ -510,7 +510,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 8400,
     growthTime: 18000,
     xpReward: 3450,
-    requiredLevel: 27,
+    requiredLevel: 59,
     requiredSoilLevel: 5,
     description: 'Đóa sen tuyết tinh khiết (5 giờ), nguyên liệu vòng cổ quý giá.'
   },
@@ -523,7 +523,7 @@ export const CROPS_CONFIG: CropConfig[] = [
     sellPrice: 10800,
     growthTime: 21600,
     xpReward: 4200,
-    requiredLevel: 30,
+    requiredLevel: 61,
     requiredSoilLevel: 5,
     description: 'Trái cây huyền thoại (6 giờ), tổng lãi & XP tối thượng!'
   }
@@ -562,7 +562,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 115,
     productionTime: 70,
     xpReward: 34,
-    requiredLevel: 2,
+    requiredLevel: 3,
     adultFeedsRequired: 2,
     meatName: 'Thịt Gà',
     meatIcon: '🍗',
@@ -582,7 +582,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 165,
     productionTime: 105,
     xpReward: 58,
-    requiredLevel: 2,
+    requiredLevel: 7,
     adultFeedsRequired: 3,
     meatName: 'Thịt Gà',
     meatIcon: '🍗',
@@ -602,7 +602,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 135,
     productionTime: 120,
     xpReward: 45,
-    requiredLevel: 3,
+    requiredLevel: 5,
     adultFeedsRequired: 2,
     meatName: 'Thịt Vịt',
     meatIcon: '🍖',
@@ -622,7 +622,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 215,
     productionTime: 150,
     xpReward: 82,
-    requiredLevel: 4,
+    requiredLevel: 9,
     adultFeedsRequired: 3,
     meatName: 'Thịt Vịt',
     meatIcon: '🍖',
@@ -642,7 +642,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 245,
     productionTime: 140,
     xpReward: 95,
-    requiredLevel: 5,
+    requiredLevel: 11,
     adultFeedsRequired: 3,
     meatName: 'Thịt Vịt',
     meatIcon: '🍖',
@@ -664,7 +664,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 190,
     productionTime: 180,
     xpReward: 80,
-    requiredLevel: 4,
+    requiredLevel: 15,
     adultFeedsRequired: 2,
     meatName: 'Thịt Thỏ',
     meatIcon: '🍖',
@@ -684,7 +684,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 265,
     productionTime: 200,
     xpReward: 108,
-    requiredLevel: 5,
+    requiredLevel: 19,
     adultFeedsRequired: 3,
     meatName: 'Thịt Thỏ',
     meatIcon: '🍖',
@@ -704,7 +704,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 175,
     productionTime: 170,
     xpReward: 72,
-    requiredLevel: 4,
+    requiredLevel: 13,
     adultFeedsRequired: 2,
     meatName: 'Thịt Thỏ',
     meatIcon: '🍖',
@@ -724,7 +724,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 220,
     productionTime: 185,
     xpReward: 88,
-    requiredLevel: 5,
+    requiredLevel: 17,
     adultFeedsRequired: 2,
     meatName: 'Thịt Thỏ',
     meatIcon: '🍖',
@@ -744,7 +744,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 315,
     productionTime: 220,
     xpReward: 132,
-    requiredLevel: 6,
+    requiredLevel: 21,
     adultFeedsRequired: 3,
     meatName: 'Thịt Thỏ',
     meatIcon: '🍖',
@@ -764,7 +764,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 395,
     productionTime: 240,
     xpReward: 165,
-    requiredLevel: 7,
+    requiredLevel: 23,
     adultFeedsRequired: 3,
     meatName: 'Thịt Thỏ',
     meatIcon: '🍖',
@@ -786,7 +786,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 340,
     productionTime: 300,
     xpReward: 140,
-    requiredLevel: 6,
+    requiredLevel: 27,
     adultFeedsRequired: 3,
     meatName: 'Thịt Heo',
     meatIcon: '🥩',
@@ -806,7 +806,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 430,
     productionTime: 280,
     xpReward: 230,
-    requiredLevel: 7,
+    requiredLevel: 31,
     adultFeedsRequired: 3,
     meatName: 'Thịt Heo',
     meatIcon: '🥩',
@@ -826,7 +826,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 310,
     productionTime: 290,
     xpReward: 128,
-    requiredLevel: 6,
+    requiredLevel: 25,
     adultFeedsRequired: 3,
     meatName: 'Thịt Heo',
     meatIcon: '🥩',
@@ -846,7 +846,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 375,
     productionTime: 300,
     xpReward: 155,
-    requiredLevel: 7,
+    requiredLevel: 29,
     adultFeedsRequired: 3,
     meatName: 'Thịt Heo',
     meatIcon: '🥩',
@@ -866,7 +866,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 540,
     productionTime: 320,
     xpReward: 245,
-    requiredLevel: 8,
+    requiredLevel: 33,
     adultFeedsRequired: 3,
     meatName: 'Thịt Heo',
     meatIcon: '🥩',
@@ -886,7 +886,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 680,
     productionTime: 330,
     xpReward: 310,
-    requiredLevel: 9,
+    requiredLevel: 35,
     adultFeedsRequired: 3,
     meatName: 'Thịt Heo',
     meatIcon: '🥩',
@@ -908,7 +908,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 620,
     productionTime: 480,
     xpReward: 250,
-    requiredLevel: 8,
+    requiredLevel: 37,
     adultFeedsRequired: 3,
     meatName: 'Thịt Cừu',
     meatIcon: '🍖',
@@ -928,7 +928,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 1100,
     productionTime: 600,
     xpReward: 400,
-    requiredLevel: 10,
+    requiredLevel: 43,
     adultFeedsRequired: 3,
     meatName: 'Thịt Bò',
     meatIcon: '🥩',
@@ -948,7 +948,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 1580,
     productionTime: 560,
     xpReward: 540,
-    requiredLevel: 11,
+    requiredLevel: 45,
     maxHarvests: 10,
     adultFeedsRequired: 3,
     meatName: 'Thịt Bò',
@@ -969,7 +969,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 740,
     productionTime: 490,
     xpReward: 295,
-    requiredLevel: 9,
+    requiredLevel: 41,
     adultFeedsRequired: 3,
     meatName: 'Thịt Cừu',
     meatIcon: '🍖',
@@ -989,7 +989,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 660,
     productionTime: 460,
     xpReward: 265,
-    requiredLevel: 9,
+    requiredLevel: 39,
     adultFeedsRequired: 3,
     meatName: 'Thịt Cừu',
     meatIcon: '🍖',
@@ -1009,7 +1009,7 @@ export const ANIMALS_CONFIG: AnimalConfig[] = [
     produceSellPrice: 1820,
     productionTime: 580,
     xpReward: 620,
-    requiredLevel: 12,
+    requiredLevel: 47,
     maxHarvests: 10,
     adultFeedsRequired: 3,
     meatName: 'Thịt Bò',
@@ -1952,7 +1952,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 210,
     growTime: 360,
     xpReward: 35,
-    requiredLevel: 1,
+    requiredLevel: 20,
     description: 'Cá chép vàng óng ả (lãi 40%). Chế biến chả cá lời cao hơn!'
   },
   {
@@ -1967,7 +1967,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 300,
     growTime: 480,
     xpReward: 50,
-    requiredLevel: 2,
+    requiredLevel: 22,
     description: 'Loài cá đồng quê dễ nuôi, thịt thơm (lãi 36%).'
   },
   {
@@ -1982,7 +1982,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 275,
     growTime: 300,
     xpReward: 42,
-    requiredLevel: 3,
+    requiredLevel: 24,
     description: 'Cá bảy màu nhỏ xinh rực rỡ sắc cầu vồng, lớn nhanh (lãi 53%).'
   },
 
@@ -1999,7 +1999,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 490,
     growTime: 600,
     xpReward: 80,
-    requiredLevel: 5,
+    requiredLevel: 26,
     description: 'Cá lóc săn chắc miền Tây sông nước (lãi 40%).'
   },
   {
@@ -2014,7 +2014,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 455,
     growTime: 540,
     xpReward: 68,
-    requiredLevel: 6,
+    requiredLevel: 28,
     description: 'Cá trê đồng khỏe mạnh râu dài đặc trưng (lãi 52%).'
   },
   {
@@ -2029,7 +2029,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 630,
     growTime: 720,
     xpReward: 105,
-    requiredLevel: 7,
+    requiredLevel: 30,
     description: 'Tôm càng xanh tươi rói, dùng rim mặn & nấu lẩu hải sản (lãi 43%).'
   },
   {
@@ -2044,7 +2044,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 595,
     growTime: 660,
     xpReward: 92,
-    requiredLevel: 8,
+    requiredLevel: 32,
     description: 'Ốc hương biển vỏ vân nâu thơm ngọt giòn sần sật (lãi 53%).'
   },
 
@@ -2061,7 +2061,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 950,
     growTime: 1200,
     xpReward: 145,
-    requiredLevel: 10,
+    requiredLevel: 34,
     description: 'Cá Koi đỏ-trắng-đen bơi uyển chuyển quý phái (lãi 46%).'
   },
   {
@@ -2076,7 +2076,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 740,
     growTime: 720,
     xpReward: 95,
-    requiredLevel: 11,
+    requiredLevel: 36,
     description: 'Cá vàng vây voan thướt tha như lụa (lãi 76%).'
   },
   {
@@ -2091,7 +2091,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 750,
     growTime: 900,
     xpReward: 125,
-    requiredLevel: 12,
+    requiredLevel: 38,
     description: 'Cua đồng chắc thịt ngọt nước, nguyên liệu nấu lẩu hải sản (lãi 44%).'
   },
   {
@@ -2106,7 +2106,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 1040,
     growTime: 1080,
     xpReward: 165,
-    requiredLevel: 13,
+    requiredLevel: 40,
     description: 'Mực ống tươi rói dùng nướng bơ & nấu lẩu hải sản (lãi 44%).'
   },
   {
@@ -2121,7 +2121,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 1020,
     growTime: 1020,
     xpReward: 155,
-    requiredLevel: 14,
+    requiredLevel: 42,
     description: 'Sò điệp béo ngậy cực hợp nướng mỡ hành thơm nức (lãi 50%).'
   },
 
@@ -2138,7 +2138,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 1380,
     growTime: 1500,
     xpReward: 210,
-    requiredLevel: 16,
+    requiredLevel: 44,
     description: 'Cá hồi thịt cam béo ngậy làm sushi cá hồi tuyệt đỉnh (lãi 45%).'
   },
   {
@@ -2153,7 +2153,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 1680,
     growTime: 1680,
     xpReward: 245,
-    requiredLevel: 17,
+    requiredLevel: 46,
     description: 'Cá ngừ đại dương săn chắc, làm hộp cá ngừ cao cấp (lãi 46%).'
   },
   {
@@ -2168,7 +2168,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 1600,
     growTime: 1440,
     xpReward: 225,
-    requiredLevel: 18,
+    requiredLevel: 48,
     description: 'Tôm hùm đất càng đỏ rực thịt dai ngọt đậm đà (lãi 52%).'
   },
   {
@@ -2183,7 +2183,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 1890,
     growTime: 1800,
     xpReward: 280,
-    requiredLevel: 20,
+    requiredLevel: 50,
     description: 'Bạch tuộc mini hồng tím dễ thương cực được ưa chuộng (lãi 45%).'
   },
   {
@@ -2198,7 +2198,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 2400,
     growTime: 2100,
     xpReward: 340,
-    requiredLevel: 22,
+    requiredLevel: 52,
     description: 'Cua hoàng đế chân dài thượng hạng giá trị cực cao (lãi 45%).'
   },
 
@@ -2215,7 +2215,7 @@ export const FISH_CONFIG: FishConfig[] = [
     sellPrice: 2600,
     growTime: 2100,
     xpReward: 380,
-    requiredLevel: 23,
+    requiredLevel: 54,
     description: 'Cá rồng kim long vảy vàng quý hiếm (lãi 44%).'
   },
   {
@@ -2232,7 +2232,7 @@ export const FISH_CONFIG: FishConfig[] = [
     xpReward: 320,
     gemReward: 1,
     gemDropChance: 0.15,
-    requiredLevel: 25,
+    requiredLevel: 56,
     description: 'Rùa vàng lớn chậm 45 phút, XP cao, 15% rơi +1 Kim cương!'
   },
   {
@@ -2249,7 +2249,7 @@ export const FISH_CONFIG: FishConfig[] = [
     xpReward: 450,
     gemReward: 1,
     gemDropChance: 0.22,
-    requiredLevel: 27,
+    requiredLevel: 58,
     description: 'Trai quý biển sâu ngậm ngọc sáng, chế tác vòng cổ ngọc trai!'
   },
   {
@@ -2266,7 +2266,7 @@ export const FISH_CONFIG: FishConfig[] = [
     xpReward: 580,
     gemReward: 2,
     gemDropChance: 0.28,
-    requiredLevel: 30,
+    requiredLevel: 60,
     description: 'Sinh vật huyền thoại hiền hòa, 28% thưởng +2 Kim cương & XP khủng!'
   },
   {
@@ -4356,21 +4356,21 @@ export const FEED_MILL_RECIPES: FeedMillRecipe[] = [
   },
   {
     id: 'fm_pet_basic',
-    name: 'Thức Ăn Thú Cưng',
-    icon: '🥣',
+    name: 'Cám Thú Cưng Cả Ngày',
+    icon: '🍱',
     outputTarget: 'petFood',
     outputId: 'food_milled_pet',
-    outputName: 'Thức Ăn Thú Cưng (Tự xay)',
-    outputQty: 3,
+    outputName: 'Cám Thú Cưng Cả Ngày (Tự xay)',
+    outputQty: 2,
     ingredients: [
       { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 2 },
       { itemType: 'crop', itemId: 'rice', name: 'Lúa nước', icon: '🌾', quantity: 1 },
     ],
     craftTime: 8 * 60, // 8 phút
-    xpReward: 18,
-    requiredLevel: 3,
-    benefitTag: 'Nhận 3 gói · +45 no · +20 vui · +15 XP',
-    description: 'Hạt dinh dưỡng tự xay thơm ngon, nhiều XP & điểm vui vẻ hơn đồ mua sẵn!',
+    xpReward: 20,
+    requiredLevel: 1,
+    benefitTag: 'No cả ngày (12g) · Dùng cho mọi thú cưng',
+    description: 'Công thức chế biến nền tảng giúp thú cưng no cả ngày, tiết kiệm hơn hẳn hạt ăn nhanh!',
   },
   {
     id: 'fm_fish_gold',
@@ -4393,22 +4393,60 @@ export const FEED_MILL_RECIPES: FeedMillRecipe[] = [
   },
   {
     id: 'fm_pet_treat',
-    name: 'Bánh Thưởng Thú Cưng',
+    name: 'Bánh Thưởng Mèo & Đồng Cỏ',
     icon: '🧁',
     outputTarget: 'petFood',
     outputId: 'food_milled_treat',
-    outputName: 'Bánh Thưởng Thú Cưng',
+    outputName: 'Bánh Thưởng Mèo & Đồng Cỏ (Cả Ngày)',
     outputQty: 2,
     ingredients: [
       { itemType: 'product', itemId: 'Trứng gà', name: 'Trứng gà', icon: '🥚', quantity: 1 },
       { itemType: 'crop', itemId: 'strawberry', name: 'Dâu tây', icon: '🍓', quantity: 2 },
       { itemType: 'crop', itemId: 'rice', name: 'Lúa nước', icon: '🌾', quantity: 1 },
     ],
-    craftTime: 20 * 60, // 20 phút
-    xpReward: 32,
+    craftTime: 16 * 60, // 16 phút
+    xpReward: 34,
+    requiredLevel: 3,
+    benefitTag: 'No trọn 16g · Đầy 100% vui · Mèo & Đồng Cỏ',
+    description: 'Chuyên cho nhóm Mèo & Đồng Cỏ (Thỏ, Hamster, Capybara, Rái cá, Alpaca).',
+  },
+  {
+    id: 'fm_pet_dog_feast',
+    name: 'Tiệc Dinh Dưỡng Chó & Rừng',
+    icon: '🍖',
+    outputTarget: 'petFood',
+    outputId: 'food_milled_dog_feast',
+    outputName: 'Tiệc Dinh Dưỡng Chó & Rừng (Cả Ngày)',
+    outputQty: 2,
+    ingredients: [
+      { itemType: 'crop', itemId: 'carrot', name: 'Cà rốt', icon: '🥕', quantity: 2 },
+      { itemType: 'crop', itemId: 'corn', name: 'Bắp ngô', icon: '🌽', quantity: 2 },
+      { itemType: 'crop', itemId: 'cabbage', name: 'Cải xanh', icon: '🥬', quantity: 1 },
+    ],
+    craftTime: 14 * 60, // 14 phút
+    xpReward: 38,
+    requiredLevel: 2,
+    benefitTag: 'No cả ngày (20g) · +65 vui · Chó & Rừng',
+    description: 'Chuyên cho nhóm Chó & Rừng (Shiba, Corgi, Husky, Gấu trúc, Sóc, Nhím, Koala).',
+  },
+  {
+    id: 'fm_pet_mythic_elixir',
+    name: 'Tinh Chất Chim & Thần Thoại',
+    icon: '✨',
+    outputTarget: 'petFood',
+    outputId: 'food_milled_mythic_elixir',
+    outputName: 'Tinh Chất Thú Cưng Thần Thoại (24g)',
+    outputQty: 2,
+    ingredients: [
+      { itemType: 'product', itemId: 'Trứng gà', name: 'Trứng gà', icon: '🥚', quantity: 1 },
+      { itemType: 'crop', itemId: 'grape', name: 'Nho tím', icon: '🍇', quantity: 1 },
+      { itemType: 'crop', itemId: 'pineapple', name: 'Dứa (Thơm)', icon: '🍍', quantity: 1 },
+    ],
+    craftTime: 22 * 60, // 22 phút
+    xpReward: 55,
     requiredLevel: 5,
-    benefitTag: 'Nhận 2 hộp · Đầy 100% vui vẻ · +32 XP',
-    description: 'Hồi đầy độ vui vẻ, tăng mạnh thân thiết & thưởng XP khi cho thú cưng ăn!',
+    benefitTag: 'No trọn 24g · Đầy 100% vui · Chim & Thần Thoại',
+    description: 'Chuyên cho nhóm Chim & Thần Thoại (Vẹt, Cánh cụt, Cú tuyết, Rồng, Kỳ lân, Hồ ly).',
   },
 ];
 

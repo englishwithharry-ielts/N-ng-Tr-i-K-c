@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { soundService } from '../services/sound';
+import { MapProximityLabel } from './MapProximityLabel';
 
 interface OrderBoardPropProps {
   x?: number;
@@ -7,6 +8,9 @@ interface OrderBoardPropProps {
   readyCount: number;
   isWinter?: boolean;
   readOnly?: boolean;
+  zoom?: number;
+  hideLabel?: boolean;
+  editorActive?: boolean;
   onClick: () => void;
 }
 
@@ -16,14 +20,21 @@ export const OrderBoardProp: React.FC<OrderBoardPropProps> = ({
   readyCount,
   isWinter = false,
   readOnly = false,
+  zoom = 1,
+  hideLabel = false,
+  editorActive = false,
   onClick,
 }) => {
+  const [isHovered, setIsHovered] = useState(false);
+
   return (
     <g
       transform={`translate(${x}, ${y})`}
       className="iso-prop-group"
       role="button"
       aria-label="Mở Bảng Đơn Hàng Hàng Ngày"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();
@@ -116,13 +127,14 @@ export const OrderBoardProp: React.FC<OrderBoardPropProps> = ({
           />
         )}
 
-        {/* Compact Label Plaque */}
-        <g transform="translate(0, -14)" pointerEvents="none">
-          <rect x="-26" y="-6.5" width="52" height="13" rx="6.5" fill="#70431d" stroke="#fde68a" strokeWidth="1.2" />
-          <text x="0" y="3" textAnchor="middle" fontSize="7.4" fontWeight="900" fill="#fffbeb">
-            Đơn Hàng
-          </text>
-        </g>
+        {/* Hover-only Compact Label */}
+        <MapProximityLabel
+          text="📋 Đơn Hàng"
+          y={-70}
+          zoom={zoom}
+          isHovered={isHovered && !hideLabel}
+          editorActive={editorActive}
+        />
 
         {/* Ready-to-deliver badge */}
         {!readOnly && readyCount > 0 && (

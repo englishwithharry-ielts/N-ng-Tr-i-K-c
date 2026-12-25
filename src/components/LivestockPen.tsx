@@ -1,14 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FarmAnimal } from '../types/game';
 import { ANIMALS_CONFIG } from '../data/gameConfig';
 import { soundService } from '../services/sound';
 import { getMapSprite } from './OpenWorldScenery';
+import { MapProximityLabel } from './MapProximityLabel';
 
 interface LivestockPenProps {
   animals: FarmAnimal[];
   centerX: number;
   centerY: number;
   onOpenAnimals: () => void;
+  zoom?: number;
+  hideLabel?: boolean;
+  editorActive?: boolean;
 }
 
 const PW = 176; // isometric diamond half-width (2:1 ratio, ~1.95x pasture area)
@@ -459,8 +463,12 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
   animals,
   centerX,
   centerY,
+  zoom = 1,
+  hideLabel = false,
+  editorActive = false,
   onOpenAnimals,
 }) => {
+  const [isHovered, setIsHovered] = useState(false);
   const top = { x: centerX, y: centerY - PH };
   const right = { x: centerX + PW, y: centerY };
   const bottom = { x: centerX, y: centerY + PH };
@@ -483,6 +491,8 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
   return (
     <g
       className="iso-pen-group"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();
@@ -724,22 +734,23 @@ export const LivestockPen: React.FC<LivestockPenProps> = ({
       <PenRail x1={right.x} y1={right.y} x2={frontRightMid.x + 10} y2={frontRightMid.y - 5} />
       <PenPost x={frontRightMid.x + 10} y={frontRightMid.y - 5} />
 
-      {/* Compact Wooden Gate Badge */}
-      <g transform={`translate(${bottom.x}, ${bottom.y + 10})`}>
-        <rect x="-36" y="-9.5" width="72" height="19" rx="9.5" fill="#8f5b2d" stroke="#5e3a1a" strokeWidth="1.6" />
-        <rect x="-34" y="-8" width="68" height="6" rx="3" fill="#be844d" opacity="0.45" />
-        <text x="0" y="3.8" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fff8e6">
-          Chuồng ({animals.length})
-        </text>
-        {readyCount > 0 && (
-          <g transform="translate(34, -9)">
-            <circle cx="0" cy="0" r="9" fill="#e11d48" stroke="#ffffff" strokeWidth="1.8" />
-            <text x="0" y="3.4" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#ffffff">
-              {readyCount}
-            </text>
-          </g>
-        )}
-      </g>
+      {/* Hover-only Compact Label (faint in editor) + Always-on Corner Ready Badge */}
+      <MapProximityLabel
+        text={`🐄 Chuồng Thú (${animals.length})`}
+        x={bottom.x}
+        y={bottom.y + 12}
+        zoom={zoom}
+        isHovered={isHovered && !hideLabel}
+        editorActive={editorActive}
+      />
+      {readyCount > 0 && (
+        <g transform={`translate(${right.x - 42}, ${top.y + 16})`} pointerEvents="none">
+          <circle cx="0" cy="0" r="10" fill="#e11d48" stroke="#ffffff" strokeWidth="2" />
+          <text x="0" y="3.5" textAnchor="middle" fontSize="10" fontWeight="900" fill="#ffffff">
+            {readyCount}
+          </text>
+        </g>
+      )}
     </g>
   );
 };

@@ -51,6 +51,13 @@ export interface SerializedGameState {
   petTapDate?: string | null;
   petTapCount?: number;
   activePetId?: string;
+  mainPetId?: string | null;
+  followingPetId?: string | null;
+  guardingPetId?: string | null;
+  petFollowsOwner?: boolean;
+  petRoomAssignments?: Record<string, number>;
+  petCustomNames?: Record<string, string>;
+  roomCustomNames?: Record<number, string>;
   petItems?: PetItemsState;
   petHappiness?: number;
   processingJob: ActiveProcessingJob | null;

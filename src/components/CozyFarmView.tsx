@@ -14,8 +14,14 @@ import { LivestockPen } from './LivestockPen';
 import { FriendBarnModal } from './FriendBarnModal';
 import { FishPond } from './FishPond';
 import { GuardDogHouse } from './GuardDogHouse';
+import { PetSpriteArt } from './PetSpriteArt';
+import { PetCustomLayers } from './PetShopModal';
+import { getPetSpecies } from '../data/petsConfig';
+import { PetShopState, getOrCreatePetCustomization } from '../data/petShopConfig';
 import { ProcessingMill } from './ProcessingMill';
 import { OrderBoardProp } from './OrderBoardProp';
+import { getLabelInverseScale, MapProximityLabel } from './MapProximityLabel';
+import { useMapProximity, MapProximityCandidate } from '../hooks/useMapProximity';
 import { FarmerAvatarSvg } from './FarmerAvatarSvg';
 import {
   OpenWorldScenery,
@@ -131,6 +137,12 @@ interface CozyFarmViewProps {
   fishPond: PondFish[];
   pondCapacity?: number;
   guardDog: GuardDogState;
+  ownedPets?: string[];
+  petFollowsOwner?: boolean;
+  followingPetId?: string | null;
+  guardingPetId?: string | null;
+  petShop?: PetShopState;
+  activePetId?: string;
   processingJob: ActiveProcessingJob | null;
   factoryLevel?: number;
   factoryQueue?: ActiveProcessingJob[];
@@ -223,6 +235,7 @@ interface CozyFarmViewProps {
   equippedOutfit?: EquippedOutfitState;
   onOpenAvatarEditor?: () => void;
   onOpenShop?: (tab?: 'seeds' | 'fashion') => void;
+  onOpenPetShop?: () => void;
   onOpenLeaderboard?: () => void;
   claimedForageIds?: string[];
   onClaimForage?: (spotId: string) => {
@@ -1252,7 +1265,11 @@ const CartoonBarn: React.FC<{
   isWinter?: boolean;
   roofStyle?: HouseRoofStyle;
   onClick?: () => void;
-}> = ({ x, y, isNight = false, isWinter = false, roofStyle = 'classic_red', onClick }) => {
+  zoom?: number;
+  hideLabel?: boolean;
+  editorActive?: boolean;
+}> = ({ x, y, isNight = false, isWinter = false, roofStyle = 'classic_red', onClick, zoom = 1, hideLabel = false, editorActive = false }) => {
+  const [isHovered, setIsHovered] = useState(false);
   const roof = getRoofPalette(roofStyle);
   const sprite = getMapSprite('warehouse');
   const spriteFilter = isNight
@@ -1265,6 +1282,8 @@ const CartoonBarn: React.FC<{
     <g
       transform={`translate(${x}, ${y})`}
       onClick={onClick}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       className={onClick ? 'cursor-pointer hover:brightness-105 transition' : undefined}
       role={onClick ? 'button' : undefined}
       aria-label={onClick ? 'Vào Nhà của tôi' : undefined}
@@ -1338,20 +1357,15 @@ const CartoonBarn: React.FC<{
           <polygon points="24,-20 48,-30 48,-14 24,-4" fill={isNight ? '#fde047' : '#fef08a'} stroke="#fef3c7" strokeWidth="2.5" strokeLinejoin="round" />
         </g>
       )}
-      {onClick && (
-        <g transform={`translate(-6, ${sprite ? -156 : -132})`} pointerEvents="none">
-          <rect x="-48" y="-12" width="96" height="23" rx="11.5" fill="#fffaf0" stroke="#6c4732" strokeWidth="2.1" />
-          <text
-            x="0"
-            y="3.5"
-            textAnchor="middle"
-            fontSize="11"
-            fontWeight="900"
-            fill="#5c3f2e"
-          >
-            🏠 Nhà của tôi
-          </text>
-        </g>
+      {(onClick || editorActive) && (
+        <MapProximityLabel
+          text="🏠 Nhà của tôi"
+          x={-6}
+          y={sprite ? -156 : -132}
+          zoom={zoom}
+          isHovered={isHovered && !hideLabel}
+          editorActive={editorActive}
+        />
       )}
     </g>
   );
@@ -1642,6 +1656,12 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   fishPond,
   pondCapacity = 6,
   guardDog,
+  ownedPets,
+  petFollowsOwner = false,
+  followingPetId,
+  guardingPetId,
+  petShop,
+  activePetId,
   processingJob,
   factoryLevel = 1,
   factoryQueue = [],
@@ -1696,6 +1716,7 @@ export const CozyFarmView: React.FC<CozyFarmViewProps> = ({
   equippedOutfit,
   onOpenAvatarEditor,
   onOpenShop,
+  onOpenPetShop,
   onOpenLeaderboard,
   claimedForageIds = [],
   onClaimForage,
@@ -3150,24 +3171,55 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
   const emptyPlotsCount = plots.filter(p => p.isUnlocked && !p.cropId).length;
   const currentZone = detectCurrentZone(farmerPos.x, farmerPos.y);
 
+  // Resolve live world positions from mapLayout (falls back to WORLD_LANDMARKS) so proximity prompts & labels stay aligned
+  const barnWorldX = mapLayout.overrides.barn?.x ?? (FARM_OX + 188);
+  const barnWorldY = mapLayout.overrides.barn?.y ?? (FARM_OY + 164);
+  const seedShopPos = {
+    x: mapLayout.overrides.seedShop?.x ?? WORLD_LANDMARKS.seedShop.x,
+    y: mapLayout.overrides.seedShop?.y ?? WORLD_LANDMARKS.seedShop.y,
+  };
+  const fashionShopPos = {
+    x: mapLayout.overrides.fashionShop?.x ?? WORLD_LANDMARKS.fashionShop.x,
+    y: mapLayout.overrides.fashionShop?.y ?? WORLD_LANDMARKS.fashionShop.y,
+  };
+  const petShopPos = {
+    x: mapLayout.overrides.petShop?.x ?? WORLD_LANDMARKS.petShop.x,
+    y: mapLayout.overrides.petShop?.y ?? WORLD_LANDMARKS.petShop.y,
+  };
+  const orderBoardPos = {
+    x: mapLayout.overrides.orderBoard?.x ?? WORLD_LANDMARKS.orderBoard.x,
+    y: mapLayout.overrides.orderBoard?.y ?? WORLD_LANDMARKS.orderBoard.y,
+  };
+  const contestBoardPos = {
+    x: mapLayout.overrides.contestBoard?.x ?? WORLD_LANDMARKS.contestBoard.x,
+    y: mapLayout.overrides.contestBoard?.y ?? WORLD_LANDMARKS.contestBoard.y,
+  };
+  const englishSchoolPos = {
+    x: mapLayout.overrides.englishSchool?.x ?? WORLD_LANDMARKS.englishSchool.x,
+    y: mapLayout.overrides.englishSchool?.y ?? WORLD_LANDMARKS.englishSchool.y,
+  };
+  const millWorldX = mapLayout.processingMill.x;
+  const millWorldY = mapLayout.processingMill.y;
+  const pondWorldX = mapLayout.fishPond.x;
+  const pondWorldY = mapLayout.fishPond.y;
+  const petWorldX = mapLayout.petHouse.x;
+  const petWorldY = mapLayout.petHouse.y;
+  const penWorldX = mapLayout.livestockPen.x;
+  const penWorldY = mapLayout.livestockPen.y;
+  const fountainPos = {
+    x: mapLayout.overrides.fountain?.x ?? WORLD_LANDMARKS.fountain.x,
+    y: mapLayout.overrides.fountain?.y ?? WORLD_LANDMARKS.fountain.y,
+  };
+
   // Compute nearest interactive landmark within proximity radius for floating prompt button
-  const proximityCandidates: Array<{
-    id: string;
-    x: number;
-    y: number;
-    promptY: number;
-    radius: number;
-    label: string;
-    icon: string;
-    onTrigger: () => void;
-  }> = [
+  const proximityCandidates: MapProximityCandidate[] = [
     ...(!isVisiting
       ? [
           {
             id: 'playerHouse',
-            x: WORLD_LANDMARKS.playerHouse.x,
-            y: WORLD_LANDMARKS.playerHouse.y + 24,
-            promptY: WORLD_LANDMARKS.playerHouse.y - 178,
+            x: barnWorldX,
+            y: barnWorldY + 24,
+            promptY: barnWorldY - 178,
             radius: 126,
             label: 'Vào Nhà',
             icon: '🏠',
@@ -3177,10 +3229,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       : []),
     {
       id: 'dogHouse',
-      x: WORLD_LANDMARKS.dogHouse.x,
-      y: WORLD_LANDMARKS.dogHouse.y + 10,
-      promptY: WORLD_LANDMARKS.dogHouse.y - 72,
-      radius: 95,
+      x: petWorldX,
+      y: petWorldY + 10,
+      promptY: petWorldY - 78,
+      radius: 102,
       label: isVisiting
         ? 'Xem Thú Cưng'
         : petHouseLocked
@@ -3199,10 +3251,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     },
     {
       id: 'fishPond',
-      x: WORLD_LANDMARKS.fishPond.x + 112,
-      y: WORLD_LANDMARKS.fishPond.y,
-      promptY: WORLD_LANDMARKS.fishPond.y - 88,
-      radius: 138,
+      x: pondWorldX + 92,
+      y: pondWorldY,
+      promptY: pondWorldY - 88,
+      radius: 142,
       label: pondLocked ? `Cấp ${ZONE_UNLOCK_LEVELS.fishPond}` : 'Ao Cá',
       icon: pondLocked ? '🔒' : '🐟',
       onTrigger: () => {
@@ -3218,10 +3270,10 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     },
     {
       id: 'livestockPen',
-      x: WORLD_LANDMARKS.livestockPen.x,
-      y: WORLD_LANDMARKS.livestockPen.y + 82,
-      promptY: WORLD_LANDMARKS.livestockPen.y - 102,
-      radius: 148,
+      x: penWorldX,
+      y: penWorldY + 82,
+      promptY: penWorldY - 102,
+      radius: 152,
       label: livestockLocked ? `Cấp ${ZONE_UNLOCK_LEVELS.livestockPen}` : 'Chuồng Trại',
       icon: livestockLocked ? '🔒' : '🐄',
       onTrigger: () => {
@@ -3238,10 +3290,23 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
     ...(!isVisiting
       ? [
           {
+            id: 'fountain',
+            x: fountainPos.x,
+            y: fountainPos.y + 18,
+            promptY: fountainPos.y - 118,
+            radius: 118,
+            label: 'Quảng Trường Làng',
+            icon: '🏘️',
+            onTrigger: () => {
+              soundService.playClick();
+              onShowToast('Chào mừng đến Quảng Trường Làng!', 'info');
+            },
+          },
+          {
             id: 'seedShop',
-            x: WORLD_LANDMARKS.seedShop.x,
-            y: WORLD_LANDMARKS.seedShop.y + 26,
-            promptY: WORLD_LANDMARKS.seedShop.y - 96,
+            x: seedShopPos.x,
+            y: seedShopPos.y + 26,
+            promptY: seedShopPos.y - 96,
             radius: 112,
             label: 'Mở Shop',
             icon: '🌱',
@@ -3249,20 +3314,34 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
           },
           {
             id: 'fashionShop',
-            x: WORLD_LANDMARKS.fashionShop.x,
-            y: WORLD_LANDMARKS.fashionShop.y + 26,
-            promptY: WORLD_LANDMARKS.fashionShop.y - 114,
+            x: fashionShopPos.x,
+            y: fashionShopPos.y + 26,
+            promptY: fashionShopPos.y - 114,
             radius: 112,
             label: 'Mở Tiệm',
             icon: '👗',
             onTrigger: () => onOpenShop?.('fashion'),
           },
+          ...(onOpenPetShop
+            ? [
+                {
+                  id: 'petShop',
+                  x: petShopPos.x,
+                  y: petShopPos.y + 18,
+                  promptY: petShopPos.y - 88,
+                  radius: 108,
+                  label: 'Pet Shop',
+                  icon: '🎀',
+                  onTrigger: () => onOpenPetShop(),
+                },
+              ]
+            : []),
           {
             id: 'processingMill',
-            x: WORLD_LANDMARKS.processingMill.x,
-            y: WORLD_LANDMARKS.processingMill.y + 38,
-            promptY: WORLD_LANDMARKS.processingMill.y - 110,
-            radius: 118,
+            x: millWorldX,
+            y: millWorldY + 38,
+            promptY: millWorldY - 110,
+            radius: 122,
             label: millLocked ? `Cấp ${ZONE_UNLOCK_LEVELS.processingMill}` : 'Vào Nhà Máy',
             icon: millLocked ? '🔒' : '🏭',
             onTrigger: () => {
@@ -3275,20 +3354,20 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
           },
           {
             id: 'orderBoard',
-            x: WORLD_LANDMARKS.orderBoard.x,
-            y: WORLD_LANDMARKS.orderBoard.y + 18,
-            promptY: WORLD_LANDMARKS.orderBoard.y - 68,
-            radius: 100,
+            x: orderBoardPos.x,
+            y: orderBoardPos.y + 18,
+            promptY: orderBoardPos.y - 72,
+            radius: 104,
             label: 'Bảng Đơn Hàng',
             icon: '📋',
             onTrigger: () => onOpenOrders?.(),
           },
           {
             id: 'contestBoard',
-            x: WORLD_LANDMARKS.contestBoard.x,
-            y: WORLD_LANDMARKS.contestBoard.y + 16,
-            promptY: WORLD_LANDMARKS.contestBoard.y - 72,
-            radius: 96,
+            x: contestBoardPos.x,
+            y: contestBoardPos.y + 16,
+            promptY: contestBoardPos.y - 76,
+            radius: 102,
             label: 'Cuộc Thi & BXH',
             icon: '🏆',
             onTrigger: () => onOpenLeaderboard?.(),
@@ -3311,13 +3390,29 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
           },
           {
             id: 'englishSchool',
-            x: WORLD_LANDMARKS.englishSchool.x,
-            y: WORLD_LANDMARKS.englishSchool.y + 42,
-            promptY: WORLD_LANDMARKS.englishSchool.y - 128,
-            radius: 124,
+            x: englishSchoolPos.x,
+            y: englishSchoolPos.y + 42,
+            promptY: englishSchoolPos.y - 128,
+            radius: 128,
             label: 'Lớp Học Tiếng Anh',
             icon: '📚',
             onTrigger: () => setShowEnglishModal(true),
+          },
+          {
+            id: 'restaurant',
+            x: restaurantEntry.x,
+            y: restaurantEntry.y + 52,
+            promptY: restaurantEntry.y - 134,
+            radius: 132,
+            label: restaurantLocked ? `Cấp ${ZONE_UNLOCK_LEVELS.restaurant}` : 'Nhà Hàng',
+            icon: restaurantLocked ? '🔒' : '🍽️',
+            onTrigger: () => {
+              if (restaurantLocked) {
+                notifyZoneLocked(ZONE_UNLOCK_LEVELS.restaurant, 'Nhà Hàng Vui Vẻ');
+              } else {
+                setShowRestaurant(true);
+              }
+            },
           },
           ...FORAGE_SPOTS.filter(s => !claimedForageIds.includes(s.id)).map(spot => ({
             id: spot.id,
@@ -3333,15 +3428,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
       : []),
   ];
 
-  let activePrompt: (typeof proximityCandidates)[number] | null = null;
-  let bestDist = Infinity;
-  for (const c of proximityCandidates) {
-    const d = Math.hypot(farmerPos.x - c.x, farmerPos.y - c.y);
-    if (d <= c.radius && d < bestDist) {
-      bestDist = d;
-      activePrompt = c;
-    }
-  }
+  const { activeCandidate: activePrompt } = useMapProximity(farmerPos, proximityCandidates);
 
   const activePromptRef = React.useRef(activePrompt);
   activePromptRef.current = activePrompt;
@@ -4605,18 +4692,28 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             hiddenIds={mapLayout.hiddenIds}
             editorActive={isEditorInteractive}
             selectedItemId={selectedMapId}
+            zoom={zoom}
+            proximityLandmarkId={activePrompt?.id ?? null}
             onEditorItemPointerDown={handleEditorItemPointerDown}
             onClickSeedShop={() => {
               soundService.playClick();
-              moveFarmerWorldTo(WORLD_LANDMARKS.seedShop.x, WORLD_LANDMARKS.seedShop.y + 42, 'wave', '🌱', () => onOpenShop?.('seeds'));
+              moveFarmerWorldTo(seedShopPos.x, seedShopPos.y + 42, 'wave', '🌱', () => onOpenShop?.('seeds'));
             }}
             onClickFashionShop={() => {
               soundService.playClick();
-              moveFarmerWorldTo(WORLD_LANDMARKS.fashionShop.x, WORLD_LANDMARKS.fashionShop.y + 42, 'wave', '👗', () => onOpenShop?.('fashion'));
+              moveFarmerWorldTo(fashionShopPos.x, fashionShopPos.y + 42, 'wave', '👗', () => onOpenShop?.('fashion'));
             }}
+            onClickPetShop={
+              onOpenPetShop
+                ? () => {
+                    soundService.playClick();
+                    moveFarmerWorldTo(petShopPos.x, petShopPos.y + 32, 'wave', '🎀', () => onOpenPetShop());
+                  }
+                : undefined
+            }
             onClickContestBoard={() => {
               soundService.playClick();
-              moveFarmerWorldTo(WORLD_LANDMARKS.contestBoard.x, WORLD_LANDMARKS.contestBoard.y + 28, 'wave', '🏆', () => onOpenLeaderboard?.());
+              moveFarmerWorldTo(contestBoardPos.x, contestBoardPos.y + 28, 'wave', '🏆', () => onOpenLeaderboard?.());
             }}
             onClickBeachPier={() => {
               if (pondLocked) {
@@ -4628,7 +4725,7 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             }}
             onClickEnglishSchool={() => {
               soundService.playClick();
-              moveFarmerWorldTo(WORLD_LANDMARKS.englishSchool.x, WORLD_LANDMARKS.englishSchool.y + 58, 'wave', '📚', () => setShowEnglishModal(true));
+              moveFarmerWorldTo(englishSchoolPos.x, englishSchoolPos.y + 58, 'wave', '📚', () => setShowEnglishModal(true));
             }}
             onClickForage={handleForageClick}
           />
@@ -4662,6 +4759,9 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   readOnly={isVisiting}
                   isNight={isNight}
                   isWinter={isWinter}
+                  zoom={zoom}
+                  hideLabel={activePrompt?.id === 'processingMill'}
+                  editorActive={isEditorInteractive}
                   onClick={
                     isEditorInteractive
                       ? () => {}
@@ -4728,6 +4828,9 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   readyCount={readyOrdersCount}
                   isWinter={isWinter}
                   readOnly={isVisiting}
+                  zoom={zoom}
+                  hideLabel={activePrompt?.id === 'orderBoard'}
+                  editorActive={isEditorInteractive}
                   onClick={
                     isEditorInteractive
                       ? () => {}
@@ -4893,6 +4996,9 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
               isNight={isNight}
               isWinter={isWinter}
               roofStyle={activeDecor.roofStyle}
+              zoom={zoom}
+              hideLabel={activePrompt?.id === 'playerHouse'}
+              editorActive={isEditorInteractive}
               onClick={
                 isVisiting || isEditorInteractive
                   ? undefined
@@ -5036,6 +5142,24 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   isFriend={isVisiting}
                   isNight={isNight}
                   isWinter={isWinter}
+                  followingPetId={
+                    !isVisiting &&
+                    petFollowsOwner &&
+                    followingPetId &&
+                    (!ownedPets || ownedPets.includes(followingPetId))
+                      ? followingPetId
+                      : null
+                  }
+                  guardingPetId={
+                    isVisiting
+                      ? displayDog.breedId
+                      : guardingPetId && (!ownedPets || ownedPets.includes(guardingPetId))
+                      ? guardingPetId
+                      : null
+                  }
+                  zoom={zoom}
+                  hideLabel={activePrompt?.id === 'dogHouse'}
+                  editorActive={isEditorInteractive}
                   onClick={
                     isEditorInteractive
                       ? () => {}
@@ -5094,6 +5218,9 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   centerX={pondLocalX}
                   centerY={pondLocalY}
                   readOnly={isVisiting}
+                  zoom={zoom}
+                  hideLabel={activePrompt?.id === 'fishPond'}
+                  editorActive={isEditorInteractive}
                   onOpenPond={
                     isEditorInteractive
                       ? () => {}
@@ -5171,6 +5298,9 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   centerY={restaurantLocalY}
                   level={1}
                   pendingCoins={restaurantLocked ? 0 : restaurantPendingCoins}
+                  zoom={zoom}
+                  hideLabel={activePrompt?.id === 'restaurant'}
+                  editorActive={isEditorInteractive}
                   onOpenRestaurant={
                     isEditorInteractive
                       ? () => {}
@@ -5243,6 +5373,9 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
                   animals={displayAnimals}
                   centerX={penLocalX}
                   centerY={penLocalY}
+                  zoom={zoom}
+                  hideLabel={activePrompt?.id === 'livestockPen'}
+                  editorActive={isEditorInteractive}
                   onOpenAnimals={
                     isEditorInteractive
                       ? () => {}
@@ -5809,6 +5942,49 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             </g>
           )}
 
+          {/* Single following pet walking with owner on the farm map */}
+          {!isVisiting && (() => {
+            const effectiveFollowId =
+              petFollowsOwner &&
+              followingPetId &&
+              (!ownedPets || ownedPets.includes(followingPetId))
+                ? followingPetId
+                : null;
+            if (!effectiveFollowId) return null;
+            const followSpecies = getPetSpecies(effectiveFollowId);
+            const followCustom = getOrCreatePetCustomization(petShop, followSpecies.id);
+            const followOffsetX = -farmerFacing * 36;
+            const followOffsetY = -42;
+            return (
+              <g
+                style={{
+                  transform: `translate(${farmerPos.x + followOffsetX}px, ${farmerPos.y + followOffsetY}px)`,
+                  transition: 'transform 220ms ease-out',
+                  cursor: 'pointer',
+                }}
+                onClick={e => {
+                  e.stopPropagation();
+                  soundService.playClick();
+                  onOpenDog();
+                }}
+              >
+                <ellipse cx="0" cy="40" rx="14" ry="5" fill="rgba(0,0,0,0.18)" />
+                <foreignObject x="-24" y="-6" width="48" height="48" overflow="visible">
+                  <div className="relative w-12 h-12 flex items-center justify-center">
+                    <PetSpriteArt
+                      breed={followSpecies}
+                      equippedIds={guardDog.equippedAccessoryIds ?? []}
+                      mood="happy"
+                      facing={farmerFacing === 1 ? 'right' : 'left'}
+                      className="w-12 h-12"
+                    />
+                    <PetCustomLayers customization={followCustom} />
+                  </div>
+                </foreignObject>
+              </g>
+            );
+          })()}
+
           {/* Customizable Farmer Character walking freely across the 2400x1600 Open World */}
           <g
             style={{
@@ -5860,13 +6036,14 @@ const [restaurantPendingCoins, setRestaurantPendingCoins] = useState(120);
             style={{
               left: activePrompt.x,
               top: activePrompt.promptY,
-              transform: 'translate(-50%, -100%)',
+              transform: `translate(-50%, -100%) scale(${getLabelInverseScale(zoom)})`,
+              transformOrigin: 'center bottom',
             }}
-            className="absolute z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fffaf0]/98 hover:bg-amber-100 text-amber-950 text-xs font-black border-2 border-amber-800 shadow-[0_3px_0_#78350f] active:translate-y-0.5 transition animate-bounce whitespace-nowrap cursor-pointer"
+            className="absolute z-20 flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fffaf0]/95 hover:bg-amber-100 text-amber-950 text-[11.5px] leading-tight font-extrabold border-[1.8px] border-amber-800/85 shadow-[0_2px_0_rgba(120,53,15,0.45)] active:translate-y-0.5 transition whitespace-nowrap cursor-pointer"
           >
-            <span className="text-sm leading-none">{activePrompt.icon}</span>
+            <span className="text-[12px] leading-none">{activePrompt.icon}</span>
             <span>{activePrompt.label}</span>
-            <span className="hidden sm:inline-block px-1 py-0.2 rounded bg-amber-200 text-amber-900 text-[9px] font-black border border-amber-500">
+            <span className="hidden sm:inline-block px-1 py-0 rounded bg-amber-200/95 text-amber-900 text-[9px] font-black border border-amber-600/60 leading-tight">
               E
             </span>
           </button>

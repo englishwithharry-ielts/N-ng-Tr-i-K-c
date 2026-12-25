@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GuardDogState } from '../types/game';
 import { DOG_BREEDS } from '../data/gameConfig';
 import { soundService } from '../services/sound';
 import { PetSpriteArt } from './PetSpriteArt';
+import { MapProximityLabel } from './MapProximityLabel';
 
 interface GuardDogHouseProps {
   guardDog: GuardDogState;
@@ -11,6 +12,11 @@ interface GuardDogHouseProps {
   isFriend?: boolean;
   isNight?: boolean;
   isWinter?: boolean;
+  followingPetId?: string | null;
+  guardingPetId?: string | null;
+  zoom?: number;
+  hideLabel?: boolean;
+  editorActive?: boolean;
   onClick: () => void;
 }
 
@@ -21,11 +27,24 @@ export const GuardDogHouse: React.FC<GuardDogHouseProps> = ({
   isFriend = false,
   isNight = false,
   isWinter = false,
+  followingPetId,
+  guardingPetId,
+  zoom = 1,
+  hideLabel = false,
+  editorActive = false,
   onClick,
 }) => {
-  const breed = DOG_BREEDS.find(b => b.id === guardDog.breedId) ?? DOG_BREEDS[0];
+  const [isHovered, setIsHovered] = useState(false);
+  const kennelPetId = guardingPetId === undefined ? (isFriend ? guardDog.breedId : null) : guardingPetId;
+  const isOutFollowing =
+    !isFriend &&
+    Boolean(followingPetId) &&
+    Boolean(kennelPetId) &&
+    kennelPetId === followingPetId;
+  const showKennelPet = Boolean(kennelPetId) && kennelPetId !== followingPetId;
+  const breed = DOG_BREEDS.find(b => b.id === kennelPetId) ?? DOG_BREEDS[0];
   const foodPct = Math.max(0, Math.min(100, Math.round(guardDog.foodLevel)));
-  const isGuarding = guardDog.isGuarding && foodPct > 0;
+  const isGuarding = showKennelPet && guardDog.isGuarding && foodPct > 0;
 
   return (
     <g
@@ -33,6 +52,8 @@ export const GuardDogHouse: React.FC<GuardDogHouseProps> = ({
       className="iso-prop-group"
       role="button"
       aria-label="Mở quản lý Chó Giữ Nhà"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();
@@ -139,26 +160,44 @@ export const GuardDogHouse: React.FC<GuardDogHouseProps> = ({
           </g>
         )}
 
-        {/* Adorable Home Guard Pet Sprite (all 8 species + equipped accessories) */}
-        <g transform="translate(14, 14)">
-          <PetSpriteArt
-            breed={breed}
-            equippedIds={guardDog.equippedAccessoryIds ?? []}
-            mood="normal"
-            x={-26}
-            y={-36}
-            width={52}
-            height={47}
-          />
+        {/* Adorable Home Guard Pet Sprite (hidden when following owner or no guard assigned) */}
+        {showKennelPet ? (
+          <g transform="translate(14, 14)">
+            <PetSpriteArt
+              breed={breed}
+              equippedIds={guardDog.equippedAccessoryIds ?? []}
+              mood="normal"
+              x={-26}
+              y={-36}
+              width={52}
+              height={47}
+            />
 
-          {!isGuarding && (
-            <g pointerEvents="none">
-              <text x="16" y="-26" fontSize="9.5" fontWeight="900" fill="#1e3a8a">
-                💤
-              </text>
-            </g>
-          )}
-        </g>
+            {!isGuarding && (
+              <g pointerEvents="none">
+                <text x="16" y="-26" fontSize="9.5" fontWeight="900" fill="#1e3a8a">
+                  💤
+                </text>
+              </g>
+            )}
+          </g>
+        ) : (
+          <g transform="translate(10, 12)" pointerEvents="none">
+            <rect
+              x="-24"
+              y="-14"
+              width="48"
+              height="16"
+              rx="8"
+              fill={isOutFollowing ? 'rgba(16,185,129,0.92)' : 'rgba(120,113,108,0.86)'}
+              stroke={isOutFollowing ? '#d1fae5' : '#e7e5e4'}
+              strokeWidth="1.2"
+            />
+            <text x="0" y="-3" textAnchor="middle" fontSize="7.2" fontWeight="900" fill="#ffffff">
+              {isOutFollowing ? 'Theo chủ' : !kennelPetId ? 'Trống' : 'Chưa gác'}
+            </text>
+          </g>
+        )}
 
         {/* Food/Bone Status Bar */}
         <g transform="translate(-4, -52)" pointerEvents="none">
@@ -185,6 +224,15 @@ export const GuardDogHouse: React.FC<GuardDogHouseProps> = ({
             {isFriend ? '🛡️' : '🦴'}
           </text>
         </g>
+
+        <MapProximityLabel
+          text="🐶 Nhà Thú Cưng"
+          x={-4}
+          y={-76}
+          zoom={zoom}
+          isHovered={isHovered && !hideLabel}
+          editorActive={editorActive}
+        />
       </g>
     </g>
   );

@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PondFish } from '../types/game';
 import { FISH_CONFIG, POND_UNLOCK_LEVEL } from '../data/gameConfig';
 import { soundService } from '../services/sound';
 import { getMapSprite } from './OpenWorldScenery';
+import { MapProximityLabel } from './MapProximityLabel';
 
 interface FishPondProps {
   fish: PondFish[];
@@ -11,6 +12,9 @@ interface FishPondProps {
   centerX?: number;
   centerY?: number;
   readOnly?: boolean;
+  zoom?: number;
+  hideLabel?: boolean;
+  editorActive?: boolean;
   onOpenPond: () => void;
 }
 
@@ -104,12 +108,15 @@ export const FishPond: React.FC<FishPondProps> = ({
   centerX = 152,
   centerY = 392,
   readOnly = false,
+  zoom = 1,
+  hideLabel = false,
+  editorActive = false,
   onOpenPond,
 }) => {
+  const [isHovered, setIsHovered] = useState(false);
   const isUnlocked = ownerLevel >= POND_UNLOCK_LEVEL;
   const displayCap = Math.max(pondCapacity, fish.length);
-  const labelText = `Ao Cá (${fish.length}/${displayCap})`;
-  const labelWidth = labelText.length >= 13 ? 82 : 74;
+  const labelText = `🐟 Ao Cá (${fish.length}/${displayCap})`;
   const readyCount = fish.filter((f) => f.readyToCollect).length;
 
   const pondSprite = getMapSprite('pond');
@@ -143,6 +150,8 @@ export const FishPond: React.FC<FishPondProps> = ({
       className="iso-pond-group"
       role="button"
       aria-label="Mở Hồ Nuôi Cá"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onClick={(e) => {
         e.stopPropagation();
         soundService.playClick();
@@ -399,30 +408,22 @@ export const FishPond: React.FC<FishPondProps> = ({
           </g>
         )}
 
-        {/* Unlocked Label & Ready Badge */}
-        {isUnlocked && (
-          <g transform="translate(0, -88)" pointerEvents="none">
-            <rect
-              x={-labelWidth / 2}
-              y="-10"
-              width={labelWidth}
-              height="18"
-              rx="9"
-              fill="rgba(15,118,110,0.94)"
-              stroke="#99f6e4"
-              strokeWidth="1.6"
-            />
-            <text x="0" y="2.5" textAnchor="middle" fontSize="9" fontWeight="900" fill="#f0fdfa">
-              {labelText}
+        {/* Unlocked Label (hover only / faint in editor) & Always-on Compact Ready Badge */}
+        {(isUnlocked || editorActive) && (
+          <MapProximityLabel
+            text={labelText}
+            y={-88}
+            zoom={zoom}
+            isHovered={isUnlocked && isHovered && !hideLabel}
+            editorActive={editorActive}
+          />
+        )}
+        {isUnlocked && !readOnly && readyCount > 0 && (
+          <g transform="translate(86, -68)" pointerEvents="none">
+            <circle cx="0" cy="0" r="10" fill="#e11d48" stroke="#ffffff" strokeWidth="2" />
+            <text x="0" y="3.5" textAnchor="middle" fontSize="10" fontWeight="900" fill="#fff">
+              {readyCount}
             </text>
-            {!readOnly && readyCount > 0 && (
-              <g transform={`translate(${labelWidth / 2 - 2}, -7)`}>
-                <circle cx="0" cy="0" r="8.5" fill="#e11d48" stroke="#ffffff" strokeWidth="1.6" />
-                <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#fff">
-                  {readyCount}
-                </text>
-              </g>
-            )}
           </g>
         )}
       </g>
