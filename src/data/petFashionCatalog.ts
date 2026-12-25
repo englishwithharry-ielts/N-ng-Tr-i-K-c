@@ -9,6 +9,7 @@ export {
   PET_SIGNATURE_SETS,
   getSharedPetOutfitCatalog,
   getSignatureSetsForSpecies,
+  getPetSignatureImageUrl,
   findSignatureSetById,
   findPetOutfitItemById,
   findPetHairstyleById,
