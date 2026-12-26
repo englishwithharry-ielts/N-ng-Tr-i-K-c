@@ -295,7 +295,45 @@ export function findSignatureSetById(setId: string): PetSignatureSetConfig | und
 }
 
 const SIGNATURE_FILE_PET_SLUG_MAP: Record<string, string> = {
-  // Điền thêm nếu petId trong petsConfig.ts khác tên file sig_<slug>_<theme>.png
+  // Nhóm Chó
+  shiba: 'shiba-vang',
+  corgi: 'corgi-mong-to',
+  shepherd: 'becgie-canh-gac',
+  poodle: 'poodle-nau',
+  husky: 'husky-tuyet',
+  golden_retriever: 'golden-retriever',
+
+  // Nhóm Mèo
+  tabby_cat: 'meo-muop',
+  british_shorthair: 'meo-anh-long-ngan',
+  calico_cat: 'meo-tam-the',
+  munchkin_cat: 'meo-munchkin',
+  persian_cat: 'meo-ba-tu',
+  black_cat: 'meo-mun',
+
+  // Nhóm Rừng & Đáng Yêu
+  panda: 'gau-truc-panda',
+  red_panda: 'gau-truc-do',
+  snow_fox: 'cao-tuyet',
+  squirrel: 'soc-bong',
+  hedgehog: 'nhim-kieng',
+  koala: 'gau-koala',
+
+  // Nhóm Đồng Cỏ
+  lop_rabbit: 'tho-trang',
+  hamster: 'hamster',
+  guinea_pig: 'chuot-lang',
+  capybara: 'capybara',
+  river_otter: 'rai-ca',
+  alpaca: 'alpaca',
+
+  // Nhóm Chim & Thần Thoại
+  cockatiel: 'vet-cockatiel',
+  penguin: 'chim-canh-cut',
+  snowy_owl: 'cu-tuyet',
+  mini_dragon: 'rong-con',
+  mini_unicorn: 'ky-lan',
+  kitsune: 'cuu-vi-ho',
 };
 
 export function getPetSignatureImageUrl(setId: string, petId?: string): string {
