@@ -10,6 +10,8 @@ import {
   findPetOutfitItemById,
   findSignatureSetById,
   getOrCreatePetCustomization,
+  getPetCommonOutfitImageCandidates,
+  getPetCommonOutfitImageUrl,
   getPetHairstylesForSpecies,
   getPetSignatureImageCandidates,
   getPetSignatureImageUrl,
@@ -67,12 +69,76 @@ const PetSignatureArt: React.FC<{
   );
 };
 
+const PetCommonOutfitArt: React.FC<{
+  itemId: string;
+  petId: string;
+  colorHex: string;
+  alt: string;
+  className?: string;
+  fallbackNode?: React.ReactNode;
+}> = ({ itemId, petId, colorHex, alt, className = '', fallbackNode = null }) => {
+  const candidates = useMemo(
+    () => getPetCommonOutfitImageCandidates(itemId, petId),
+    [itemId, petId]
+  );
+  const [candidateIdx, setCandidateIdx] = useState(0);
+  const [exhausted, setExhausted] = useState(false);
+
+  useEffect(() => {
+    setCandidateIdx(0);
+    setExhausted(false);
+  }, [itemId, petId, candidates.length]);
+
+  const currentSrc = candidates[candidateIdx] ?? getPetCommonOutfitImageUrl(itemId, petId);
+
+  if (exhausted) {
+    return <>{fallbackNode}</>;
+  }
+
+  return (
+    <div className={`relative ${className}`}>
+      <img
+        src={currentSrc}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        className="w-full h-full object-contain"
+        onError={() => {
+          if (candidateIdx + 1 < candidates.length) {
+            setCandidateIdx(prev => prev + 1);
+          } else {
+            setExhausted(true);
+          }
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundColor: colorHex,
+          mixBlendMode: 'multiply',
+          opacity: 0.72,
+          WebkitMaskImage: `url("${currentSrc}")`,
+          maskImage: `url("${currentSrc}")`,
+          WebkitMaskSize: 'contain',
+          maskSize: 'contain',
+          WebkitMaskRepeat: 'no-repeat',
+          maskRepeat: 'no-repeat',
+          WebkitMaskPosition: 'center',
+          maskPosition: 'center',
+        }}
+      />
+    </div>
+  );
+};
+
 /**
  * Layered SVG overlay rendering custom Pet Shop hairstyle, fur tint,
  * and 4 outfit slots (6 shared styles OR 6 Signature sets per species).
  * Safely ignores removed/invalid legacy item IDs (falls back to none).
  */
 export const PetCustomLayers: React.FC<{
+  petId?: string;
   customization?: PetCustomizationEntry | null;
   className?: string;
 }> = ({ customization, className = '' }) => {
@@ -502,7 +568,7 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
                         mood="happy"
                         className="w-full h-full"
                       />
-                      <PetCustomLayers customization={previewCustomization} />
+                      <PetCustomLayers petId={selectedPetId} customization={previewCustomization} />
                     </>
                   }
                 />
@@ -513,7 +579,7 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
                     mood="happy"
                     className="w-full h-full"
                   />
-                  <PetCustomLayers customization={previewCustomization} />
+                  <PetCustomLayers petId={selectedPetId} customization={previewCustomization} />
                 </>
               )}
               {previewSignatureSet && (
@@ -821,6 +887,9 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
                   {sharedSlotItems.map((item, idx) => {
                     const isOwned = ownedItemIds.has(item.id);
                     const isEquipped = customization.equippedBySlot[item.slot] === item.id;
+                    const activeColor = isEquipped
+                      ? customization.slotColors[item.slot] ?? item.defaultColor
+                      : pickedColor;
                     return (
                       <div
                         key={item.id}
@@ -830,10 +899,17 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
                       >
                         <div className="flex items-start gap-2">
                           <div
-                            className="w-10 h-10 rounded-xl border-2 border-[#6c4732]/30 flex items-center justify-center text-xl shrink-0"
-                            style={{ backgroundColor: `${isEquipped ? customization.slotColors[item.slot] ?? item.defaultColor : pickedColor}33` }}
+                            className="w-10 h-10 rounded-xl border-2 border-[#6c4732]/30 flex items-center justify-center text-xl shrink-0 overflow-hidden"
+                            style={{ backgroundColor: `${activeColor}22` }}
                           >
-                            {item.icon}
+                            <PetCommonOutfitArt
+                              itemId={item.id}
+                              petId={selectedPetId}
+                              colorHex={activeColor}
+                              alt={item.name}
+                              className="w-full h-full p-0.5"
+                              fallbackNode={<span>{item.icon}</span>}
+                            />
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-[11.5px] font-black text-[#5c3a24] leading-tight">
