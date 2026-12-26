@@ -293,9 +293,6 @@ export function getSignatureSetsForSpecies(petId: string): PetSignatureSetConfig
 export function findSignatureSetById(setId: string): PetSignatureSetConfig | undefined {
   return SIGNATURE_SET_BY_ID.get(setId);
 }
-export function findSignatureSetById(setId: string): PetSignatureSetConfig | undefined {
-  return SIGNATURE_SET_BY_ID.get(setId);
-}
 
 const SIGNATURE_FILE_PET_SLUG_MAP: Record<string, string> = {
   // Điền thêm nếu petId trong petsConfig.ts khác tên file sig_<slug>_<theme>.png
@@ -313,11 +310,25 @@ export function getPetSignatureImageUrl(setId: string, petId?: string): string {
   return `./assets/pets/signatures/${raw}.png`;
 }
 
-/**
-- Single universal quick pet food sold in Shop (short-term fullness).
-- Processed full-day foods are crafted in the Processing Mill instead.
- */
-export const UNIVERSAL_PET_FOOD_ID = 'pet_universal_kibble';
+export function getPetSignatureImageCandidates(setId: string, petId?: string): string[] {
+  const primary = getPetSignatureImageUrl(setId, petId);
+  const raw = setId.trim();
+  const candidates = [primary];
+
+  if (petId) {
+    const prefix = `sig_${petId}_`;
+    if (raw.startsWith(prefix)) {
+      const theme = raw.slice(prefix.length);
+      const mappedSlug = SIGNATURE_FILE_PET_SLUG_MAP[petId] ?? petId.replace(/_/g, '-');
+      candidates.push(`./assets/pets/signatures/sig_${mappedSlug}_${theme}.png`);
+      candidates.push(`./assets/pets/signatures/sig_${petId.replace(/_/g, '-')}_${theme}.png`);
+    }
+  }
+
+  candidates.push(`./assets/pets/signatures/${raw.replace(/_/g, '-')}.png`);
+  return Array.from(new Set(candidates));
+}
+
 /**
  * Single universal quick pet food sold in Shop (short-term fullness).
  * Processed full-day foods are crafted in the Processing Mill instead.
@@ -645,4 +656,3 @@ export function normalizePetRoomAssignments(
 ): Record<string, number> {
   return migratePetRoomAssignments(ownedPets, existing, unlockedRooms).assignments;
 }
-
