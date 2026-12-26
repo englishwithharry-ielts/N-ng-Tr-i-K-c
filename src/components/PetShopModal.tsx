@@ -72,11 +72,10 @@ const PetSignatureArt: React.FC<{
 const PetCommonOutfitArt: React.FC<{
   itemId: string;
   petId: string;
-  colorHex: string;
   alt: string;
   className?: string;
   fallbackNode?: React.ReactNode;
-}> = ({ itemId, petId, colorHex, alt, className = '', fallbackNode = null }) => {
+}> = ({ itemId, petId, alt, className = '', fallbackNode = null }) => {
   const candidates = useMemo(
     () => getPetCommonOutfitImageCandidates(itemId, petId),
     [itemId, petId]
@@ -96,39 +95,20 @@ const PetCommonOutfitArt: React.FC<{
   }
 
   return (
-    <div className={`relative ${className}`}>
-      <img
-        src={currentSrc}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        className="w-full h-full object-contain"
-        onError={() => {
-          if (candidateIdx + 1 < candidates.length) {
-            setCandidateIdx(prev => prev + 1);
-          } else {
-            setExhausted(true);
-          }
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundColor: colorHex,
-          mixBlendMode: 'multiply',
-          opacity: 0.72,
-          WebkitMaskImage: `url("${currentSrc}")`,
-          maskImage: `url("${currentSrc}")`,
-          WebkitMaskSize: 'contain',
-          maskSize: 'contain',
-          WebkitMaskRepeat: 'no-repeat',
-          maskRepeat: 'no-repeat',
-          WebkitMaskPosition: 'center',
-          maskPosition: 'center',
-        }}
-      />
-    </div>
+    <img
+      src={currentSrc}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      className={`w-full h-full object-contain ${className}`}
+      onError={() => {
+        if (candidateIdx + 1 < candidates.length) {
+          setCandidateIdx(prev => prev + 1);
+        } else {
+          setExhausted(true);
+        }
+      }}
+    />
   );
 };
 
@@ -137,12 +117,7 @@ const PetCommonOutfitArt: React.FC<{
  * and 4 outfit slots (6 shared styles OR 6 Signature sets per species).
  * Safely ignores removed/invalid legacy item IDs (falls back to none).
  */
-const COMMON_OVERLAY_LAYOUT: Record<PetOutfitSlot, string> = {
-  hat: 'top-[4%] left-1/2 -translate-x-1/2 w-[56%] h-[42%]',
-  outfit: 'top-[38%] left-1/2 -translate-x-1/2 w-[58%] h-[46%]',
-  shoes: 'bottom-[4%] left-1/2 -translate-x-1/2 w-[48%] h-[28%]',
-  glasses: 'top-[24%] left-1/2 -translate-x-1/2 w-[44%] h-[26%]',
-};
+
 
 /**
  * Layered overlay rendering custom Pet Shop hairstyle, fur tint,
@@ -154,149 +129,33 @@ export const PetCustomLayers: React.FC<{
   className?: string;
 }> = ({ petId, customization, className = '' }) => {
   if (!customization) return null;
-  const hair = customization.hairstyleId ? findPetHairstyleById(customization.hairstyleId) : undefined;
-  const hairColor = customization.hairColor || '#f4a261';
-  const furColor = customization.furColor || null;
-  const hatItem = customization.equippedBySlot.hat ? findPetOutfitItemById(customization.equippedBySlot.hat) : undefined;
-  const outfitItem = customization.equippedBySlot.outfit ? findPetOutfitItemById(customization.equippedBySlot.outfit) : undefined;
-  const shoesItem = customization.equippedBySlot.shoes ? findPetOutfitItemById(customization.equippedBySlot.shoes) : undefined;
-  const glassesItem = customization.equippedBySlot.glasses ? findPetOutfitItemById(customization.equippedBySlot.glasses) : undefined;
-
-  const hatColor = customization.slotColors.hat || hatItem?.defaultColor || '#f07167';
-  const outfitColor = customization.slotColors.outfit || outfitItem?.defaultColor || '#76c7a8';
-  const shoesColor = customization.slotColors.shoes || shoesItem?.defaultColor || '#63b3ed';
-  const glassesColor = customization.slotColors.glasses || glassesItem?.defaultColor || '#374151';
-
   const resolvedPetId = petId || 'red_panda';
 
+  // Ưu tiên hiển thị ảnh full-body của món đồ đang mặc (mũ / bộ đồ / kính / giày)
+  const activeCommonItem =
+    (customization.equippedBySlot.outfit && findPetOutfitItemById(customization.equippedBySlot.outfit)) ||
+    (customization.equippedBySlot.hat && findPetOutfitItemById(customization.equippedBySlot.hat)) ||
+    (customization.equippedBySlot.glasses && findPetOutfitItemById(customization.equippedBySlot.glasses)) ||
+    (customization.equippedBySlot.shoes && findPetOutfitItemById(customization.equippedBySlot.shoes)) ||
+    undefined;
+
+  if (!activeCommonItem) return null;
+
   return (
-    <div className={`pointer-events-none absolute inset-0 w-full h-full overflow-visible ${className}`} aria-hidden="true">
-      {/* Subtle fur dye & hairstyle SVG layer */}
-      {(furColor || (hair && hair.styleIndex > 0)) && (
-        <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
-          {furColor && (
-            <ellipse
-              cx="100"
-              cy="104"
-              rx="54"
-              ry="58"
-              fill={furColor}
-              opacity="0.22"
-              style={{ mixBlendMode: 'multiply' }}
-            />
-          )}
-          {hair && hair.styleIndex > 0 && (
-            <g fill={hairColor} stroke="#4a3531" strokeWidth="2" strokeLinejoin="round">
-              {hair.styleIndex === 1 && (
-                <>
-                  <circle cx="85" cy="48" r="9" />
-                  <circle cx="100" cy="42" r="11" />
-                  <circle cx="115" cy="48" r="9" />
-                </>
-              )}
-              {hair.styleIndex === 2 && (
-                <path d="M 68 62 Q 72 34 100 34 Q 128 34 132 62 Q 116 52 100 54 Q 84 52 68 62 Z" />
-              )}
-              {hair.styleIndex === 3 && (
-                <path d="M 76 52 L 84 30 L 96 44 L 104 24 L 112 44 L 124 32 L 126 54 Q 100 48 76 52 Z" />
-              )}
-              {hair.styleIndex === 4 && (
-                <>
-                  <circle cx="72" cy="44" r="11" />
-                  <circle cx="128" cy="44" r="11" />
-                  <path d="M 80 50 Q 100 38 120 50" fill="none" strokeWidth="6" stroke={hairColor} />
-                </>
-              )}
-              {hair.styleIndex === 5 && (
-                <path d="M 66 56 C 74 30 98 30 108 42 C 118 30 136 38 134 58 C 118 46 86 46 66 56 Z" />
-              )}
-            </g>
-          )}
-        </svg>
-      )}
-
-      {/* Outfit PNG layer (with SVG fallback) */}
-      {outfitItem && (
-        <PetCommonOutfitArt
-          itemId={outfitItem.id}
-          petId={resolvedPetId}
-          colorHex={outfitColor}
-          alt={outfitItem.name}
-          className={`!absolute ${COMMON_OVERLAY_LAYOUT.outfit}`}
-          fallbackNode={
-            <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
-              <g stroke="#4a3531" strokeWidth="2.2" strokeLinejoin="round">
-                <path d="M 68 112 Q 100 104 132 112 L 136 149 Q 100 156 64 149 Z" fill={outfitColor} />
-                <circle cx="100" cy="126" r="3" fill="#fffdf7" opacity="0.9" strokeWidth="1.2" />
-                <circle cx="100" cy="138" r="3" fill="#fffdf7" opacity="0.9" strokeWidth="1.2" />
-              </g>
-            </svg>
-          }
-        />
-      )}
-
-      {/* Shoes PNG layer (with SVG fallback) */}
-      {shoesItem && (
-        <PetCommonOutfitArt
-          itemId={shoesItem.id}
-          petId={resolvedPetId}
-          colorHex={shoesColor}
-          alt={shoesItem.name}
-          className={`!absolute ${COMMON_OVERLAY_LAYOUT.shoes}`}
-          fallbackNode={
-            <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
-              <g stroke="#4a3531" strokeWidth="2">
-                <ellipse cx="80" cy="162" rx="13" ry="7.5" fill={shoesColor} />
-                <ellipse cx="120" cy="162" rx="13" ry="7.5" fill={shoesColor} />
-              </g>
-            </svg>
-          }
-        />
-      )}
-
-      {/* Glasses PNG layer (with SVG fallback) */}
-      {glassesItem && (
-        <PetCommonOutfitArt
-          itemId={glassesItem.id}
-          petId={resolvedPetId}
-          colorHex={glassesColor}
-          alt={glassesItem.name}
-          className={`!absolute ${COMMON_OVERLAY_LAYOUT.glasses}`}
-          fallbackNode={
-            <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
-              <g stroke={glassesColor} strokeWidth="3" fill="rgba(255,255,255,0.28)">
-                <rect x="69" y="74" width="26" height="17" rx="8" />
-                <rect x="105" y="74" width="26" height="17" rx="8" />
-                <line x1="95" y1="82" x2="105" y2="82" strokeWidth="2.8" />
-              </g>
-            </svg>
-          }
-        />
-      )}
-
-      {/* Hat PNG layer (with SVG fallback) */}
-      {hatItem && (
-        <PetCommonOutfitArt
-          itemId={hatItem.id}
-          petId={resolvedPetId}
-          colorHex={hatColor}
-          alt={hatItem.name}
-          className={`!absolute ${COMMON_OVERLAY_LAYOUT.hat}`}
-          fallbackNode={
-            <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
-              <g fill={hatColor} stroke="#4a3531" strokeWidth="2.2" strokeLinejoin="round">
-                <path d="M 72 48 C 72 24 128 24 128 48 Z" />
-                <rect x="69" y="42" width="62" height="9" rx="4.5" />
-                <circle cx="100" cy="22" r="6" fill="#fffdf7" />
-              </g>
-            </svg>
-          }
-        />
-      )}
+    <div
+      className={`pointer-events-none absolute inset-0 w-full h-full flex items-center justify-center p-1 bg-white/95 ${className}`}
+      aria-hidden="true"
+    >
+      <PetCommonOutfitArt
+        itemId={activeCommonItem.id}
+        petId={resolvedPetId}
+        alt={activeCommonItem.name}
+        className="w-full h-full object-contain"
+        fallbackNode={null}
+      />
     </div>
   );
 };
-
 interface PetShopModalProps {
   ownedPets: string[];
   activePetId: string;
@@ -870,13 +729,12 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
                             style={{ backgroundColor: `${activeColor}22` }}
                           >
                             <PetCommonOutfitArt
-                              itemId={item.id}
-                              petId={selectedPetId}
-                              colorHex={activeColor}
-                              alt={item.name}
-                              className="w-full h-full p-0.5"
-                              fallbackNode={<span>{item.icon}</span>}
-                            />
+  itemId={item.id}
+  petId={selectedPetId}
+  alt={item.name}
+  className="w-full h-full p-0.5"
+  fallbackNode={<span>{item.icon}</span>}
+/>
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-[11.5px] font-black text-[#5c3a24] leading-tight">
