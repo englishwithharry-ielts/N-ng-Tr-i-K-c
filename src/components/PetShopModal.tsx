@@ -8,8 +8,11 @@ import {
   PetSignatureSetConfig,
   findPetHairstyleById,
   findPetOutfitItemById,
+  findSignatureSetById,
   getOrCreatePetCustomization,
   getPetHairstylesForSpecies,
+  getPetSignatureImageCandidates,
+  getPetSignatureImageUrl,
   getSharedPetOutfitCatalog,
   getSignatureSetsForSpecies,
 } from '../data/petFashionCatalog';
@@ -18,6 +21,51 @@ import { PetSpriteArt } from './PetSpriteArt';
 import { soundService } from '../services/sound';
 
 type PetShopTab = 'hair' | 'fur' | PetOutfitSlot | 'signature';
+
+const PetSignatureArt: React.FC<{
+  setId: string;
+  petId: string;
+  alt: string;
+  className?: string;
+  fallbackNode?: React.ReactNode;
+  onImageError?: () => void;
+}> = ({ setId, petId, alt, className = '', fallbackNode = null, onImageError }) => {
+  const candidates = useMemo(
+    () => getPetSignatureImageCandidates(setId, petId),
+    [setId, petId]
+  );
+  const [candidateIdx, setCandidateIdx] = useState(0);
+  const [exhausted, setExhausted] = useState(false);
+
+  useEffect(() => {
+    setCandidateIdx(0);
+    setExhausted(false);
+  }, [setId, petId, candidates.length]);
+
+  const currentSrc = candidates[candidateIdx] ?? getPetSignatureImageUrl(setId, petId);
+
+  if (exhausted) {
+    return <>{fallbackNode}</>;
+  }
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      className={className}
+      onError={() => {
+        if (candidateIdx + 1 < candidates.length) {
+          setCandidateIdx(prev => prev + 1);
+        } else {
+          setExhausted(true);
+          onImageError?.();
+        }
+      }}
+    />
+  );
+};
 
 /**
  * Layered SVG overlay rendering custom Pet Shop hairstyle, fur tint,
@@ -262,6 +310,7 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
   const [tab, setTab] = useState<PetShopTab>('hat');
   const [pickedColor, setPickedColor] = useState<string>(PET_COLOR_SWATCHES[0].hex);
   const [previewSignatureSet, setPreviewSignatureSet] = useState<PetSignatureSetConfig | null>(null);
+  const [previewImageFailed, setPreviewImageFailed] = useState(false);
 
   useEffect(() => {
     if (safeOwned.length === 0) {
@@ -288,6 +337,40 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
     [tab]
   );
   const signatureSets = useMemo(() => getSignatureSetsForSpecies(selectedPetId), [selectedPetId]);
+
+  const equippedSignatureSet = useMemo(() => {
+    const hatSetId = customization.equippedBySlot.hat
+      ? findPetOutfitItemById(customization.equippedBySlot.hat)?.signatureSetId
+      : undefined;
+    if (!hatSetId) return undefined;
+    const outfitSetId = customization.equippedBySlot.outfit
+      ? findPetOutfitItemById(customization.equippedBySlot.outfit)?.signatureSetId
+      : undefined;
+    const shoesSetId = customization.equippedBySlot.shoes
+      ? findPetOutfitItemById(customization.equippedBySlot.shoes)?.signatureSetId
+      : undefined;
+    const glassesSetId = customization.equippedBySlot.glasses
+      ? findPetOutfitItemById(customization.equippedBySlot.glasses)?.signatureSetId
+      : undefined;
+
+    if (
+      outfitSetId === hatSetId &&
+      shoesSetId === hatSetId &&
+      glassesSetId === hatSetId
+    ) {
+      return findSignatureSetById(hatSetId);
+    }
+    return undefined;
+  }, [customization.equippedBySlot]);
+
+  const displayedSignatureSet =
+    previewSignatureSet && previewSignatureSet.petId === selectedPetId
+      ? previewSignatureSet
+      : equippedSignatureSet;
+
+  useEffect(() => {
+    setPreviewImageFailed(false);
+  }, [displayedSignatureSet?.id, selectedPetId]);
 
   const previewCustomization: PetCustomizationEntry = useMemo(() => {
     if (!previewSignatureSet || previewSignatureSet.petId !== selectedPetId) {
@@ -398,17 +481,41 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
               <div className="text-[10.5px] font-bold text-[#8c6244]">
                 {previewSignatureSet
                   ? `Đang xem trước: ${previewSignatureSet.name}`
+                  : equippedSignatureSet
+                  ? `Đang mặc: ${equippedSignatureSet.name}`
                   : 'Đồ chung mua bằng xu • Đổi màu tự do'}
               </div>
             </div>
 
-            <div className="relative w-40 h-36 sm:w-48 sm:h-44 flex items-center justify-center rounded-3xl bg-white/75 border-2 border-[#d9b896] shadow-inner">
-              <PetSpriteArt
-                breed={species}
-                mood="happy"
-                className="w-full h-full"
-              />
-              <PetCustomLayers customization={previewCustomization} />
+            <div className="relative w-40 h-36 sm:w-48 sm:h-44 flex items-center justify-center rounded-3xl bg-white/75 border-2 border-[#d9b896] shadow-inner overflow-hidden">
+              {displayedSignatureSet && !previewImageFailed ? (
+                <PetSignatureArt
+                  setId={displayedSignatureSet.id}
+                  petId={selectedPetId}
+                  alt={`${species.name} - ${displayedSignatureSet.name}`}
+                  className="w-full h-full object-contain p-1.5"
+                  onImageError={() => setPreviewImageFailed(true)}
+                  fallbackNode={
+                    <>
+                      <PetSpriteArt
+                        breed={species}
+                        mood="happy"
+                        className="w-full h-full"
+                      />
+                      <PetCustomLayers customization={previewCustomization} />
+                    </>
+                  }
+                />
+              ) : (
+                <>
+                  <PetSpriteArt
+                    breed={species}
+                    mood="happy"
+                    className="w-full h-full"
+                  />
+                  <PetCustomLayers customization={previewCustomization} />
+                </>
+              )}
               {previewSignatureSet && (
                 <button
                   type="button"
@@ -611,13 +718,19 @@ export const PetShopModal: React.FC<PetShopModalProps> = ({
                         >
                           <div className="flex items-start gap-2.5">
                             <div
-                              className="w-11 h-11 rounded-2xl border-2 flex items-center justify-center text-2xl shrink-0"
+                              className="w-14 h-14 rounded-2xl border-2 flex items-center justify-center text-2xl shrink-0 overflow-hidden"
                               style={{
                                 backgroundColor: set.accentColor,
                                 borderColor: set.themeColor,
                               }}
                             >
-                              {set.icon}
+                              <PetSignatureArt
+                                setId={set.id}
+                                petId={selectedPetId}
+                                alt={set.name}
+                                className="w-full h-full object-contain p-0.5"
+                                fallbackNode={<span>{set.icon}</span>}
+                              />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
