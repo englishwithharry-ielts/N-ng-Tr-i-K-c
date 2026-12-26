@@ -137,11 +137,22 @@ const PetCommonOutfitArt: React.FC<{
  * and 4 outfit slots (6 shared styles OR 6 Signature sets per species).
  * Safely ignores removed/invalid legacy item IDs (falls back to none).
  */
+const COMMON_OVERLAY_LAYOUT: Record<PetOutfitSlot, string> = {
+  hat: 'top-[4%] left-1/2 -translate-x-1/2 w-[56%] h-[42%]',
+  outfit: 'top-[38%] left-1/2 -translate-x-1/2 w-[58%] h-[46%]',
+  shoes: 'bottom-[4%] left-1/2 -translate-x-1/2 w-[48%] h-[28%]',
+  glasses: 'top-[24%] left-1/2 -translate-x-1/2 w-[44%] h-[26%]',
+};
+
+/**
+ * Layered overlay rendering custom Pet Shop hairstyle, fur tint,
+ * and 4 outfit slots (real tinted PNGs with safe SVG fallback).
+ */
 export const PetCustomLayers: React.FC<{
   petId?: string;
   customization?: PetCustomizationEntry | null;
   className?: string;
-}> = ({ customization, className = '' }) => {
+}> = ({ petId, customization, className = '' }) => {
   if (!customization) return null;
   const hair = customization.hairstyleId ? findPetHairstyleById(customization.hairstyleId) : undefined;
   const hairColor = customization.hairColor || '#f4a261';
@@ -156,177 +167,133 @@ export const PetCustomLayers: React.FC<{
   const shoesColor = customization.slotColors.shoes || shoesItem?.defaultColor || '#63b3ed';
   const glassesColor = customization.slotColors.glasses || glassesItem?.defaultColor || '#374151';
 
+  const resolvedPetId = petId || 'red_panda';
+
   return (
-    <svg
-      viewBox="0 0 200 185"
-      className={`pointer-events-none absolute inset-0 w-full h-full overflow-visible ${className}`}
-      aria-hidden="true"
-    >
-      {/* Subtle fur dye halo tint */}
-      {furColor && (
-        <ellipse
-          cx="100"
-          cy="104"
-          rx="54"
-          ry="58"
-          fill={furColor}
-          opacity="0.22"
-          style={{ mixBlendMode: 'multiply' }}
+    <div className={`pointer-events-none absolute inset-0 w-full h-full overflow-visible ${className}`} aria-hidden="true">
+      {/* Subtle fur dye & hairstyle SVG layer */}
+      {(furColor || (hair && hair.styleIndex > 0)) && (
+        <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
+          {furColor && (
+            <ellipse
+              cx="100"
+              cy="104"
+              rx="54"
+              ry="58"
+              fill={furColor}
+              opacity="0.22"
+              style={{ mixBlendMode: 'multiply' }}
+            />
+          )}
+          {hair && hair.styleIndex > 0 && (
+            <g fill={hairColor} stroke="#4a3531" strokeWidth="2" strokeLinejoin="round">
+              {hair.styleIndex === 1 && (
+                <>
+                  <circle cx="85" cy="48" r="9" />
+                  <circle cx="100" cy="42" r="11" />
+                  <circle cx="115" cy="48" r="9" />
+                </>
+              )}
+              {hair.styleIndex === 2 && (
+                <path d="M 68 62 Q 72 34 100 34 Q 128 34 132 62 Q 116 52 100 54 Q 84 52 68 62 Z" />
+              )}
+              {hair.styleIndex === 3 && (
+                <path d="M 76 52 L 84 30 L 96 44 L 104 24 L 112 44 L 124 32 L 126 54 Q 100 48 76 52 Z" />
+              )}
+              {hair.styleIndex === 4 && (
+                <>
+                  <circle cx="72" cy="44" r="11" />
+                  <circle cx="128" cy="44" r="11" />
+                  <path d="M 80 50 Q 100 38 120 50" fill="none" strokeWidth="6" stroke={hairColor} />
+                </>
+              )}
+              {hair.styleIndex === 5 && (
+                <path d="M 66 56 C 74 30 98 30 108 42 C 118 30 136 38 134 58 C 118 46 86 46 66 56 Z" />
+              )}
+            </g>
+          )}
+        </svg>
+      )}
+
+      {/* Outfit PNG layer (with SVG fallback) */}
+      {outfitItem && (
+        <PetCommonOutfitArt
+          itemId={outfitItem.id}
+          petId={resolvedPetId}
+          colorHex={outfitColor}
+          alt={outfitItem.name}
+          className={`!absolute ${COMMON_OVERLAY_LAYOUT.outfit}`}
+          fallbackNode={
+            <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
+              <g stroke="#4a3531" strokeWidth="2.2" strokeLinejoin="round">
+                <path d="M 68 112 Q 100 104 132 112 L 136 149 Q 100 156 64 149 Z" fill={outfitColor} />
+                <circle cx="100" cy="126" r="3" fill="#fffdf7" opacity="0.9" strokeWidth="1.2" />
+                <circle cx="100" cy="138" r="3" fill="#fffdf7" opacity="0.9" strokeWidth="1.2" />
+              </g>
+            </svg>
+          }
         />
       )}
 
-      {/* Outfit body layer (6 distinct styles) */}
-      {outfitItem && (
-        <g stroke="#4a3531" strokeWidth="2.2" strokeLinejoin="round">
-          {outfitItem.styleIndex % 6 === 0 && (
-            <path d="M 68 112 Q 100 104 132 112 L 136 149 Q 100 156 64 149 Z" fill={outfitColor} />
-          )}
-          {outfitItem.styleIndex % 6 === 1 && (
-            <path d="M 64 114 Q 100 102 136 114 L 140 150 Q 100 158 60 150 Z" fill={outfitColor} />
-          )}
-          {outfitItem.styleIndex % 6 === 2 && (
-            <>
-              <path d="M 70 112 H 130 L 136 150 Q 100 157 64 150 Z" fill={outfitColor} />
-              <line x1="80" y1="106" x2="80" y2="122" stroke={outfitColor} strokeWidth="7" strokeLinecap="round" />
-              <line x1="120" y1="106" x2="120" y2="122" stroke={outfitColor} strokeWidth="7" strokeLinecap="round" />
-            </>
-          )}
-          {outfitItem.styleIndex % 6 === 3 && (
-            <>
-              <path d="M 66 112 Q 100 106 134 112 L 137 148 Q 100 155 63 148 Z" fill={outfitColor} />
-              <path d="M 68 128 H 132 M 66 140 H 134" stroke="#ffffff" strokeWidth="3.5" opacity="0.65" />
-            </>
-          )}
-          {outfitItem.styleIndex % 6 === 4 && (
-            <path d="M 66 112 Q 100 105 134 112 L 145 152 Q 100 160 55 152 Z" fill={outfitColor} />
-          )}
-          {outfitItem.styleIndex % 6 === 5 && (
-            <>
-              <path d="M 64 112 Q 100 103 136 112 L 142 151 Q 100 158 58 151 Z" fill={outfitColor} />
-              <path d="M 100 108 V 153" stroke="#fffdf7" strokeWidth="2.6" opacity="0.85" />
-            </>
-          )}
-          <circle cx="100" cy="126" r="3" fill="#fffdf7" opacity="0.9" strokeWidth="1.2" />
-          <circle cx="100" cy="138" r="3" fill="#fffdf7" opacity="0.9" strokeWidth="1.2" />
-        </g>
-      )}
-
-      {/* Shoes layer */}
+      {/* Shoes PNG layer (with SVG fallback) */}
       {shoesItem && (
-        <g stroke="#4a3531" strokeWidth="2">
-          <ellipse cx="80" cy="162" rx="13" ry="7.5" fill={shoesColor} />
-          <ellipse cx="120" cy="162" rx="13" ry="7.5" fill={shoesColor} />
-          <circle cx="80" cy="159" r="2.2" fill="#ffffff" opacity="0.7" stroke="none" />
-          <circle cx="120" cy="159" r="2.2" fill="#ffffff" opacity="0.7" stroke="none" />
-        </g>
+        <PetCommonOutfitArt
+          itemId={shoesItem.id}
+          petId={resolvedPetId}
+          colorHex={shoesColor}
+          alt={shoesItem.name}
+          className={`!absolute ${COMMON_OVERLAY_LAYOUT.shoes}`}
+          fallbackNode={
+            <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
+              <g stroke="#4a3531" strokeWidth="2">
+                <ellipse cx="80" cy="162" rx="13" ry="7.5" fill={shoesColor} />
+                <ellipse cx="120" cy="162" rx="13" ry="7.5" fill={shoesColor} />
+              </g>
+            </svg>
+          }
+        />
       )}
 
-      {/* Hairstyle layer (6 styles) */}
-      {hair && hair.styleIndex > 0 && (
-        <g fill={hairColor} stroke="#4a3531" strokeWidth="2" strokeLinejoin="round">
-          {hair.styleIndex === 1 && (
-            <>
-              <circle cx="85" cy="48" r="9" />
-              <circle cx="100" cy="42" r="11" />
-              <circle cx="115" cy="48" r="9" />
-            </>
-          )}
-          {hair.styleIndex === 2 && (
-            <path d="M 68 62 Q 72 34 100 34 Q 128 34 132 62 Q 116 52 100 54 Q 84 52 68 62 Z" />
-          )}
-          {hair.styleIndex === 3 && (
-            <path d="M 76 52 L 84 30 L 96 44 L 104 24 L 112 44 L 124 32 L 126 54 Q 100 48 76 52 Z" />
-          )}
-          {hair.styleIndex === 4 && (
-            <>
-              <circle cx="72" cy="44" r="11" />
-              <circle cx="128" cy="44" r="11" />
-              <path d="M 80 50 Q 100 38 120 50" fill="none" strokeWidth="6" stroke={hairColor} />
-            </>
-          )}
-          {hair.styleIndex === 5 && (
-            <path d="M 66 56 C 74 30 98 30 108 42 C 118 30 136 38 134 58 C 118 46 86 46 66 56 Z" />
-          )}
-        </g>
-      )}
-
-      {/* Glasses layer */}
+      {/* Glasses PNG layer (with SVG fallback) */}
       {glassesItem && (
-        <g stroke={glassesColor} strokeWidth="3" fill="rgba(255,255,255,0.28)">
-          {glassesItem.styleIndex % 6 === 2 ? (
-            <>
-              <path d="M 84 85 C 74 75 68 85 84 95 C 100 85 94 75 84 85 Z" fill={glassesColor} opacity="0.65" />
-              <path d="M 116 85 C 106 75 100 85 116 95 C 132 85 126 75 116 85 Z" fill={glassesColor} opacity="0.65" />
-            </>
-          ) : glassesItem.styleIndex % 6 === 3 ? (
-            <>
-              <polygon points="84,72 88,80 96,81 90,87 91,95 84,91 77,95 78,87 72,81 80,80" fill={glassesColor} opacity="0.72" />
-              <polygon points="116,72 120,80 128,81 122,87 123,95 116,91 109,95 110,87 104,81 112,80" fill={glassesColor} opacity="0.72" />
-            </>
-          ) : (
-            <>
-              <rect
-                x="69"
-                y="74"
-                width="26"
-                height="17"
-                rx={glassesItem.styleIndex % 6 === 4 ? 3 : 8}
-                fill={glassesItem.styleIndex % 6 === 1 ? glassesColor : 'rgba(255,255,255,0.25)'}
-                fillOpacity={glassesItem.styleIndex % 6 === 1 ? 0.72 : 1}
-              />
-              <rect
-                x="105"
-                y="74"
-                width="26"
-                height="17"
-                rx={glassesItem.styleIndex % 6 === 4 ? 3 : 8}
-                fill={glassesItem.styleIndex % 6 === 1 ? glassesColor : 'rgba(255,255,255,0.25)'}
-                fillOpacity={glassesItem.styleIndex % 6 === 1 ? 0.72 : 1}
-              />
-              <line x1="95" y1="82" x2="105" y2="82" strokeWidth="2.8" />
-            </>
-          )}
-        </g>
+        <PetCommonOutfitArt
+          itemId={glassesItem.id}
+          petId={resolvedPetId}
+          colorHex={glassesColor}
+          alt={glassesItem.name}
+          className={`!absolute ${COMMON_OVERLAY_LAYOUT.glasses}`}
+          fallbackNode={
+            <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
+              <g stroke={glassesColor} strokeWidth="3" fill="rgba(255,255,255,0.28)">
+                <rect x="69" y="74" width="26" height="17" rx="8" />
+                <rect x="105" y="74" width="26" height="17" rx="8" />
+                <line x1="95" y1="82" x2="105" y2="82" strokeWidth="2.8" />
+              </g>
+            </svg>
+          }
+        />
       )}
 
-      {/* Hat layer */}
+      {/* Hat PNG layer (with SVG fallback) */}
       {hatItem && (
-        <g fill={hatColor} stroke="#4a3531" strokeWidth="2.2" strokeLinejoin="round">
-          {hatItem.isSignature && hatItem.styleIndex === 0 ? (
-            <path d="M 78 46 L 76 22 L 91 35 L 100 18 L 109 35 L 124 22 L 122 46 Z" />
-          ) : hatItem.styleIndex % 6 === 3 ? (
-            <g transform="translate(122, 46)">
-              <path d="M 0 0 C -12 -10 -20 2 -12 8 C -6 12 0 4 0 0 Z" />
-              <path d="M 0 0 C 12 -10 20 2 12 8 C 6 12 0 4 0 0 Z" />
-              <circle cx="0" cy="2" r="4" fill="#fffdf7" />
-            </g>
-          ) : hatItem.styleIndex % 6 === 5 ? (
-            <g>
-              {[-22, -11, 0, 11, 22].map(dx => (
-                <circle key={dx} cx={100 + dx} cy={42 - Math.abs(dx) * 0.1} r="6.5" />
-              ))}
-              <circle cx="100" cy="42" r="2.6" fill="#fef08a" stroke="none" />
-            </g>
-          ) : hatItem.styleIndex % 6 === 1 ? (
-            <>
-              <ellipse cx="100" cy="47" rx="36" ry="9" />
-              <path d="M 76 47 C 76 26 124 26 124 47 Z" />
-            </>
-          ) : hatItem.styleIndex % 6 === 4 ? (
-            <>
-              <ellipse cx="102" cy="42" rx="30" ry="11" />
-              <circle cx="100" cy="30" r="3.5" fill="#4a3531" stroke="none" />
-            </>
-          ) : (
-            <>
-              <path d="M 72 48 C 72 24 128 24 128 48 Z" />
-              <rect x="69" y="42" width="62" height="9" rx="4.5" />
-              <circle cx="100" cy="22" r="6" fill="#fffdf7" />
-            </>
-          )}
-        </g>
+        <PetCommonOutfitArt
+          itemId={hatItem.id}
+          petId={resolvedPetId}
+          colorHex={hatColor}
+          alt={hatItem.name}
+          className={`!absolute ${COMMON_OVERLAY_LAYOUT.hat}`}
+          fallbackNode={
+            <svg viewBox="0 0 200 185" className="absolute inset-0 w-full h-full overflow-visible">
+              <g fill={hatColor} stroke="#4a3531" strokeWidth="2.2" strokeLinejoin="round">
+                <path d="M 72 48 C 72 24 128 24 128 48 Z" />
+                <rect x="69" y="42" width="62" height="9" rx="4.5" />
+                <circle cx="100" cy="22" r="6" fill="#fffdf7" />
+              </g>
+            </svg>
+          }
+        />
       )}
-    </svg>
+    </div>
   );
 };
 
