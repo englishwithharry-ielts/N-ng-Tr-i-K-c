@@ -131,7 +131,6 @@ export const PetCustomLayers: React.FC<{
   if (!customization) return null;
   const resolvedPetId = petId || 'red_panda';
 
-  // Ưu tiên hiển thị ảnh full-body của món đồ đang mặc (mũ / bộ đồ / kính / giày)
   const activeCommonItem =
     (customization.equippedBySlot.outfit && findPetOutfitItemById(customization.equippedBySlot.outfit)) ||
     (customization.equippedBySlot.hat && findPetOutfitItemById(customization.equippedBySlot.hat)) ||
@@ -143,14 +142,14 @@ export const PetCustomLayers: React.FC<{
 
   return (
     <div
-      className={`pointer-events-none absolute inset-0 w-full h-full flex items-center justify-center p-1 bg-white/95 ${className}`}
+      className={`pointer-events-none absolute inset-0 w-full h-full flex items-center justify-center p-1 ${className}`}
       aria-hidden="true"
     >
       <PetCommonOutfitArt
         itemId={activeCommonItem.id}
         petId={resolvedPetId}
         alt={activeCommonItem.name}
-        className="w-full h-full object-contain"
+        className="w-full h-full object-contain bg-white"
         fallbackNode={null}
       />
     </div>
