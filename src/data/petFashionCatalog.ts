@@ -10,6 +10,7 @@ export {
   getSharedPetOutfitCatalog,
   getSignatureSetsForSpecies,
   getPetSignatureImageUrl,
+  getPetSignatureImageCandidates,
   findSignatureSetById,
   findPetOutfitItemById,
   findPetHairstyleById,
