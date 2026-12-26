@@ -366,7 +366,28 @@ export function getPetSignatureImageCandidates(setId: string, petId?: string): s
   candidates.push(`./assets/pets/signatures/${raw.replace(/_/g, '-')}.png`);
   return Array.from(new Set(candidates));
 }
+export function getPetCommonOutfitImageUrl(itemId: string, petId?: string): string {
+  const raw = itemId.trim();
+  const slug = petId ? SIGNATURE_FILE_PET_SLUG_MAP[petId] ?? petId.replace(/_/g, '-') : 'shared';
+  return `./assets/pets/outfits/${slug}/${raw}.png`;
+}
 
+export function getPetCommonOutfitImageCandidates(itemId: string, petId?: string): string[] {
+  const raw = itemId.trim();
+  const candidates: string[] = [];
+
+  if (petId) {
+    const mappedSlug = SIGNATURE_FILE_PET_SLUG_MAP[petId];
+    if (mappedSlug) {
+      candidates.push(`./assets/pets/outfits/${mappedSlug}/${raw}.png`);
+    }
+    candidates.push(`./assets/pets/outfits/${petId.replace(/_/g, '-')}/${raw}.png`);
+  }
+
+  // Fallback về thư mục dùng chung nếu bé này chưa có ảnh riêng
+  candidates.push(`./assets/pets/outfits/shared/${raw}.png`);
+  return Array.from(new Set(candidates));
+}
 /**
  * Single universal quick pet food sold in Shop (short-term fullness).
  * Processed full-day foods are crafted in the Processing Mill instead.
